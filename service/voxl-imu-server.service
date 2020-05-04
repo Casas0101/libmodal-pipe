@@ -1,0 +1,18 @@
+#
+# Copyright (c) 2020 ModalAI, Inc.
+#
+
+[Unit]
+Description=Interface between VOXL and PX4
+SourcePath=/usr/bin/voxl-imu-server
+After=sdsprpcd.service
+
+[Service]
+User=root
+Type=simple
+Restart=never
+ExecStart=/usr/bin/voxl-imu-server
+
+[Install]
+WantedBy=multi-user.target
+

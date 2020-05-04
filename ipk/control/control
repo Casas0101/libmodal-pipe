@@ -1,0 +1,8 @@
+Package: voxl-imu-server
+Version: 0.0.1
+Section: base
+Priority: optional
+Architecture: aarch64
+Depends: librc_math libvoxl_io
+Maintainer: James Strawson <james@modalai.com>
+Description:
