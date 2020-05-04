@@ -1,9 +1,11 @@
-# voxl-imu-server
+# voxl-hello-server
 
-dependencies:
-* libvoxl_io
+This is a "hello world" for a named pipe server/client service. voxl-vision-px4, voxl-hello-server, and voxl-cam-server are all based on this.
 
-This README covers building this package.
+To use, go through every file with sed and replace "voxl-hello" with whatever your desired name is.
+
+TODO provide a sed command to do this...
+
 
 
 ## Build Instructions
@@ -24,7 +26,7 @@ git submodule update --init --recursive
 3) Launch Docker and make sure this project directory is mounted inside the Docker.
 
 ```bash
-~/git/voxl-imu-server$ voxl-docker -i voxl-emulator
+~/git/voxl-hello-server$ voxl-docker -i voxl-emulator
 bash-4.3$ ls
 README.md   build.sh  install_deps_in_docker.sh  ipk       src
 build-deps  clean.sh  install_on_voxl.sh         make_package.sh
@@ -39,16 +41,16 @@ bash-4.3$ ./build.sh
 5) Make an ipk package either outside of docker.
 
 ```bash
-~/git/voxl-imu-server$ ./make_ipk.sh
+~/git/voxl-hello-server$ ./make_ipk.sh
 
-Package Name:  voxl-imu-server
+Package Name:  voxl-hello-server
 version Number:  0.0.1
-ar: creating voxl-imu-server_0.0.1_8x96.ipk
+ar: creating voxl-hello-server_0.0.1_8x96.ipk
 
 DONE
 ```
 
-This will make a new voxl-imu-server_x.x.x.ipk file in your working directory. The name and version number came from the ipk/control/control file. If you are updating the package version, edit it there.
+This will make a new voxl-hello-server_x.x.x.ipk file in your working directory. The name and version number came from the ipk/control/control file. If you are updating the package version, edit it there.
 
 
 ## Deploy to VOXL
@@ -56,15 +58,15 @@ This will make a new voxl-imu-server_x.x.x.ipk file in your working directory. T
 You can now push the ipk package to the VOXL and install with opkg however you like. To do this over ADB, you may use the included helper script: install_on_voxl.sh. Do this outside of docker as your docker image probably doesn't have usb permissions for ADB.
 
 ```bash
-~/git/voxl-imu-server$ ./install_on_voxl.sh
-pushing voxl-imu-server_0.0.1_8x96.ipk to target
+~/git/voxl-hello-server$ ./install_on_voxl.sh
+pushing voxl-hello-server_0.0.1_8x96.ipk to target
 searching for ADB device
 adb device found
-voxl-imu-server_0.0.1_8x96.ipk: 1 file pushed. 2.1 MB/s (51392 bytes in 0.023s)
-Removing package voxl-imu-server from root...
-Installing voxl-imu-server (0.0.1) on root.
-Configuring voxl-imu-server
+voxl-hello-server_0.0.1_8x96.ipk: 1 file pushed. 2.1 MB/s (51392 bytes in 0.023s)
+Removing package voxl-hello-server from root...
+Installing voxl-hello-server (0.0.1) on root.
+Configuring voxl-hello-server
 
-Done installing voxl-imu-server
+Done installing voxl-hello-server
 ```
 
