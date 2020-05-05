@@ -2,9 +2,13 @@
 
 This is a "hello world" for a named pipe server/client service. voxl-vision-px4, voxl-hello-server, and voxl-cam-server are all based on this.
 
-To use, go through every file with sed and replace "voxl-hello" with whatever your desired name is.
+To use, go through every file with and replace "voxl-hello" with whatever your desired name is. This can be done with find and sed. For example, to transform this template to be "voxl-cam-server" execute the following:
 
-TODO provide a sed command to do this...
+```bash
+export NEWNAME=voxl-cam
+find . \( -type d -name .git -prune \) -o -type f -print0 | xargs -0 sed -i "s/voxl-hello/${NEWNAME}/g"
+find . \( -type d -name .git -prune \) -o -name "*voxl-hello*" -type f -print | sed -e "p;s/voxl-hello/${NEWNAME}/" | xargs -n2 mv
+```
 
 
 

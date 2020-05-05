@@ -19,16 +19,14 @@ endif()
 message("build type: ${CMAKE_BUILD_TYPE}")
 
 file(GLOB all_src_files "server/src/*.c")
-add_executable(voxl-imu-server ${all_src_files})
+add_executable(voxl-hello-server ${all_src_files})
 
 
 include_directories(
     server/include
 )
 
-target_link_libraries(voxl-imu-server
+target_link_libraries(voxl-hello-server
     pthread
     m
-    voxl_io
-    rc_math
 )

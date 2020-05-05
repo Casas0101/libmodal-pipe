@@ -4,14 +4,14 @@
 
 [Unit]
 Description=Interface between VOXL and PX4
-SourcePath=/usr/bin/voxl-imu-server
+SourcePath=/usr/bin/voxl-hello-server
 After=sdsprpcd.service
 
 [Service]
 User=root
 Type=simple
 Restart=never
-ExecStart=/usr/bin/voxl-imu-server
+ExecStart=/usr/bin/voxl-hello-server
 
 [Install]
 WantedBy=multi-user.target

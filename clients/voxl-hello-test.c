@@ -40,9 +40,9 @@
 
 // This is the name of the dedicated pipe that the server will create for this app
 // the name of the app itself is a good choice
-#define MY_DEDICATED_PIPE_NAME "voxl-imu-test"
-// this is the directory used by the voxl-imu-server for named pipes
-#define NAMED_PIPE_DIR "/tmp/voxl-imu/"
+#define MY_DEDICATED_PIPE_NAME "voxl-hello-test"
+// this is the directory used by the voxl-hello-server for named pipes
+#define NAMED_PIPE_DIR "/tmp/voxl-hello/"
 #include "named_pipe_client_interface.h"
 
 // global running flag, set to 0 by signal handler to trigger shutdown

@@ -134,7 +134,7 @@ static int named_pipe_init(char* name)
  * @brief      send a control command string to the server
  *
  *             Available valid strings are server-dependent. For example the
- *             "zero" string can be sent to voxl-imu-server to zero-out the
+ *             "zero" string can be sent to voxl-hello-server to zero-out the
  *             current calibration. This file is intended to be a generic
  *             interface for clients to use to talk to a named-pipe interface so
  *             we don't pre-define strings here.

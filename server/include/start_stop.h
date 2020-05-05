@@ -37,7 +37,7 @@
 
 
 #define PID_DIR		"/var/run/"
-#define PID_FILE	"/var/run/voxl-imu-server.pid"
+#define PID_FILE	"/var/run/voxl-hello-server.pid"
 
 
 extern int main_running; // main() while loop should check this for shutdown

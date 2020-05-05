@@ -37,7 +37,7 @@
 
 
 #define CONF_DIR    "/etc/modalai/"
-#define CONF_FILE   "voxl-imu-server.conf"
+#define CONF_FILE   "voxl-hello-server.conf"
 
 
 ////////////////////////////////////////////////////////////////////////////////

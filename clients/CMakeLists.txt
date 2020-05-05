@@ -19,8 +19,8 @@ endif()
 message("build type: ${CMAKE_BUILD_TYPE}")
 
 
-add_executable(voxl-imu-test clients/voxl-imu-test.c)
+add_executable(voxl-hello-test clients/voxl-hello-test.c)
 
-target_link_libraries(voxl-imu-test
+target_link_libraries(voxl-hello-test
     pthread
 )

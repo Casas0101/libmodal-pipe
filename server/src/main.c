@@ -40,15 +40,16 @@
 #include <unistd.h>
 #include <stdlib.h>
 
-// ModalAI libs
-#include <voxl_io.h>
+// ModalAI libs, uncomment if required
+// #include <voxl_io.h>
+// #include <rc_math.h>
 
 // local includes
 #include "config_file.h"
 #include "start_stop.h"
 
-// this is the directory used by the voxl-imu-server for named pipes
-#define NAMED_PIPE_DIR "/tmp/voxl-imu/"
+// this is the directory used by the voxl-hello-server for named pipes
+#define NAMED_PIPE_DIR "/tmp/voxl-hello/"
 #include "named_pipe_server_interface.h"
 
 // local vars
@@ -59,9 +60,9 @@ static int debug_en = 0;
 static void __print_usage(void)
 {
     printf("\n\
-voxl-imu-server usually runs as a systemd background service. However, for debug\n\
+voxl-hello-server usually runs as a systemd background service. However, for debug\n\
 purposes it can be started from the command line manually with any of the following\n\
-debug options. When started from the command line, voxl-imu-server will automatically\n\
+debug options. When started from the command line, voxl-hello-server will automatically\n\
 stop the background service so you don't have to stop it manually\n\
 \n\
 -d, --debug                 print debug info\n\
@@ -177,7 +178,7 @@ int main(int argc, char* argv[])
 ////////////////////////////////////////////////////////////////////////////////
 // Stop all the threads and do cleanup HERE
 ////////////////////////////////////////////////////////////////////////////////
-
+    named_pipe_close();
     remove_pid_file();
     printf("EXITING\n");
     return 0;

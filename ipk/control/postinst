@@ -9,5 +9,5 @@ set -e
 
 
 echo ""
-echo "Done installing voxl-imu-server"
+echo "Done installing voxl-hello-server"
 echo ""
