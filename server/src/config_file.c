@@ -190,14 +190,11 @@ int lp_cutoff_freq_hz = 92;
 
 int config_file_print(void)
 {
-    printf("\n");
-    printf("=================================================================");
-    printf("\n");
+    printf("=================================================================\n");
     printf("Parameters as loaded from config file:\n");
     printf("sample_rate_hz:                     %d\n", sample_rate_hz);
     printf("lp_cutoff_freq_hz                   %d\n", lp_cutoff_freq_hz);
-    printf("=================================================================");
-    printf("\n");
+    printf("=================================================================\n");
     return 0;
 }
 
@@ -210,8 +207,6 @@ int config_file_load(void)
     int len;
     cJSON* entry;       // tmp pointer to individual entries in the json file
     const char *error_ptr;
-
-    printf("loading config file\n");
 
     // check file exists
     if(access( CONF_DIR CONF_FILE, F_OK ) == -1){
@@ -297,6 +292,6 @@ int config_file_load(void)
 
 
     cJSON_Delete(json_parent);
-    return config_file_print();
+    return 0;
 }
 

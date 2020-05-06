@@ -127,6 +127,7 @@ int main(int argc, char* argv[])
 
     printf("loading config file\n");
     if(config_file_load()) return -1;
+    config_file_print();
 
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -166,10 +167,11 @@ int main(int argc, char* argv[])
 ////////////////////////////////////////////////////////////////////////////////
     main_running=1; // this is an extern variable in start_stop.c
     printf("Init complete, entering main loop\n");
+    char str[]="hello";
     while(main_running){
-        char str[]="hello";
+        printf("sending \"%s\" to all clients\n", str);
         named_pipe_send_to_all(str, sizeof(str));
-        sleep(1);
+        usleep(500000);
     }
     printf("Starting shutdown sequence\n");
 

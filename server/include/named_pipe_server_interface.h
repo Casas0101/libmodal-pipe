@@ -63,7 +63,9 @@ static char* data_pipe_paths[MAX_CLIENTS];
 static int data_pipe_connected_flag[MAX_CLIENTS];
 
 static pthread_t named_pipe_request_thread;
+static int named_pipe_request_fd;
 static pthread_t named_pipe_control_thread;
+static int named_pipe_control_fd;
 static int named_pipe_running_flag = 0;
 
 // callback function pointer
@@ -103,8 +105,10 @@ static int named_pipe_init()
     }
 
     named_pipe_running_flag = 1;
-    pthread_create(&named_pipe_request_thread, NULL, named_pipe_request_listener, NULL);
-    pthread_create(&named_pipe_control_thread, NULL, named_pipe_control_listener, NULL);
+    pthread_attr_t tattr;
+    pthread_attr_init(&tattr);
+    pthread_create(&named_pipe_request_thread, &tattr, named_pipe_request_listener, NULL);
+    pthread_create(&named_pipe_control_thread, &tattr, named_pipe_control_listener, NULL);
 
     return 0;
 }
@@ -149,7 +153,7 @@ static int named_pipe_create(char* name)
     }
 
     // open the pipe
-    int fd = open(full_path, O_RDONLY);
+    int fd = open(full_path, O_WRONLY);
     if(fd<0){
         perror("ERROR in named_pipe_create calling open:");
         return -1;
@@ -162,7 +166,6 @@ static int named_pipe_create(char* name)
         return -1;
     }
     strcpy(data_pipe_paths[num_open_data_pipes],full_path);
-
     // save the file descriptor and bump the counter
     data_pipe_fds[num_open_data_pipes] = fd;
     num_open_data_pipes++;
@@ -174,24 +177,31 @@ static void* named_pipe_request_listener(__attribute__((unused)) void* args)
 {
     char buf[128];
 
-    int fd = open(REQUEST_PATH, O_RDONLY);
-    if(fd<0){
+    int named_pipe_request_fd = open(REQUEST_PATH, O_RDONLY);
+    if(named_pipe_request_fd<0){
         perror("ERROR in named_pipe_request_listener");
         return NULL;
     }
 
     while(named_pipe_running_flag){
-        int bytes = read(fd, buf, sizeof(buf));
-        if(bytes<=0){
+        int bytes = read(named_pipe_request_fd, buf, sizeof(buf));
+        if(bytes>0){
+            named_pipe_create(buf);
+        }
+        else if(bytes==0){
+            // return of 0 means nobody is on the other end of the pipe
+            // just sleep waiting for a client to start
+            usleep(500000);
+        }
+        else{
+            // actual error occured
             if(errno==EINTR) break; // caught the interrupt signal (ctrl-c), exit loop
             fprintf(stderr, "request listener read returned %d, errno: %d\n", bytes, errno);
-            usleep(500000); // sleep and try again
+            usleep(500000); // must sleep or we go into loop when other end of the pipe is closed
         }
-        else named_pipe_create(buf);
     }
 
     printf("named pipe request thread closing\n");
-    close(fd);
     return NULL;
 }
 
@@ -200,26 +210,32 @@ static void* named_pipe_control_listener(__attribute__((unused)) void* args)
 {
     char buf[128];
 
-    int fd = open(REQUEST_PATH, O_RDONLY);
-    if(fd<0){
+    int named_pipe_control_fd = open(CONTROL_PATH, O_RDONLY);
+    if(named_pipe_control_fd<0){
         perror("ERROR in named_pipe_request_listener");
         return NULL;
     }
 
     while(named_pipe_running_flag){
-        int bytes = read(fd, buf, sizeof(buf));
-        if(bytes<=0){
+        int bytes = read(named_pipe_control_fd, buf, sizeof(buf));
+        if(bytes>0){
+            if(control_callback_func){
+                control_callback_func(buf, bytes);
+            }
+        }
+        else if(bytes==0){
+            // return of 0 means nobody is on the other end of the pipe
+            // just sleep waiting for a client to start
+            usleep(500000);
+        }
+        else{
             if(errno==EINTR) break; // caught the interrupt signal (ctrl-c), exit loop
             fprintf(stderr, "control listener read returned %d, errno: %d\n", bytes, errno);
             usleep(500000); // sleep and try again
         }
-        else if(control_callback_func){
-            control_callback_func(buf, bytes);
-        }
     }
 
     printf("named pipe control thread closing\n");
-    close(fd);
     return NULL;
 }
 
@@ -243,16 +259,23 @@ static void named_pipe_close(void)
     // close the data pipes
     for(int i=0; i<num_open_data_pipes; i++){
         close(data_pipe_fds[i]);
+        remove(data_pipe_paths[i]);
         free(data_pipe_paths[i]);
         data_pipe_connected_flag[i]=0;
     }
     num_open_data_pipes = 0;
 
+    // close other two pipes
+    close(named_pipe_request_fd);
+    close(named_pipe_control_fd);
+    remove(REQUEST_PATH);
+    remove(CONTROL_PATH);
+
     return;
 }
 
 
-static int named_pipe_send_to_all(char* data, int bytes)
+static int named_pipe_send_to_all(const char* data, int bytes)
 {
     // go through all open data pipes. Also write to disconnected pipes, the
     // buffers won't fill up, write will just return 0. Keep track of success

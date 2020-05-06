@@ -6,10 +6,11 @@ set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
 
-set(CMAKE_C_FLAGS "-std=gnu99 -Wall -Wextra -Wuninitialized \
+set(CMAKE_C_FLAGS "-g -std=gnu99 -Wall -Wextra -Wuninitialized \
     -Wunused-variable -Wdouble-promotion -Wmissing-prototypes \
     -Wmissing-declarations -Werror=undef -Wno-unused-function ${CMAKE_C_FLAGS}")
 
+SET(CMAKE_EXE_LINKER_FLAGS  "${CMAKE_EXE_LINKER_FLAGS} -g")
 
 set(default_build_type "Release")
 if (NOT CMAKE_BUILD_TYPE)

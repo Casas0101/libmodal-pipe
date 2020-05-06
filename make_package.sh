@@ -39,12 +39,11 @@ rm -rf $IPK_NAME
 ################################################################################
 
 mkdir -p $DATA_DIR/usr/bin/
-cp -rf build/bin/voxl-vision-px4 $DATA_DIR/usr/bin/
+cp -rf build/bin/* $DATA_DIR/usr/bin/
 mkdir -p $DATA_DIR/etc/systemd/system/
-cp service/* $DATA_DIR/etc/systemd/system/
-mkdir -p $DATA_DIR/share/modalai/
-cp config/voxl-vision-px4.conf $DATA_DIR/share/modalai/
-cp config/voxl-configure-vision-px4.sh $DATA_DIR/usr/bin/voxl-configure-vision-px4
+cp service/*.service $DATA_DIR/etc/systemd/system/
+mkdir -p $DATA_DIR/etc/modalai/
+cp config/*.conf $DATA_DIR/etc/modalai/
 
 ################################################################################
 # pack the control, data, and final ipk archives

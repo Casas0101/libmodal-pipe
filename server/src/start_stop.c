@@ -40,6 +40,7 @@
 #include <sys/stat.h>	// for mkdir and chmod
 #include <sys/types.h>	// for mkdir and chmod
 #include <dirent.h>	// for opendir
+#include <string.h> // for memset
 
 #include "start_stop.h"
 
@@ -142,12 +143,13 @@ int kill_existing_process(float timeout_s)
 	// check if it's our own pid, if so return 0
 	if(old_pid == (int)getpid()) return 0;
 
-	// now see if the process for the read pid is still running
-	if(getpgid(old_pid) < 0){
-		// process not running, remove the pid file
+	// check if PID found in file is actually still running
+	if(kill((pid_t)old_pid, 0)){
+		fprintf(stderr, "PID file exists but its process has stopped, removing file.\n");
 		remove(PID_FILE);
-		return 0;
+		return -2;
 	}
+
 
 	fprintf(stderr,"WARNING, exising instance of voxl-vision-px4 found, attempting to stop it\n");
 
@@ -208,13 +210,15 @@ int enable_signal_handler(void)
 {
 	// make the sigaction struct for shutdown signals
 	struct sigaction action;
-	action.sa_sigaction = NULL;
+	memset(&action, 0, sizeof(action));
 	action.sa_handler = shutdown_signal_handler;
+
 	// set actions
 	if(sigaction(SIGINT, &action, NULL) < 0){
 		fprintf(stderr, "ERROR: failed to set sigaction\n");
 		return -1;
 	}
+	signal(SIGINT, shutdown_signal_handler);
 	if(sigaction(SIGTERM, &action, NULL) < 0){
 		fprintf(stderr, "ERROR: failed to set sigaction\n");
 		return -1;
@@ -276,12 +280,12 @@ static void shutdown_signal_handler(int signo)
 {
 	switch(signo){
 	case SIGINT: // normal ctrl-c shutdown interrupt
+		fprintf(stderr, "\nreceived SIGINT Ctrl-C\n");
 		main_running=0;
-		printf("\nreceived SIGINT Ctrl-C\n");
 		break;
 	case SIGTERM: // catchable terminate signal
+		fprintf(stderr, "\nreceived SIGTERM\n");
 		main_running=0;
-		printf("\nreceived SIGTERM\n");
 		break;
 	case SIGHUP: // terminal closed or disconnected, carry on anyway
 		break;
