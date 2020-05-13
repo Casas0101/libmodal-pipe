@@ -36,6 +36,132 @@
 extern "C" {
 #endif
 
+
+////////////////////////////////////////////////////////////////////////////////
+// function declarations for the user
+////////////////////////////////////////////////////////////////////////////////
+
+/**
+ * @brief      Initialize an set up a single channel
+ *
+ *             This will create the user-specified directory and within it
+ *             create a request pipe and control pipe for the server to read
+ *             from. This also starts two lightweight pthreads to service the
+ *             request and control pipes.
+ *
+ * @param[in]  ch    channel ID to init
+ * @param[in]  dir   The directory to create to house the pipes
+ *
+ * @return     0 on success, -1 on failure
+ */
+static int named_pipe_init_channel(int ch, const char* dir);
+
+
+/**
+ * @brief      create a new named pipe for sending data out
+ *
+ *             This is called by __request_listener_func when a new request
+ *             comes in
+ *
+ * @param      name  The name
+ *
+ * @return     0 on success, -1 on failure
+ */
+static int named_pipe_create(int ch, char* name);
+
+
+/**
+ * @brief      assign a callback function to be called when a message is
+ *             received on a control pipe
+ *
+ *             The user-defined callback should return void and take 3 arguments
+ *
+ *             - the channel the control message was received on. Although
+ *               callback functions can be assigned individually for each
+ *               channel, this allows a single callback to be assigned for all
+ *               channels and still be able to differentiate which channel the
+ *               message was received on.
+ *
+ *             - string as read from the control pipe
+ *
+ *             - number of bytes read fom the control pipe
+ *
+ * @param[in]  ch    channel to assign the callback to
+ * @param[in]  func  The function pointer
+ *
+ * @return     0 on success, -1 on failure
+ */
+static int named_pipe_set_control_cb(int ch, void (*func)(int ch, char* string, int bytes));
+
+
+/**
+ * @brief      assign a callback function to be called when a message is
+ *             received on a request pipe and a new data pipe has been created
+ *
+ *             This is entirely optional since a new data pipe will be created
+ *             automatically before this callback is executed. This exists so
+ *             that the server can be aware when new clients connect and
+ *             initialize hardware as necessary.
+ *
+ *             The user-defined callback should return void and take 3 arguments
+ *
+ *             - The channel the request message was received on. Although
+ *               callback functions can be assigned individually for each
+ *               channel, this allows a single callback to be assigned for all
+ *               channels and still be able to differentiate which channel the
+ *               message was received on.
+ *
+ *             - string as read from the request pipe, typically the name of the
+ *               client
+ *
+ *             - number of bytes read from the request pipe
+ *
+ * @param[in]  ch    channel to assign the callback to
+ * @param[in]  func  The function pointer
+ *
+ * @return     0 on success, -1 on failure
+ */
+static int named_pipe_set_control_cb(int ch, void (*func)(int ch, char* string, int bytes));
+
+
+/**
+ * @brief      send data to all clients in one channel
+ *
+ * @param[in]  ch     channel to send to
+ * @param[in]  data   pointer to data to send
+ * @param[in]  bytes  number of byes to send
+ *
+ * @return     0 on success, -1 on failure
+ */
+static int named_pipe_send_to_channel(int ch, const char* data, int bytes)
+
+
+/**
+ * @brief      closes and deinitializes a single channel
+ *
+ *             This removes the named pipes from the file system so clients are
+ *             informed the server has closed. If a client want to reconnect to
+ *             the server after this they must send a new request.
+ *
+ * @param[in]  ch    channel to close
+ */
+static void named_pipe_close(int ch);
+
+
+/**
+ * @brief      closes and deinitializes al channels
+ *
+ *             This removes the named pipes from the file system so clients are
+ *             informed the server has closed. If a client want to reconnect to
+ *             the server after this they must send a new request.
+ */
+static void named_pipe_close();
+
+
+////////////////////////////////////////////////////////////////////////////////
+// now actual code
+////////////////////////////////////////////////////////////////////////////////
+
 #include <stdio.h>		// for fprintf
 #include <unistd.h>		// for read() & write()
 #include <errno.h>		// to check error in read() and write()
@@ -45,13 +171,9 @@ extern "C" {
 #include <sys/types.h>	// for mkfifo()
 #include <pthread.h>
 
-// known data_pipe_paths for the request and control pipes
-#define CONTROL_PATH NAMED_PIPE_DIR "control"
-#define REQUEST_PATH NAMED_PIPE_DIR "request"
 
-
-#define MAX_CLIENT		16	// arbitrary sensible limit
-#define MAX_CH	16	// arbitrary sensible limit
+#define MAX_CLIENT	16	// arbitrary sensible limit
+#define MAX_CH		16	// arbitrary sensible limit
 
 static int			running_flag[MAX_CH];		// each index set to 1 once a channel is running
 static char*		channel_base_dir[MAX_CH];	// string containing base directory for each channel
@@ -67,37 +189,34 @@ static char*		data_path[MAX_CH][MAX_CLIENT];// store path of each data pipe to c
 static int			client_connected[MAX_CH][MAX_CLIENT]; // keep track as clients connect and disconnect
 
 // callback function pointers
-static void (*control_cb_func)(int channel, char* string, int bytes)[MAX_CH];
+static void (*control_cb_func)(int ch, char* string, int bytes)[MAX_CH];
+static void (*request_cb_func)(int ch, char* string, int bytes)[MAX_CH];
 
+// local thread function declarations
 static void* __request_listener_func(void* args);
 static void* __control_listener_func(void* args);
 
 
-static int named_pipe_init(int ch, const char* dir);
-static int named_pipe_create(int ch, char* name);
-static int named_pipe_set_control_callback(void (*func)(int ch, char* string, int bytes));
-
-
-static int named_pipe_init(int ch, const char* dir)
+static int named_pipe_init_channel(int ch, const char* dir)
 {
 	// sanity checks
 	if(ch<0 || ch>MAX_CH){
-		fprintf(stderr, "ERROR in named_pipe_init, channel should be between 0 & %d\n", MAX_CH);
+		fprintf(stderr, "ERROR in named_pipe_init_channel, channel should be between 0 & %d\n", MAX_CH);
 		return -1;
 	}
 	if(running_flag[ch]){
-		fprintf(stderr, "ERROR in named_pipe_init, channel %d already running\n", chan);
+		fprintf(stderr, "ERROR in named_pipe_init_channel, channel %d already running\n", chan);
 		return -1;
 	}
 
 	// validity checking
 	int dirlen = strlen(dir);
 	if(dirlen<1){
-		fprintf(stderr, "ERROR in named_pipe_init, empty directory string provided\n");
+		fprintf(stderr, "ERROR in named_pipe_init_channel, empty directory string provided\n");
 		return -1;
 	}
 	if(dir[dirlen-1]!='/'){
-		fprintf(stderr, "ERROR in named_pipe_init, directory string should end in '/'\n");
+		fprintf(stderr, "ERROR in named_pipe_init_channel, directory string should end in '/'\n");
 		return -1;
 	}
 
@@ -115,7 +234,7 @@ static int named_pipe_init(int ch, const char* dir)
 	// make the directory for pipes to exist in
 	if(mkdir(channel_base_dir[ch], S_IRWXU | S_IRWXG | S_IROTH | S_IXOTH)){
 		if(errno!=EEXIST){
-			perror("Error in named_pipe_init calling mkdir");
+			perror("Error in named_pipe_init_channel calling mkdir");
 			return -1;
 		}
 	}
@@ -123,26 +242,26 @@ static int named_pipe_init(int ch, const char* dir)
 	// make the request pipe
 	if(mkfifo(request_path[ch], 0666)){
 		if(errno!=EEXIST){
-			perror("Error in named_pipe_init calling mkfifo");
+			perror("Error in named_pipe_init_channel calling mkfifo");
 			return -1;
 		}
 	}
 	request_fd[ch] = open(request_path[ch], O_RDONLY);
 	if(request_fd[ch]<0){
-		perror("Error in named_pipe_init opening request path");
+		perror("Error in named_pipe_init_channel opening request path");
 		return -1;
 	}
 
 	// make the control pipe
 	if(mkfifo(control_path[ch], 0666)){
 		if(errno!=EEXIST){
-			perror("Error in named_pipe_init calling mkfifo");
+			perror("Error in named_pipe_init_channel calling mkfifo");
 			return -1;
 		}
 	}
 	control_fd[ch] = open(control_path[ch], O_RDONLY);
 	if(control_fd[ch]<0){
-		perror("Error in named_pipe_init opening control path");
+		perror("Error in named_pipe_init_channel opening control path");
 		return -1;
 	}
 
@@ -156,16 +275,6 @@ static int named_pipe_init(int ch, const char* dir)
 }
 
 
-/**
- * @brief      create a new named pipe for sending data out
- *
- *             This is called by __request_listener_func when a new request
- *             comes in
- *
- * @param      name  The name
- *
- * @return     0 on success, -1 on failure
- */
 static int named_pipe_create(int ch, char* name)
 {
 	// construct the string.
@@ -224,6 +333,7 @@ static void* __request_listener_func(void* context)
 		int bytes = read(request_fd[ch], buf, sizeof(buf));
 		if(bytes>0){
 			named_pipe_create([ch], buf);
+			if(request_cb_func[ch]) request_cb_func[ch](ch, buf, bytes);
 		}
 		else if(bytes==0){
 			// return of 0 means nobody is on the other end of the pipe
@@ -250,10 +360,9 @@ static void* __control_listener_func(void* context)
 
 	while(running_flag[ch]){
 		int bytes = read(control_fd[ch], buf, sizeof(buf));
+		// if we got a valid read and callback exists, execute it
 		if(bytes>0){
-			if(control_cb_func[ch]){
-				control_cb_func[ch](ch, buf, bytes);
-			}
+			if(control_cb_func[ch]) control_cb_func[ch](ch, buf, bytes);
 		}
 		else if(bytes==0){
 			// return of 0 means nobody is on the other end of the pipe
@@ -272,22 +381,52 @@ static void* __control_listener_func(void* context)
 }
 
 
-static int named_pipe_set_control_callback(void (*func)(int ch, char* string, int bytes))
+static int named_pipe_set_control_cb(int ch, void (*func)(int ch, char* string, int bytes))
 {
 	if(ch<0 || ch>MAX_CH){
-		fprintf(stderr, "ERROR in named_pipe_set_control_callback, channel should be between 0 & %d\n", MAX_CH);
+		fprintf(stderr, "ERROR in named_pipe_set_control_cb, channel should be between 0 & %d\n", MAX_CH);
 		return -1;
 	}
 	control_cb_func[ch]=func;
+	return 0;
 }
 
 
-/**
- * @brief      closes and deinitializes the data and control file descriptors.
- *
- *             The request file description was already closed after the request
- *             went through.
- */
+static int named_pipe_set_request_cb(int ch, void (*func)(int ch, char* string, int bytes))
+{
+	if(ch<0 || ch>MAX_CH){
+		fprintf(stderr, "ERROR in named_pipe_set_request_cb, channel should be between 0 & %d\n", MAX_CH);
+		return -1;
+	}
+	request_cb_func[ch]=func;
+	return 0;
+}
+
+
+static int named_pipe_send_to_channel(int ch, const char* data, int bytes)
+{
+	if(ch<0 || ch>MAX_CH){
+		fprintf(stderr, "ERROR in named_pipe_send_to_channel, channel should be between 0 & %d\n", MAX_CH);
+		return -1;
+	}
+	// go through all open data pipes. Also write to disconnected pipes, the
+	// buffers won't fill up, write will just return 0. Keep track of success
+	// and failures in the connected flag array.
+	for(int i=0; i<num_open_data_pipes[ch]; i++){
+		if(write(data_pipe_fds[ch][i], data, bytes)==bytes){
+			// write was successfull, mark connection as true
+			client_connected[ch][i]=1;
+		}
+		else if(client_connected[ch][i]){
+			// warn if write failed but was successful in the past
+			fprintf(stderr,"WARNING client %d disconnected\n",i);
+			client_connected[ch][i]=0;
+		}
+	}
+	return 0;
+}
+
+
 static void named_pipe_close(int ch)
 {
 	// nothing to do if not running
@@ -315,31 +454,11 @@ static void named_pipe_close(int ch)
 	return;
 }
 
+
+
 static void named_pipe_close_all_channels(void)
 {
-	for(int i=0; i<MAX_CH; i++){
+	for(int i=0; i<MAX_CH; i++) named_pipe_close(i);
+	return;
 }
 
-
-static int named_pipe_send_to_all(int ch, const char* data, int bytes)
-{
-	if(ch<0 || ch>MAX_CH){
-		fprintf(stderr, "ERROR in named_pipe_send_to_all, channel should be between 0 & %d\n", MAX_CH);
-		return -1;
-	}
-	// go through all open data pipes. Also write to disconnected pipes, the
-	// buffers won't fill up, write will just return 0. Keep track of success
-	// and failures in the connected flag array.
-	for(int i=0; i<num_open_data_pipes[ch]; i++){
-		if(write(data_pipe_fds[ch][i], data, bytes)==bytes){
-			// write was successfull, mark connection as true
-			client_connected[ch][i]=1;
-		}
-		else if(client_connected[ch][i]){
-			// warn if write failed but was successful in the past
-			fprintf(stderr,"WARNING client %d disconnected\n",i);
-			client_connected[ch][i]=0;
-		}
-	}
-	return 0;
-}
