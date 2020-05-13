@@ -30,219 +30,255 @@
  * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
  * POSSIBILITY OF SUCH DAMAGE.
  ******************************************************************************/
-/**
- * insert long-winded user manual here
- */
 
-#ifndef NAMED_PIPE_DIR
-#error "you must define NAMED_PIPE_DIR before including named_pipe_client_interface.h"
-#endif
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-#include <stdio.h>      // for fprintf
-#include <unistd.h>     // for read() & write()
-#include <errno.h>      // to check error in read() and write()
-#include <fcntl.h>      // for O_WRONLY & O_RDONLY
-#include <string.h>     // for strlen()
-#include <sys/stat.h>   // for mkfifo()
-#include <sys/types.h>  // for mkfifo()
+#include <stdio.h>		// for fprintf
+#include <unistd.h>		// for read() & write()
+#include <errno.h>		// to check error in read() and write()
+#include <fcntl.h>		// for O_WRONLY & O_RDONLY
+#include <string.h>		// for strlen()
+#include <sys/stat.h>	// for mkfifo()
+#include <sys/types.h>	// for mkfifo()
 #include <pthread.h>
 
 // known data_pipe_paths for the request and control pipes
-#define REQUEST_PATH NAMED_PIPE_DIR "request"
 #define CONTROL_PATH NAMED_PIPE_DIR "control"
+#define REQUEST_PATH NAMED_PIPE_DIR "request"
 
 
-#define MAX_CLIENTS 16    // arbitrary sensible limit
-static int num_open_data_pipes = 0;
-static int data_pipe_fds[MAX_CLIENTS];
-static char* data_pipe_paths[MAX_CLIENTS];
-static int data_pipe_connected_flag[MAX_CLIENTS];
+#define MAX_CLIENT		16	// arbitrary sensible limit
+#define MAX_CH	16	// arbitrary sensible limit
 
-static pthread_t named_pipe_request_thread;
-static int named_pipe_request_fd;
-static pthread_t named_pipe_control_thread;
-static int named_pipe_control_fd;
-static int named_pipe_running_flag = 0;
+static int			running_flag[MAX_CH];		// each index set to 1 once a channel is running
+static char*		channel_base_dir[MAX_CH];	// string containing base directory for each channel
+static char*		request_dir[MAX_CH];		// string containing base directory for each channel
+static char*		control_dir[MAX_CH];		// string containing base directory for each channel
+static pthread_t	request_thread[MAX_CH];		// one request pthread per channel
+static pthread_t	control_thread[MAX_CH];		// one control pthread per channel
+static int			request_fd[MAX_CH];			// one request pipe per channel, store fd here
+static int			control_fd[MAX_CH];			// one control pipe per channel, store fd here
+static int			num_open_data_pipes[MAX_CH];// counter of data pipes in each channel
+static int			data_fd[MAX_CH][MAX_CLIENT];// 2D array of all file descriptors for data pipes
+static char*		data_path[MAX_CH][MAX_CLIENT];// store path of each data pipe to check for duplicates
+static int			client_connected[MAX_CH][MAX_CLIENT]; // keep track as clients connect and disconnect
 
-// callback function pointer
-static void (*control_callback_func)(char* string, int bytes)=NULL;
+// callback function pointers
+static void (*control_cb_func)(int channel, char* string, int bytes)[MAX_CH];
 
-static void* named_pipe_request_listener(void* args);
-static void* named_pipe_control_listener(void* args);
-static int named_pipe_init();
-static int named_pipe_create(char* name);
+static void* __request_listener_func(void* args);
+static void* __control_listener_func(void* args);
 
 
+static int named_pipe_init(int ch, const char* dir);
+static int named_pipe_create(int ch, char* name);
+static int named_pipe_set_control_callback(void (*func)(int ch, char* string, int bytes));
 
-static int named_pipe_init()
+
+static int named_pipe_init(int ch, const char* dir)
 {
-    // make the directory for pipes to exist in
-    if(mkdir(NAMED_PIPE_DIR, S_IRWXU | S_IRWXG | S_IROTH | S_IXOTH)){
-        if(errno!=EEXIST){
-            perror("Error in named_pipe_init calling mkdir");
-            return -1;
-        }
-    }
+	// sanity checks
+	if(ch<0 || ch>MAX_CH){
+		fprintf(stderr, "ERROR in named_pipe_init, channel should be between 0 & %d\n", MAX_CH);
+		return -1;
+	}
+	if(running_flag[ch]){
+		fprintf(stderr, "ERROR in named_pipe_init, channel %d already running\n", chan);
+		return -1;
+	}
 
-    // make the request pipe
-    if(mkfifo(REQUEST_PATH, 0666)){
-        if(errno!=EEXIST){
-            perror("Error in named_pipe_init calling mkfifo");
-            return -1;
-        }
-    }
+	// validity checking
+	int dirlen = strlen(dir);
+	if(dirlen<1){
+		fprintf(stderr, "ERROR in named_pipe_init, empty directory string provided\n");
+		return -1;
+	}
+	if(dir[dirlen-1]!='/'){
+		fprintf(stderr, "ERROR in named_pipe_init, directory string should end in '/'\n");
+		return -1;
+	}
 
-    // make the request pipe
-    if(mkfifo(CONTROL_PATH, 0666)){
-        if(errno!=EEXIST){
-            perror("Error in named_pipe_init calling mkfifo");
-            return -1;
-        }
-    }
+	// duplicate the directory into local mem to save for later
+	// also make request and control paths
+	channel_base_dir[ch]=malloc(dirlen+1);
+	strcpy(channel_base_dir,dir);
+	request_path[ch]=malloc(dirlen+1+7);
+	strcpy(request_path[ch],dir);
+	strcat(request_path[ch],"request");
+	control_path[ch]=malloc(dirlen+1+7);
+	strcpy(control_path[ch],dir);
+	strcat(control_path[ch],"control");
 
-    named_pipe_running_flag = 1;
-    pthread_attr_t tattr;
-    pthread_attr_init(&tattr);
-    pthread_create(&named_pipe_request_thread, &tattr, named_pipe_request_listener, NULL);
-    pthread_create(&named_pipe_control_thread, &tattr, named_pipe_control_listener, NULL);
+	// make the directory for pipes to exist in
+	if(mkdir(channel_base_dir[ch], S_IRWXU | S_IRWXG | S_IROTH | S_IXOTH)){
+		if(errno!=EEXIST){
+			perror("Error in named_pipe_init calling mkdir");
+			return -1;
+		}
+	}
 
-    return 0;
+	// make the request pipe
+	if(mkfifo(request_path[ch], 0666)){
+		if(errno!=EEXIST){
+			perror("Error in named_pipe_init calling mkfifo");
+			return -1;
+		}
+	}
+	request_fd[ch] = open(request_path[ch], O_RDONLY);
+	if(request_fd[ch]<0){
+		perror("Error in named_pipe_init opening request path");
+		return -1;
+	}
+
+	// make the control pipe
+	if(mkfifo(control_path[ch], 0666)){
+		if(errno!=EEXIST){
+			perror("Error in named_pipe_init calling mkfifo");
+			return -1;
+		}
+	}
+	control_fd[ch] = open(control_path[ch], O_RDONLY);
+	if(control_fd[ch]<0){
+		perror("Error in named_pipe_init opening control path");
+		return -1;
+	}
+
+	running_flag[ch] = 1;
+	pthread_attr_t tattr;
+	pthread_attr_init(&tattr);
+	pthread_create(&request_thread[ch], &tattr, __request_listener_func, (void*)ch);
+	pthread_create(&control_thread[ch], &tattr, __control_listener_func, (void*)ch);
+
+	return 0;
 }
 
 
 /**
  * @brief      create a new named pipe for sending data out
  *
- *             This is called by named_pipe_request_listener when a new request
+ *             This is called by __request_listener_func when a new request
  *             comes in
  *
  * @param      name  The name
  *
  * @return     0 on success, -1 on failure
  */
-static int named_pipe_create(char* name)
+static int named_pipe_create(int ch, char* name)
 {
-    // construct the string.
-    char full_path[128];
-    int len = sprintf(full_path, NAMED_PIPE_DIR "%s", name);
-    if(len<0){
-        perror("ERROR in named_pipe_create constructing path:");
-        return -1;
-    }
-    len+=1; // add one to length to include the NULL character.
+	// construct the string.
+	char full_path[128];
+	int len = sprintf(full_path, NAMED_PIPE_DIR "%s", name);
+	if(len<0){
+		perror("ERROR in named_pipe_create constructing path:");
+		return -1;
+	}
+	len+=1; // add one to length to include the NULL character.
 
-    // check if it was already open before making a new one
-    for(int i=0; i<num_open_data_pipes; i++){
-        if(strcmp(full_path,&data_pipe_paths[i][0])==0){
-            fprintf(stderr,"named pipe %s already set up\n", full_path);
-            return 0;
-        }
-    }
+	// check if it was already open before making a new one
+	for(int i=0; i<num_open_data_pipes; i++){
+		if(strcmp(full_path,&data_pipe_paths[i][0])==0){
+			fprintf(stderr,"named pipe %s already set up\n", full_path);
+			return 0;
+		}
+	}
 
-    // make the new pipe in the file system
-    printf("making new fifo %s\n", full_path);
-    if(mkfifo(full_path, 0666)){
-        if(errno!=EEXIST){
-            perror("ERROR in named_pipe_create calling mkfifo:");
-            return -1;
-        }
-    }
+	// make the new pipe in the file system
+	printf("making new fifo %s\n", full_path);
+	if(mkfifo(full_path, 0666)){
+		if(errno!=EEXIST){
+			perror("ERROR in named_pipe_create calling mkfifo:");
+			return -1;
+		}
+	}
 
-    // open the pipe
-    int fd = open(full_path, O_WRONLY);
-    if(fd<0){
-        perror("ERROR in named_pipe_create calling open:");
-        return -1;
-    }
+	// open the pipe
+	int fd = open(full_path, O_WRONLY);
+	if(fd<0){
+		perror("ERROR in named_pipe_create calling open:");
+		return -1;
+	}
 
-    // save the path string to check against later
-    data_pipe_paths[num_open_data_pipes] = malloc(len);
-    if(data_pipe_paths[num_open_data_pipes]==NULL){
-        perror("ERROR in named_pipe_create calling malloc:");
-        return -1;
-    }
-    strcpy(data_pipe_paths[num_open_data_pipes],full_path);
-    // save the file descriptor and bump the counter
-    data_pipe_fds[num_open_data_pipes] = fd;
-    num_open_data_pipes++;
-    return 0;
+	// save the path string to check against later
+	data_pipe_paths[num_open_data_pipes] = malloc(len);
+	if(data_pipe_paths[num_open_data_pipes]==NULL){
+		perror("ERROR in named_pipe_create calling malloc:");
+		return -1;
+	}
+	strcpy(data_pipe_paths[num_open_data_pipes],full_path);
+	// save the file descriptor and bump the counter
+	data_pipe_fds[num_open_data_pipes] = fd;
+	num_open_data_pipes++;
+	return 0;
 }
 
 
-static void* named_pipe_request_listener(__attribute__((unused)) void* args)
+static void* __request_listener_func(void* context)
 {
-    char buf[128];
+	char buf[128];
+	int ch = (int)context;
 
-    int named_pipe_request_fd = open(REQUEST_PATH, O_RDONLY);
-    if(named_pipe_request_fd<0){
-        perror("ERROR in named_pipe_request_listener");
-        return NULL;
-    }
+	while(running_flag[ch]){
+		int bytes = read(request_fd[ch], buf, sizeof(buf));
+		if(bytes>0){
+			named_pipe_create([ch], buf);
+		}
+		else if(bytes==0){
+			// return of 0 means nobody is on the other end of the pipe
+			// just sleep waiting for a client to start
+			usleep(500000);
+		}
+		else{
+			// actual error occured
+			if(errno==EINTR) break; // caught the interrupt signal (ctrl-c), exit loop
+			fprintf(stderr, "request listener read returned %d, errno: %d\n", bytes, errno);
+			usleep(500000); // must sleep or we go into loop when other end of the pipe is closed
+		}
+	}
 
-    while(named_pipe_running_flag){
-        int bytes = read(named_pipe_request_fd, buf, sizeof(buf));
-        if(bytes>0){
-            named_pipe_create(buf);
-        }
-        else if(bytes==0){
-            // return of 0 means nobody is on the other end of the pipe
-            // just sleep waiting for a client to start
-            usleep(500000);
-        }
-        else{
-            // actual error occured
-            if(errno==EINTR) break; // caught the interrupt signal (ctrl-c), exit loop
-            fprintf(stderr, "request listener read returned %d, errno: %d\n", bytes, errno);
-            usleep(500000); // must sleep or we go into loop when other end of the pipe is closed
-        }
-    }
-
-    printf("named pipe request thread closing\n");
-    return NULL;
+	printf("named pipe request thread closing\n");
+	return NULL;
 }
 
 
-static void* named_pipe_control_listener(__attribute__((unused)) void* args)
+static void* __control_listener_func(void* context)
 {
-    char buf[128];
+	char buf[128];
+	int ch = (int)context;
 
-    int named_pipe_control_fd = open(CONTROL_PATH, O_RDONLY);
-    if(named_pipe_control_fd<0){
-        perror("ERROR in named_pipe_request_listener");
-        return NULL;
-    }
+	while(running_flag[ch]){
+		int bytes = read(control_fd[ch], buf, sizeof(buf));
+		if(bytes>0){
+			if(control_cb_func[ch]){
+				control_cb_func[ch](ch, buf, bytes);
+			}
+		}
+		else if(bytes==0){
+			// return of 0 means nobody is on the other end of the pipe
+			// just sleep waiting for a client to start
+			usleep(500000);
+		}
+		else{
+			if(errno==EINTR) break; // caught the interrupt signal (ctrl-c), exit loop
+			fprintf(stderr, "control listener read returned %d, errno: %d\n", bytes, errno);
+			usleep(500000); // sleep and try again
+		}
+	}
 
-    while(named_pipe_running_flag){
-        int bytes = read(named_pipe_control_fd, buf, sizeof(buf));
-        if(bytes>0){
-            if(control_callback_func){
-                control_callback_func(buf, bytes);
-            }
-        }
-        else if(bytes==0){
-            // return of 0 means nobody is on the other end of the pipe
-            // just sleep waiting for a client to start
-            usleep(500000);
-        }
-        else{
-            if(errno==EINTR) break; // caught the interrupt signal (ctrl-c), exit loop
-            fprintf(stderr, "control listener read returned %d, errno: %d\n", bytes, errno);
-            usleep(500000); // sleep and try again
-        }
-    }
-
-    printf("named pipe control thread closing\n");
-    return NULL;
+	printf("named pipe control thread closing\n");
+	return NULL;
 }
 
 
-static void named_pipe_set_control_callback(void (*func)(char* string, int bytes))
+static int named_pipe_set_control_callback(void (*func)(int ch, char* string, int bytes))
 {
-    control_callback_func=func;
+	if(ch<0 || ch>MAX_CH){
+		fprintf(stderr, "ERROR in named_pipe_set_control_callback, channel should be between 0 & %d\n", MAX_CH);
+		return -1;
+	}
+	control_cb_func[ch]=func;
 }
 
 
@@ -252,44 +288,58 @@ static void named_pipe_set_control_callback(void (*func)(char* string, int bytes
  *             The request file description was already closed after the request
  *             went through.
  */
-static void named_pipe_close(void)
+static void named_pipe_close(int ch)
 {
-    // signal the request and control flags to stop
-    named_pipe_running_flag = 0;
-    // close the data pipes
-    for(int i=0; i<num_open_data_pipes; i++){
-        close(data_pipe_fds[i]);
-        remove(data_pipe_paths[i]);
-        free(data_pipe_paths[i]);
-        data_pipe_connected_flag[i]=0;
-    }
-    num_open_data_pipes = 0;
+	// nothing to do if not running
+	if(!running_flag[ch]) return;
 
-    // close other two pipes
-    close(named_pipe_request_fd);
-    close(named_pipe_control_fd);
-    remove(REQUEST_PATH);
-    remove(CONTROL_PATH);
+	// signal the request and control flags to stop
+	running_flag[ch] = 0;
+	num_open_data_pipes[ch] = 0;
 
-    return;
+	// close the data pipes
+	for(int i=0; i<num_open_data_pipes[ch]; i++){
+		close(data_pipe_fds[ch][i]);
+		remove(data_pipe_paths[ch][i]);
+		free(data_pipe_paths[ch][i]);
+		client_connected[ch][i]=0;
+	}
+
+	// close request and control pipes
+	close(request_fd[ch]);
+	close(control_fd[ch]);
+	remove(request_path[ch]);
+	remove(control_path[ch]);
+	free(request_path[ch]);
+	free(control_path[ch]);
+	return;
+}
+
+static void named_pipe_close_all_channels(void)
+{
+	for(int i=0; i<MAX_CH; i++){
 }
 
 
-static int named_pipe_send_to_all(const char* data, int bytes)
+static int named_pipe_send_to_all(int ch, const char* data, int bytes)
 {
-    // go through all open data pipes. Also write to disconnected pipes, the
-    // buffers won't fill up, write will just return 0. Keep track of success
-    // and failures in the connected flag array.
-    for(int i=0; i<num_open_data_pipes; i++){
-        if(write(data_pipe_fds[i], data, bytes)==bytes){
-            // write was successfull, mark connection as true
-            data_pipe_connected_flag[i]=1;
-        }
-        else if(data_pipe_connected_flag[i]){
-            // warn if write failed but was successful in the past
-            fprintf(stderr,"WARNING client %d disconnected\n",i);
-            data_pipe_connected_flag[i]=0;
-        }
-    }
-    return 0;
+	if(ch<0 || ch>MAX_CH){
+		fprintf(stderr, "ERROR in named_pipe_send_to_all, channel should be between 0 & %d\n", MAX_CH);
+		return -1;
+	}
+	// go through all open data pipes. Also write to disconnected pipes, the
+	// buffers won't fill up, write will just return 0. Keep track of success
+	// and failures in the connected flag array.
+	for(int i=0; i<num_open_data_pipes[ch]; i++){
+		if(write(data_pipe_fds[ch][i], data, bytes)==bytes){
+			// write was successfull, mark connection as true
+			client_connected[ch][i]=1;
+		}
+		else if(client_connected[ch][i]){
+			// warn if write failed but was successful in the past
+			fprintf(stderr,"WARNING client %d disconnected\n",i);
+			client_connected[ch][i]=0;
+		}
+	}
+	return 0;
 }
