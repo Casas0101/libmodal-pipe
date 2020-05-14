@@ -45,14 +45,14 @@
 // #include <rc_math.h>
 
 // local includes
-#include "named_pipe_server_interface.h"
+#include "pipe_server_interface.h"
 
 #include "config_file.h"
 #include "start_stop.h"
 
 // this is the directory used by the voxl-hello-server for named pipes
-#define NAMED_PIPE_DIR			"/tmp/voxl-hello/"
-#define SECOND_NAMED_PIPE_DIR	"/tmp/voxl-hello2/"
+#define CHANNEL1_DIR	"/tmp/voxl-hello/"
+#define CHANNEL2_DIR	"/tmp/voxl-hello2/"
 
 // local vars
 static int debug_en;
@@ -137,7 +137,7 @@ static int __parse_opts(int argc, char* argv[])
 
 int main(int argc, char* argv[])
 {
-	// check for options, some options may not require proceeding beyond this point
+	// check for options
 	if(__parse_opts(argc, argv)) return -1;
 
 	printf("loading config file\n");
@@ -168,15 +168,15 @@ int main(int argc, char* argv[])
 ////////////////////////////////////////////////////////////////////////////////
 
 	// start first channel
-	if(named_pipe_init_channel(0, NAMED_PIPE_DIR)) return -1;
-	named_pipe_set_control_cb(0, __control_pipe_handler);
-	named_pipe_set_request_cb(0, __request_pipe_handler);
+	if(pipe_server_init_channel(0, CHANNEL1_DIR)) return -1;
+	pipe_server_set_control_cb(0, __control_pipe_handler);
+	pipe_server_set_request_cb(0, __request_pipe_handler);
 
 	// start second channel if enabled
 	if(second_ch_en){
-		if(named_pipe_init_channel(1, SECOND_NAMED_PIPE_DIR)) return -1;
-		named_pipe_set_control_cb(1, __control_pipe_handler);
-		named_pipe_set_request_cb(1, __request_pipe_handler);
+		if(pipe_server_init_channel(1, CHANNEL2_DIR)) return -1;
+		pipe_server_set_control_cb(1, __control_pipe_handler);
+		pipe_server_set_request_cb(1, __request_pipe_handler);
 	}
 
 	// make PID file to indicate your project is running
@@ -197,12 +197,12 @@ int main(int argc, char* argv[])
 
 		// send to first channel
 		if(debug_en) printf("sending \"%s\" to channel 0\n", str);
-		named_pipe_send_to_channel(0, str, sizeof(str));
+		pipe_server_send_to_channel(0, str, sizeof(str));
 
 		// optionally send to second channel
 		if(second_ch_en){
 			if(debug_en) printf("sending \"%s\" to channel 1\n", str);
-			named_pipe_send_to_channel(1, str, sizeof(str));
+			pipe_server_send_to_channel(1, str, sizeof(str));
 		}
 
 		// run about 1hz
@@ -214,7 +214,7 @@ int main(int argc, char* argv[])
 ////////////////////////////////////////////////////////////////////////////////
 
 	printf("Starting shutdown sequence\n");
-	named_pipe_close_all_channels();
+	pipe_server_close_all_channels();
 	remove_pid_file();
 	printf("EXITING\n");
 	return 0;
