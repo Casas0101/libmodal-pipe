@@ -40,14 +40,7 @@
 #include <unistd.h>
 #include <stdlib.h>
 
-// ModalAI libs, uncomment if required
-// #include <voxl_io.h>
-// #include <rc_math.h>
-
-// local includes
-#include "pipe_server_interface.h"
-
-#include "config_file.h"
+#include <voxl_pipe_server.h>
 #include "start_stop.h"
 
 // this is the directory used by the voxl-hello-server for named pipes
@@ -139,11 +132,6 @@ int main(int argc, char* argv[])
 {
 	// check for options
 	if(__parse_opts(argc, argv)) return -1;
-
-	printf("loading config file\n");
-	if(config_file_load()) return -1;
-	config_file_print();
-
 
 ////////////////////////////////////////////////////////////////////////////////
 // gracefully handle an existing instance of the process and associated PID file

@@ -31,14 +31,13 @@
  * POSSIBILITY OF SUCH DAMAGE.
  ******************************************************************************/
 
-
-// not much to include, named_pipe_client_interface.h has all of the includes
-// necessary for opening and reading the named pipe
 #include <stdio.h>
 #include <signal.h>
 #include <getopt.h>
+#include <unistd.h>	// for usleep()
+#include <string.h>
 
-#include "pipe_client_interface.h"
+#include <voxl_pipe_client.h>
 
 
 // this is the directory used by the voxl-hello-server for named pipes

@@ -38,12 +38,7 @@ rm -rf $IPK_NAME
 ## copy useful files into data directory
 ################################################################################
 
-mkdir -p $DATA_DIR/usr/bin/
-cp -rf build/bin/* $DATA_DIR/usr/bin/
-mkdir -p $DATA_DIR/etc/systemd/system/
-cp service/*.service $DATA_DIR/etc/systemd/system/
-mkdir -p $DATA_DIR/etc/modalai/
-cp config/*.conf $DATA_DIR/etc/modalai/
+cd build && make DESTDIR=../ipk/data PREFIX=/usr install && cd -
 
 ################################################################################
 # pack the control, data, and final ipk archives

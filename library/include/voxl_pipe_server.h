@@ -1,0 +1,162 @@
+/*******************************************************************************
+ * Copyright 2020 ModalAI Inc.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions are met:
+ *
+ * 1. Redistributions of source code must retain the above copyright notice,
+ *    this list of conditions and the following disclaimer.
+ *
+ * 2. Redistributions in binary form must reproduce the above copyright notice,
+ *    this list of conditions and the following disclaimer in the documentation
+ *    and/or other materials provided with the distribution.
+ *
+ * 3. Neither the name of the copyright holder nor the names of its contributors
+ *    may be used to endorse or promote products derived from this software
+ *    without specific prior written permission.
+ *
+ * 4. The Software is used solely in conjunction with devices provided by
+ *    ModalAI Inc.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+ * AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+ * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ * ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+ * LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+ * CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+ * SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+ * INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+ * CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+ * POSSIBILITY OF SUCH DAMAGE.
+ ******************************************************************************/
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+
+/**
+ * @brief      Initialize an set up a single channel
+ *
+ *             This will create the user-specified directory and within it
+ *             create a request pipe and control pipe for the server to read
+ *             from. This also starts two lightweight pthreads to service the
+ *             request and control pipes.
+ *
+ * @param[in]  ch    channel to init
+ * @param[in]  dir   The directory to create to house the pipes
+ *
+ * @return     0 on success, -1 on failure
+ */
+int pipe_server_init_channel(int ch, char* dir);
+
+
+/**
+ * @brief      create a new named pipe for sending data out
+ *
+ *             This is called by __request_listener_func when a new request
+ *             comes in so the server doesn't have to do this themselves. This
+ *             function is make available if the server needs to create a
+ *             default data pipe that is open without the need for a client
+ *             requesting it.
+ *
+ * @param[in]  ch    channel to put make the pipe in
+ * @param      name  The name of the pipe
+ *
+ * @return     0 on success, -1 on failure
+ */
+int pipe_server_create(int ch, char* name);
+
+
+/**
+ * @brief      assign a callback function to be called when a message is
+ *             received on a control pipe
+ *
+ *             The user-defined callback should return void and take 3 arguments
+ *
+ *             - the channel the control message was received on. Although
+ *               callback functions can be assigned individually for each
+ *               channel, this allows a single callback to be assigned for all
+ *               channels and still be able to differentiate which channel the
+ *               message was received on.
+ *
+ *             - string as read from the control pipe
+ *
+ *             - number of bytes read fom the control pipe
+ *
+ * @param[in]  ch    channel to assign the callback to
+ * @param[in]  func  The function pointer
+ *
+ * @return     0 on success, -1 on failure
+ */
+int pipe_server_set_control_cb(int ch, void (*func)(int ch, char* string, int bytes));
+
+
+/**
+ * @brief      assign a callback function to be called when a message is
+ *             received on a request pipe and a new data pipe has been created
+ *
+ *             This is entirely optional since a new data pipe will be created
+ *             automatically before this callback is executed. This exists so
+ *             that the server can be aware when new clients connect and
+ *             initialize hardware as necessary.
+ *
+ *             The user-defined callback should return void and take 3 arguments
+ *
+ *             - The channel the request message was received on. Although
+ *               callback functions can be assigned individually for each
+ *               channel, this allows a single callback to be assigned for all
+ *               channels and still be able to differentiate which channel the
+ *               message was received on.
+ *
+ *             - string as read from the request pipe, typically the name of the
+ *               client
+ *
+ *             - number of bytes read from the request pipe
+ *
+ * @param[in]  ch    channel to assign the callback to
+ * @param[in]  func  The function pointer
+ *
+ * @return     0 on success, -1 on failure
+ */
+int pipe_server_set_request_cb(int ch, void (*func)(int ch, char* string, int bytes));
+
+
+/**
+ * @brief      send data to all clients in one channel
+ *
+ * @param[in]  ch     channel to send to
+ * @param[in]  data   pointer to data to send
+ * @param[in]  bytes  number of byes to send
+ *
+ * @return     0 on success, -1 on failure
+ */
+int pipe_server_send_to_channel(int ch, char* data, int bytes);
+
+
+/**
+ * @brief      closes and deinitializes a single channel
+ *
+ *             This removes the named pipes from the file system so clients are
+ *             informed the server has closed. If a client want to reconnect to
+ *             the server after this they must send a new request.
+ *
+ * @param[in]  ch    channel to close
+ */
+void pipe_server_close(int ch);
+
+
+/**
+ * @brief      closes and deinitializes all channels
+ *
+ *             This removes the named pipes from the file system so clients are
+ *             informed the server has closed. If a client want to reconnect to
+ *             the server after this they must send a new request.
+ */
+void pipe_server_close_all_channels(void);
+
+
+#ifdef __cplusplus
+}
+#endif
