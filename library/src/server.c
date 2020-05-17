@@ -75,7 +75,7 @@ typedef struct thread_context_t{
 } thread_context_t;
 
 
-int pipe_server_init_channel(int ch, char* dir)
+int pipe_server_init_channel(int ch, char* dir, int en_control)
 {
 	// sanity checks
 	if(ch<0 || ch>MAX_CH){
@@ -111,9 +111,6 @@ int pipe_server_init_channel(int ch, char* dir)
 	request_path[ch]=malloc(dirlen+1+7);
 	strcpy(request_path[ch],dir);
 	strcat(request_path[ch],"request");
-	control_path[ch]=malloc(dirlen+1+7);
-	strcpy(control_path[ch],dir);
-	strcat(control_path[ch],"control");
 
 	// make the directory for pipes to exist in
 	if(mkdir(channel_base_dir[ch], S_IRWXU | S_IRWXG | S_IROTH | S_IXOTH)){
@@ -136,26 +133,42 @@ int pipe_server_init_channel(int ch, char* dir)
 		return -1;
 	}
 
-	// make the control pipe
-	if(mkfifo(control_path[ch], 0666)){
-		if(errno!=EEXIST){
-			perror("Error in pipe_server_init_channel calling mkfifo");
+	// make the control pipe if enabled
+	if(en_control){
+		// construct the string
+		control_path[ch]=malloc(dirlen+1+7);
+		strcpy(control_path[ch],dir);
+		strcat(control_path[ch],"control");
+		// make pipe
+		if(mkfifo(control_path[ch], 0666)){
+			if(errno!=EEXIST){
+				perror("Error in pipe_server_init_channel calling mkfifo");
+				return -1;
+			}
+		}
+		control_fd[ch] = open(control_path[ch], O_RDONLY);
+		if(control_fd[ch]<0){
+			perror("Error in pipe_server_init_channel opening control path");
 			return -1;
 		}
 	}
-	control_fd[ch] = open(control_path[ch], O_RDONLY);
-	if(control_fd[ch]<0){
-		perror("Error in pipe_server_init_channel opening control path");
-		return -1;
+	else{
+		control_path[ch]=NULL;
+		control_fd[ch]=0;
 	}
 
+	// flag everything as initialized and start the request thread
 	running_flag[ch] = 1;
 	thread_context_t context;
 	context.ch = ch;
 	pthread_attr_t tattr;
 	pthread_attr_init(&tattr);
 	pthread_create(&request_thread[ch], &tattr, __request_listener_func, (void*)(&context));
-	pthread_create(&control_thread[ch], &tattr, __control_listener_func, (void*)(&context));
+
+	// optionally start the control thread
+	if(en_control){
+		pthread_create(&control_thread[ch], &tattr, __control_listener_func, (void*)(&context));
+	}
 
 	return 0;
 }

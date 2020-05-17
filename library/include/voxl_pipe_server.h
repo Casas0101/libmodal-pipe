@@ -44,12 +44,13 @@ extern "C" {
  *             from. This also starts two lightweight pthreads to service the
  *             request and control pipes.
  *
- * @param[in]  ch    channel to init
- * @param[in]  dir   The directory to create to house the pipes
+ * @param[in]  ch          channel to init
+ * @param[in]  dir         The directory to create to house the pipes
+ * @param[in]  en_control  enable or disable a control pipe
  *
  * @return     0 on success, -1 on failure
  */
-int pipe_server_init_channel(int ch, char* dir);
+int pipe_server_init_channel(int ch, char* dir, int en_control);
 
 
 /**

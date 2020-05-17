@@ -79,7 +79,7 @@ static void* __read_listener_func(void* context)
 
 
 
-int pipe_client_init_channel(int ch, char* dir, char* name, int buf_len)
+int pipe_client_init_channel(int ch, char* dir, char* name, int en_helper, int buf_len)
 {
 	// sanity checks
 	if(ch<0 || ch>MAX_CH){
@@ -138,8 +138,14 @@ int pipe_client_init_channel(int ch, char* dir, char* name, int buf_len)
 	// open the control pipe while we wait for server to service the request
 	control_fd[ch] = open(control_path, O_WRONLY);
 	if(control_fd[ch]<0){
-		perror("ERROR in pipe_client_init_channel opening control pipe");
-		return -1;
+		if(errno==ENOENT){
+			// no problem if control doesn't exist. server just never enabled it
+			control_fd[ch]=0;
+		}
+		else{
+			perror("ERROR in pipe_client_init_channel opening control pipe");
+			return -1;
+		}
 	}
 
 	// wait for new pipe to be created by the server
@@ -156,15 +162,18 @@ int pipe_client_init_channel(int ch, char* dir, char* name, int buf_len)
 		usleep(200000);
 	};
 
-	// start the read thread
+	// all initialized now!
 	running_flag[ch] = 1;
-	read_thread_context_t context;
-	context.ch = ch;
-	context.buf_len = buf_len;
-	pthread_attr_t tattr;
-	pthread_attr_init(&tattr);
-	pthread_create(&read_listener_thread[ch], &tattr, __read_listener_func, (void*)(&context));
 
+	// start the read thread if enabled
+	if(en_helper){
+		read_thread_context_t context;
+		context.ch = ch;
+		context.buf_len = buf_len;
+		pthread_attr_t tattr;
+		pthread_attr_init(&tattr);
+		pthread_create(&read_listener_thread[ch], &tattr, __read_listener_func, (void*)(&context));
+	}
 	return 0;
 }
 
@@ -177,6 +186,20 @@ int pipe_client_set_data_cb(int ch, void (*func)(int ch, char* data, int bytes))
 	}
 	data_cb_func[ch]=func;
 	return 0;
+}
+
+
+int pipe_client_get_fd(int ch)
+{
+	if(ch<0 || ch>MAX_CH){
+		fprintf(stderr, "ERROR in pipe_client_get_fd, channel should be between 0 & %d\n", MAX_CH);
+		return -1;
+	}
+	if(data_fd[ch]<=0){
+		fprintf(stderr, "ERROR in pipe_client_get_fd, channel not initialized yet\n");
+		return -1;
+	}
+	return data_fd[ch];
 }
 
 
