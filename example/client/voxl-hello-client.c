@@ -85,7 +85,7 @@ static void sigint_cb(int sig){
 
 
 static void data_cb(int ch, char* data, int bytes){
-	fprintf(stderr, "received %d bytes on channel %d: %s\n", ch, bytes, data);
+	fprintf(stderr, "received %d bytes on channel %d: %s\n", bytes, ch, data);
 	return;
 }
 
@@ -102,7 +102,7 @@ static int parse_opts(int argc, char* argv[])
 
 	while(1){
 		int option_index = 0;
-		int c = getopt_long(argc, argv, "hns", long_options, &option_index);
+		int c = getopt_long(argc, argv, "hn:s", long_options, &option_index);
 
 		if(c == -1) break; // Detect the end of the options.
 

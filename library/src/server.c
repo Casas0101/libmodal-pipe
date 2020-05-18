@@ -39,6 +39,7 @@
 #include <string.h>		// for strlen()
 #include <sys/stat.h>	// for mkfifo()
 #include <sys/types.h>	// for mkfifo()
+#include <signal.h>
 #include <pthread.h>
 
 #include <voxl_pipe_server.h>
@@ -47,6 +48,10 @@
 
 #define MAX_CLIENT	16	// arbitrary sensible limit
 #define MAX_CH		16	// arbitrary sensible limit
+
+#define STATE_INITIALIZED	 0
+#define STATE_CONNECTED		 1
+#define STATE_DISCONNECTED	-1
 
 static int		running_flag[MAX_CH];			// each index set to 1 once a channel is running
 static char*	channel_base_dir[MAX_CH];		// string containing base directory for each channel
@@ -57,7 +62,7 @@ static int		control_fd[MAX_CH];				// one control pipe per channel, store fd her
 static int		n_data_pipes[MAX_CH];			// counter of data pipes in each channel
 static int		data_fd[MAX_CH][MAX_CLIENT];	// 2D array of all file descriptors for data pipes
 static char*	data_path[MAX_CH][MAX_CLIENT];	// store path of each data pipe to check for duplicates
-static int		client_connected[MAX_CH][MAX_CLIENT]; // keep track as clients connect and disconnect
+static int		client_state[MAX_CH][MAX_CLIENT]; // keep track as clients connect and disconnect
 
 // callback function pointers
 static void (*control_cb_func[MAX_CH])(int ch, char* string, int bytes);
@@ -74,6 +79,12 @@ typedef struct thread_context_t{
 	int ch;
 } thread_context_t;
 
+
+static void sigpipe_handler(__attribute__((unused)) int signum)
+{
+	printf("received sigpipe\n");
+	return;
+}
 
 int pipe_server_init_channel(int ch, char* dir, int en_control)
 {
@@ -98,11 +109,17 @@ int pipe_server_init_channel(int ch, char* dir, int en_control)
 		return -1;
 	}
 	for(int i=0; i<MAX_CH; i++){
-		if(strcmp(dir,channel_base_dir[i])==0){
-			fprintf(stderr,"ERROR in pipe_server_init_channel %s already in use\n", dir);
+		if(channel_base_dir[i] && strcmp(dir,channel_base_dir[i])==0){
+			fprintf(stderr,"ERROR in pipe_server_init_channel %s already in use by channel %d\n", dir, i);
 			return -1;
 		}
 	}
+
+	struct sigaction action;
+	action.sa_handler = sigpipe_handler;
+	sigemptyset (&action.sa_mask);
+	action.sa_flags = 0;
+	sigaction (SIGPIPE, &action, NULL);
 
 	// duplicate the directory into local mem to save for later
 	// also make request and control paths
@@ -127,7 +144,9 @@ int pipe_server_init_channel(int ch, char* dir, int en_control)
 			return -1;
 		}
 	}
-	request_fd[ch] = open(request_path[ch], O_RDONLY);
+	// opening read only will block until something else opens the other end
+	// so open read-write to avoid this even though we don't write to it
+	request_fd[ch] = open(request_path[ch], O_RDWR);
 	if(request_fd[ch]<0){
 		perror("Error in pipe_server_init_channel opening request path");
 		return -1;
@@ -146,7 +165,9 @@ int pipe_server_init_channel(int ch, char* dir, int en_control)
 				return -1;
 			}
 		}
-		control_fd[ch] = open(control_path[ch], O_RDONLY);
+		// opening read only will block until something else opens the other end
+		// so open read-write to avoid this even though we don't write to it
+		control_fd[ch] = open(control_path[ch], O_RDWR);
 		if(control_fd[ch]<0){
 			perror("Error in pipe_server_init_channel opening control path");
 			return -1;
@@ -198,13 +219,14 @@ int pipe_server_create(int ch, char* name)
 	// check if it was already open before making a new one
 	for(int i=0; i<n_data_pipes[ch]; i++){
 		if(strcmp(full_path,data_path[ch][i])==0){
-			fprintf(stderr,"named pipe %s already set up\n", full_path);
+			fprintf(stderr,"pipe %s already set up for ch: %d\n", full_path, ch);
+			client_state[ch][i]=STATE_INITIALIZED;
 			return 0;
 		}
 	}
 
 	// make the new pipe in the file system
-	printf("making new fifo %s\n", full_path);
+	// printf("making new fifo %s\n", full_path);
 	if(mkfifo(full_path, 0666)){
 		if(errno!=EEXIST){
 			perror("ERROR in pipe_server_create calling mkfifo:");
@@ -228,6 +250,7 @@ int pipe_server_create(int ch, char* name)
 	strcpy(data_path[ch][n_data_pipes[ch]],full_path);
 	// save the file descriptor and bump the counter
 	data_fd[ch][n_data_pipes[ch]] = fd;
+	client_state[ch][n_data_pipes[ch]] = STATE_INITIALIZED;
 	n_data_pipes[ch]++;
 	return 0;
 }
@@ -255,7 +278,7 @@ static void* __request_listener_func(void* context)
 		else{
 			// actual error occured
 			if(errno==EINTR) break; // caught the interrupt signal (ctrl-c), exit loop
-			fprintf(stderr, "request listener read returned %d, errno: %d\n", bytes, errno);
+			perror("request listener read error:");
 			usleep(500000); // must sleep or we go into loop when other end of the pipe is closed
 		}
 	}
@@ -284,7 +307,7 @@ static void* __control_listener_func(void* context)
 		}
 		else{
 			if(errno==EINTR) break; // caught the interrupt signal (ctrl-c), exit loop
-			fprintf(stderr, "control listener read returned %d, errno: %d\n", bytes, errno);
+			perror("control listener read error:");
 			usleep(500000); // sleep and try again
 		}
 	}
@@ -326,14 +349,17 @@ int pipe_server_send_to_channel(int ch, char* data, int bytes)
 	// buffers won't fill up, write will just return 0. Keep track of success
 	// and failures in the connected flag array.
 	for(int i=0; i<n_data_pipes[ch]; i++){
+		// skip broken connections
+		if(client_state[ch][i]==STATE_DISCONNECTED) continue;
+		// try a write
 		if(write(data_fd[ch][i], data, bytes)==bytes){
 			// write was successfull, mark connection as true
-			client_connected[ch][i]=1;
+			client_state[ch][i]=1;
 		}
-		else if(client_connected[ch][i]){
+		else if(client_state[ch][i]==STATE_CONNECTED){
 			// warn if write failed but was successful in the past
-			fprintf(stderr,"WARNING client %d disconnected\n",i);
-			client_connected[ch][i]=0;
+			fprintf(stderr,"Client %d disconnected from channel %d\n",i, ch);
+			client_state[ch][i]=STATE_DISCONNECTED;
 		}
 	}
 	return 0;
@@ -356,7 +382,7 @@ void pipe_server_close(int ch)
 		remove(data_path[ch][i]);
 		free(data_path[ch][i]);
 		data_path[ch][i]=NULL;
-		client_connected[ch][i]=0;
+		client_state[ch][i]=0;
 	}
 
 	// close request and control pipes

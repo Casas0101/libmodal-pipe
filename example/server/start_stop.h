@@ -36,9 +36,6 @@
 #define START_STOP_H
 
 
-#define PID_DIR		"/var/run/"
-#define PID_FILE	"/var/run/voxl-hello-server.pid"
-
 
 extern int main_running; // main() while loop should check this for shutdown
 
@@ -51,7 +48,7 @@ extern int main_running; // main() while loop should check this for shutdown
  *             you run kill_exising_process() to kill that process. Returns -1
  *             if there is some other problem writing to the file.
  */
-int make_pid_file(void);
+int make_pid_file(const char* path);
 
 
 /**
@@ -74,7 +71,7 @@ int make_pid_file(void);
  * -  0: No existing process was running
  * -  1: An existing process was running but it shut down cleanly.
  */
-int kill_existing_process(float timeout_s);
+int kill_existing_process(const char* path, float timeout_s);
 
 
 /**
@@ -86,7 +83,7 @@ int kill_existing_process(float timeout_s);
  * @return     Returns 0 whether or not the file was actually there. Returns -1
  *             if there was a file system error.
  */
-int remove_pid_file(void);
+int remove_pid_file(const char* path);
 
 
 /**

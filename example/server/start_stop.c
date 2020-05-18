@@ -51,33 +51,23 @@ static void segfault_handler(int signum, siginfo_t *info, void *context);
 
 // this is an extern variable!!
 int main_running=0; // main() while loop should check this for shutdown
+char* pid_file;
 
-
-int make_pid_file(void)
+int make_pid_file(const char* path)
 {
 	FILE *fd;
-	DIR* dir;
 	pid_t current_pid;
 
 	// start by checking if a pid file exists
-	if(access(PID_FILE, F_OK ) == 0){
+	if(access(path, F_OK ) == 0){
 		fprintf(stderr,"ERROR: in make_pid_file, file already exists, a new one was not written\n");
 		fprintf(stderr,"You have either called this function twice, or you need to \n");
 		fprintf(stderr,"call kill_existing_process BEFORE make_pid_file\n");
 		return 1;
 	}
-	// check if directory exists
-	errno=0;
-	dir = opendir(PID_DIR);
-	if(dir) closedir(dir); // exists, yay!
-	else{
-		//opendir() failed for some other reason.
-		perror("ERROR in make_pid_file trying to open /run/shm/");
-		return -1;
-	}
 
 	// open new file for writing
-	fd = fopen(PID_FILE, "w");
+	fd = fopen(path, "w");
 	if(fd == NULL){
 		perror("ERROR in make_pid_file");
 		return -1;
@@ -86,11 +76,14 @@ int make_pid_file(void)
 	fprintf(fd,"%d",(int)current_pid);
 	fflush(fd);
 	fclose(fd);
+
+	pid_file = malloc(strlen(path)+1);
+	strcpy(pid_file, path);
 	return 0;
 }
 
 
-int kill_existing_process(float timeout_s)
+int kill_existing_process(const char* path, float timeout_s)
 {
 	FILE* fd;
 	int old_pid, i, ret, num_checks;
@@ -102,22 +95,22 @@ int kill_existing_process(float timeout_s)
 	}
 
 	// start by checking if a pid file exists
-	if(access(PID_FILE, F_OK)){
+	if(access(path, F_OK)){
 		// PID file missing, nothing is running
 		return 0;
 	}
-	if(access(PID_FILE, W_OK)){
+	if(access(path, W_OK)){
 		fprintf(stderr, "ERROR, in kill_existing_process, don't have write access \n");
 		fprintf(stderr, "to PID file. Existing process is probably running as root.\n");
 		fprintf(stderr, "Try running 'sudo kill'\n");
 		return -3;
 	}
 	// attempt to open PID file if it fails something very wrong with it
-	fd = fopen(PID_FILE, "r");
+	fd = fopen(path, "r");
 	if(fd==NULL){
 		fprintf(stderr, "WARNING, in kill_existing_process, PID file exists but is not\n");
 		fprintf(stderr, "readable. Attempting to delete it.\n");
-		remove(PID_FILE);
+		remove(path);
 		return -2;
 	}
 	// try to read the current process ID
@@ -127,7 +120,7 @@ int kill_existing_process(float timeout_s)
 		// invalid contents, just delete pid file
 		fprintf(stderr, "WARNING, in kill_existing_process, PID file exists but contains\n");
 		fprintf(stderr, "invalid contents. Attempting to delete it.\n");
-		remove(PID_FILE);
+		remove(path);
 		return -2;
 	}
 
@@ -136,7 +129,7 @@ int kill_existing_process(float timeout_s)
 	if(old_pid == 0){
 		fprintf(stderr, "WARNING, in kill_existing_process, PID file exists but contains\n");
 		fprintf(stderr, "invalid contents. Attempting to delete it.\n");
-		remove(PID_FILE);
+		remove(path);
 		return -2;
 	}
 
@@ -146,7 +139,7 @@ int kill_existing_process(float timeout_s)
 	// check if PID found in file is actually still running
 	if(kill((pid_t)old_pid, 0)){
 		fprintf(stderr, "PID file exists but its process has stopped, removing file.\n");
-		remove(PID_FILE);
+		remove(path);
 		return -2;
 	}
 
@@ -161,7 +154,7 @@ int kill_existing_process(float timeout_s)
 			fprintf(stderr, "Try running 'sudo kill' to stop it.\n\n");
 			return -3;
 		}
-		remove(PID_FILE);
+		remove(path);
 		return -2;
 	}
 
@@ -171,7 +164,7 @@ int kill_existing_process(float timeout_s)
 		// check if PID has stopped
 		if(getpgid(old_pid)==-1){
 			// succcess, it shut down properly
-			remove(PID_FILE);
+			remove(path);
 			return 1;
 		}
 		else usleep(100000);
@@ -183,14 +176,14 @@ int kill_existing_process(float timeout_s)
 		// check if PID has stopped
 		if(getpgid(old_pid)==-1){
 			// succcess, it shut down properly
-			remove(PID_FILE);
+			remove(path);
 			return 1;
 		}
 		else usleep(100000);
 	}
 
 	// delete the old PID file if it was left over
-	remove(PID_FILE);
+	remove(path);
 	// return -1 indicating the program had to be killed
 	fprintf(stderr, "WARNING in kill_existing_process, process failed to\n");
 	fprintf(stderr, "close cleanly and had to be killed.\n");
@@ -198,10 +191,10 @@ int kill_existing_process(float timeout_s)
 }
 
 
-int remove_pid_file(void)
+int remove_pid_file(const char* path)
 {
 	// if PID file exists, remove it
-	if(access(PID_FILE, F_OK ) == 0) return remove(PID_FILE);
+	if(access(path, F_OK ) == 0) return remove(path);
 	return 0;
 }
 
@@ -270,7 +263,7 @@ static void segfault_handler(__attribute__ ((unused)) int signum, __attribute__ 
 		return;
 	}
 
-	remove_pid_file();
+	if(pid_file) remove_pid_file(pid_file);
 
 	return;
 }

@@ -37,6 +37,7 @@
 #include <errno.h>	// to check error in read() and write()
 #include <fcntl.h>	// for O_WRONLY & O_RDONLY
 #include <string.h>	// for strlen()
+#include <stdlib.h>	// for malloc
 #include <pthread.h>
 
 #include <voxl_pipe_client.h>
@@ -153,7 +154,7 @@ int pipe_client_init_channel(int ch, char* dir, char* name, int en_helper, int b
 	int open_ctr=0;
 	while(1){
 		data_fd[ch] = open(data_path, O_RDONLY);
-		if(data_fd[ch]>0) return 0;
+		if(data_fd[ch]>0) break;
 		if(open_ctr>5){
 			fprintf(stderr, "ERROR in pipe_client_init_channel timeout waiting for server\n");
 			return -1;
@@ -167,12 +168,12 @@ int pipe_client_init_channel(int ch, char* dir, char* name, int en_helper, int b
 
 	// start the read thread if enabled
 	if(en_helper){
-		read_thread_context_t context;
-		context.ch = ch;
-		context.buf_len = buf_len;
+		read_thread_context_t* context = malloc(sizeof(read_thread_context_t));
+		context->ch = ch;
+		context->buf_len = buf_len;
 		pthread_attr_t tattr;
 		pthread_attr_init(&tattr);
-		pthread_create(&read_listener_thread[ch], &tattr, __read_listener_func, (void*)(&context));
+		pthread_create(&read_listener_thread[ch], &tattr, __read_listener_func, context);
 	}
 	return 0;
 }

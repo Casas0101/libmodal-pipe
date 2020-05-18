@@ -43,6 +43,8 @@
 #include <voxl_pipe_server.h>
 #include "start_stop.h"
 
+#define PID_FILE	"/tmp/voxl-hello-server.pid"
+
 // this is the directory used by the voxl-hello-server for named pipes
 #define CHANNEL1_DIR	"/tmp/voxl-hello/"
 #define CHANNEL2_DIR	"/tmp/voxl-hello2/"
@@ -70,15 +72,13 @@ stop the background service so you don't have to stop it manually\n\
 
 static void __control_pipe_handler(int ch, char* string, int bytes)
 {
-	printf("Server received new command through the control pipe!\n");
-	printf("channel: %d bytes: %d string: %s\n", ch, bytes, string);
+	printf("received command on ch: %d bytes: %d string: %s\n", ch, bytes, string);
 	return;
 }
 
 static void __request_pipe_handler(int ch, char* string, __attribute__((unused)) int bytes)
 {
-	printf("Server received request for new pipe from a client!\n");
-	printf("channel: %d client name: %s\n", ch, string);
+	printf("received request on ch: %d client name: %s\n", ch, string);
 	return;
 }
 
@@ -142,7 +142,7 @@ int main(int argc, char* argv[])
 	// higher privaledges and we couldn't kill it, in which case we should
 	// not continue or there may be hardware conflicts. If it returned -4
 	// then there was an invalid argument that needs to be fixed.
-	if(kill_existing_process(2.0)<-2) return -1;
+	if(kill_existing_process(PID_FILE, 2.0)<-2) return -1;
 
 	// start signal handler so we can exit cleanly
 	if(enable_signal_handler()==-1){
@@ -171,7 +171,7 @@ int main(int argc, char* argv[])
 	// due to the check made on the call to rc_kill_existing_process() above
 	// we can be fairly confident there is no PID file already and we can
 	// make our own safely.
-	make_pid_file();
+	make_pid_file(PID_FILE);
 
 ////////////////////////////////////////////////////////////////////////////////
 // all threads started, wait for signal handler to stop it
@@ -203,7 +203,7 @@ int main(int argc, char* argv[])
 
 	printf("Starting shutdown sequence\n");
 	pipe_server_close_all_channels();
-	remove_pid_file();
+	remove_pid_file(PID_FILE);
 	printf("EXITING\n");
 	return 0;
 }
