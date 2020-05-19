@@ -1,6 +1,6 @@
 #!/bin/sh
 ################################################################################
-# Copyright (c) 2019 ModalAI, Inc. All rights reserved.
+# Copyright (c) 2020 ModalAI, Inc. All rights reserved.
 #
 # author: james@modalai.com
 ################################################################################
@@ -9,5 +9,5 @@ set -e
 
 
 echo ""
-echo "Done installing voxl-hello-server"
+echo "Done installing libvoxl_pipe"
 echo ""
