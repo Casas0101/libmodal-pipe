@@ -180,15 +180,15 @@ int pipe_server_init_channel(int ch, char* dir, int en_control)
 
 	// flag everything as initialized and start the request thread
 	running_flag[ch] = 1;
-	thread_context_t context;
-	context.ch = ch;
+	thread_context_t* context = malloc(sizeof(thread_context_t));
+	context->ch = ch;
 	pthread_attr_t tattr;
 	pthread_attr_init(&tattr);
-	pthread_create(&request_thread[ch], &tattr, __request_listener_func, (void*)(&context));
+	pthread_create(&request_thread[ch], &tattr, __request_listener_func, (void*)(context));
 
 	// optionally start the control thread
 	if(en_control){
-		pthread_create(&control_thread[ch], &tattr, __control_listener_func, (void*)(&context));
+		pthread_create(&control_thread[ch], &tattr, __control_listener_func, (void*)(context));
 	}
 
 	return 0;

@@ -41,7 +41,7 @@
 
 
 // this is the directory used by the voxl-hello-server for named pipes
-#define CHANNEL1_DIR		"/tmp/voxl-hello/"
+#define CHANNEL1_DIR	"/tmp/voxl-hello/"
 #define CHANNEL2_DIR	"/tmp/voxl-hello2/"
 
 // you may need a larger buffer for your application!
