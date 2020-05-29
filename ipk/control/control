@@ -1,8 +1,8 @@
 Package: libvoxl_pipe
-Version: 0.9.0
+Version: 0.9.1
 Section: base
 Priority: optional
-Architecture: aarch64
+Architecture: armv7a
 Depends:
-Maintainer:
-Description:
+Maintainer: james@modalai.com
+Description: Interface for services to communicate over posix named pipes

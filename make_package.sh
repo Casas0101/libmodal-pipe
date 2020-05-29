@@ -29,8 +29,10 @@ echo "version Number: " $VERSION
 ################################################################################
 # start with a little cleanup to remove old files
 ################################################################################
+sudo rm -rf $DATA_DIR
+mkdir $DATA_DIR
+
 rm -rf ipk/control.tar.gz
-rm -rf $DATA_DIR/
 rm -rf ipk/data.tar.gz
 rm -rf $IPK_NAME
 
@@ -38,7 +40,7 @@ rm -rf $IPK_NAME
 ## copy useful files into data directory
 ################################################################################
 
-cd build && make DESTDIR=../ipk/data PREFIX=/usr install && cd -
+cd build && sudo make DESTDIR=../ipk/data PREFIX=/usr install && cd -
 
 ################################################################################
 # pack the control, data, and final ipk archives
