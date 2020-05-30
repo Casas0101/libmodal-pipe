@@ -41,3 +41,4 @@ build1:
     - /bin/bash build.sh
     - /bin/bash make_package.sh
     - /bin/cp *.ipk /tank/modalai/opkg-repo/voxl-packages/
+    - /bin/bash /tank/modalai/opkg-repo/update-index.sh
