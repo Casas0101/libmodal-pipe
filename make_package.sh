@@ -17,7 +17,7 @@ set -e # exit on error to prevent bad ipk from being generated
 ################################################################################
 VERSION=$(cat ipk/control/control | grep "Version" | cut -d' ' -f 2)
 PACKAGE=$(cat ipk/control/control | grep "Package" | cut -d' ' -f 2)
-IPK_NAME=${PACKAGE}_${VERSION}_8x96.ipk
+IPK_NAME=${PACKAGE}_${VERSION}.ipk
 
 DATA_DIR=ipk/data
 CONTROL_DIR=ipk/control
