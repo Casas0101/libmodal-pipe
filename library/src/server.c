@@ -31,6 +31,7 @@
  * POSSIBILITY OF SUCH DAMAGE.
  ******************************************************************************/
 
+#define _GNU_SOURCE
 #include <stdio.h>		// for fprintf
 #include <stdlib.h>		// for malloc
 #include <unistd.h>		// for read() & write()
@@ -39,15 +40,13 @@
 #include <string.h>		// for strlen()
 #include <sys/stat.h>	// for mkfifo()
 #include <sys/types.h>	// for mkfifo()
-#include <signal.h>
+#include <signal.h>		// for pthread_kill
 #include <pthread.h>
 
 #include <voxl_pipe_server.h>
 
-
-
-#define MAX_CLIENT	16	// arbitrary sensible limit
 #define MAX_CH		16	// arbitrary sensible limit
+#define MAX_CLIENT	16	// arbitrary sensible limit
 
 #define STATE_INITIALIZED	 0
 #define STATE_CONNECTED		 1
@@ -74,47 +73,122 @@ static void*		__control_listener_func(void* args);
 static pthread_t	request_thread[MAX_CH];
 static pthread_t	control_thread[MAX_CH];
 
-// use a struct so it's easy to add information later
-typedef struct thread_context_t{
-	int ch;
-} thread_context_t;
 
-
-static void sigpipe_handler(__attribute__((unused)) int signum)
+// dummy function to catch the USR1 signal
+static void sigusr_cb(__attribute__((unused)) int sig)
 {
-	printf("received sigpipe\n");
+	//fprintf(stderr, "sink thread received sigusr %d\n", sig);
 	return;
 }
+
+// dummy function to catch sigpipe when client disconnects
+static void sigpipe_handler(__attribute__((unused)) int signum)
+{
+	//printf("received sigpipe\n");
+	return;
+}
+
+
+static void* __request_listener_func(void* context)
+{
+	char buf[256];
+	int ch = (int)context;
+	int bytes_read;
+
+	// catch the SIGUSR1 signal which we use to quit the blocking read
+	struct sigaction sigusr_action = {.sa_handler=sigusr_cb};
+	sigaction(SIGUSR1, &sigusr_action, 0);
+
+	while(running_flag[ch]){
+		bytes_read = read(request_fd[ch], buf, sizeof(buf));
+		if(bytes_read>0){
+			// successful read, make a new data pipe
+			pipe_server_create(ch, buf);
+			// also inform the server via callback if it's been set
+			if(request_cb_func[ch]) request_cb_func[ch](ch, buf, bytes_read);
+		}
+		else if(bytes_read==0){
+			// return of 0 means nobody is on the other end of the pipe
+			// just sleep waiting for a client to start
+			usleep(200000);
+		}
+		else{
+			// actual error occured
+			if(errno==EINTR) break; // caught the interrupt signal (ctrl-c), exit loop
+			perror("request listener read error:");
+			usleep(500000); // must sleep or we go into loop when other end of the pipe is closed
+		}
+	}
+
+	//printf("channel %d request thread closing\n", ch);
+	return NULL;
+}
+
+
+static void* __control_listener_func(void* context)
+{
+	char buf[256];
+	int ch = (int)context;
+	int bytes_read;
+
+	// catch the SIGUSR1 signal which we use to quit the blocking read
+	struct sigaction sigusr_action = {.sa_handler=sigusr_cb};
+	sigaction(SIGUSR1, &sigusr_action, 0);
+
+
+	while(running_flag[ch]){
+		bytes_read = read(control_fd[ch], buf, sizeof(buf));
+		// if we got a valid read and callback exists, execute it
+		if(bytes_read>0){
+			if(control_cb_func[ch]) control_cb_func[ch](ch, buf, bytes_read);
+		}
+		else if(bytes_read==0){
+			// return of 0 means nobody is on the other end of the pipe
+			// just sleep waiting for a client to start
+			usleep(200000);
+		}
+		else{
+			if(errno==EINTR) break; // caught the interrupt signal (ctrl-c), exit loop
+			perror("control listener read error:");
+			usleep(500000); // sleep and try again
+		}
+	}
+
+	//printf("channel %d control thread closing\n", ch);
+	return NULL;
+}
+
 
 int pipe_server_init_channel(int ch, char* dir, int en_control)
 {
 	// sanity checks
 	if(ch<0 || ch>MAX_CH){
-		fprintf(stderr, "ERROR in pipe_server_init_channel, channel should be between 0 & %d\n", MAX_CH);
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, MAX_CH);
 		return -1;
 	}
 	if(running_flag[ch]){
-		fprintf(stderr, "ERROR in pipe_server_init_channel, channel %d already running\n", ch);
+		fprintf(stderr, "ERROR in %s, channel %d already running\n", __FUNCTION__, ch);
 		return -1;
 	}
 
 	// validity checking
 	int dirlen = strlen(dir);
 	if(dirlen<1){
-		fprintf(stderr, "ERROR in pipe_server_init_channel, empty directory string provided\n");
+		fprintf(stderr, "ERROR in %s, empty directory string provided\n", __FUNCTION__);
 		return -1;
 	}
 	if(dir[dirlen-1]!='/'){
-		fprintf(stderr, "ERROR in pipe_server_init_channel, directory string should end in '/'\n");
+		fprintf(stderr, "ERROR in %s, directory string should end in '/'\n", __FUNCTION__);
 		return -1;
 	}
 	for(int i=0; i<MAX_CH; i++){
 		if(channel_base_dir[i] && strcmp(dir,channel_base_dir[i])==0){
-			fprintf(stderr,"ERROR in pipe_server_init_channel %s already in use by channel %d\n", dir, i);
+			fprintf(stderr,"ERROR in %s, %s already in use by channel %d\n", __FUNCTION__, dir, i);
 			return -1;
 		}
 	}
 
+	// set up handler for sigpipe which occurs when client disconnects
 	struct sigaction action;
 	action.sa_handler = sigpipe_handler;
 	sigemptyset (&action.sa_mask);
@@ -180,16 +254,16 @@ int pipe_server_init_channel(int ch, char* dir, int en_control)
 
 	// flag everything as initialized and start the request thread
 	running_flag[ch] = 1;
-	thread_context_t* context = malloc(sizeof(thread_context_t));
-	context->ch = ch;
-	pthread_attr_t tattr;
-	pthread_attr_init(&tattr);
-	pthread_create(&request_thread[ch], &tattr, __request_listener_func, (void*)(context));
+	pthread_attr_t attr;
+	pthread_attr_init(&attr);
+	pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_JOINABLE);
+	pthread_create(&request_thread[ch], &attr, __request_listener_func, (void*)ch);
 
 	// optionally start the control thread
 	if(en_control){
-		pthread_create(&control_thread[ch], &tattr, __control_listener_func, (void*)(context));
+		pthread_create(&control_thread[ch], &attr, __control_listener_func, (void*)ch);
 	}
+	pthread_attr_destroy(&attr);
 
 	return 0;
 }
@@ -256,71 +330,12 @@ int pipe_server_create(int ch, char* name)
 }
 
 
-static void* __request_listener_func(void* context)
-{
-	char buf[128];
-	thread_context_t* c = (thread_context_t*)context;
-	int ch = c->ch;
-
-	while(running_flag[ch]){
-		int bytes = read(request_fd[ch], buf, sizeof(buf));
-		if(bytes>0){
-			// successful read, make a new data pipe
-			pipe_server_create(ch, buf);
-			// also inform the server via callback if it's been set
-			if(request_cb_func[ch]) request_cb_func[ch](ch, buf, bytes);
-		}
-		else if(bytes==0){
-			// return of 0 means nobody is on the other end of the pipe
-			// just sleep waiting for a client to start
-			usleep(200000);
-		}
-		else{
-			// actual error occured
-			if(errno==EINTR) break; // caught the interrupt signal (ctrl-c), exit loop
-			perror("request listener read error:");
-			usleep(500000); // must sleep or we go into loop when other end of the pipe is closed
-		}
-	}
-
-	printf("named pipe request thread closing\n");
-	return NULL;
-}
-
-
-static void* __control_listener_func(void* context)
-{
-	char buf[128];
-	thread_context_t* c = (thread_context_t*)context;
-	int ch = c->ch;
-
-	while(running_flag[ch]){
-		int bytes = read(control_fd[ch], buf, sizeof(buf));
-		// if we got a valid read and callback exists, execute it
-		if(bytes>0){
-			if(control_cb_func[ch]) control_cb_func[ch](ch, buf, bytes);
-		}
-		else if(bytes==0){
-			// return of 0 means nobody is on the other end of the pipe
-			// just sleep waiting for a client to start
-			usleep(200000);
-		}
-		else{
-			if(errno==EINTR) break; // caught the interrupt signal (ctrl-c), exit loop
-			perror("control listener read error:");
-			usleep(500000); // sleep and try again
-		}
-	}
-
-	printf("named pipe control thread closing\n");
-	return NULL;
-}
 
 
 int pipe_server_set_control_cb(int ch, void (*func)(int ch, char* string, int bytes))
 {
 	if(ch<0 || ch>MAX_CH){
-		fprintf(stderr, "ERROR in pipe_server_set_control_cb, channel should be between 0 & %d\n", MAX_CH);
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, MAX_CH);
 		return -1;
 	}
 	control_cb_func[ch]=func;
@@ -331,7 +346,7 @@ int pipe_server_set_control_cb(int ch, void (*func)(int ch, char* string, int by
 int pipe_server_set_request_cb(int ch, void (*func)(int ch, char* string, int bytes))
 {
 	if(ch<0 || ch>MAX_CH){
-		fprintf(stderr, "ERROR in pipe_server_set_request_cb, channel should be between 0 & %d\n", MAX_CH);
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, MAX_CH);
 		return -1;
 	}
 	request_cb_func[ch]=func;
@@ -342,7 +357,7 @@ int pipe_server_set_request_cb(int ch, void (*func)(int ch, char* string, int by
 int pipe_server_send_to_channel(int ch, char* data, int bytes)
 {
 	if(ch<0 || ch>MAX_CH){
-		fprintf(stderr, "ERROR in pipe_server_send_to_channel, channel should be between 0 & %d\n", MAX_CH);
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, MAX_CH);
 		return -1;
 	}
 	// go through all open data pipes. Also write to disconnected pipes, the
@@ -368,41 +383,71 @@ int pipe_server_send_to_channel(int ch, char* data, int bytes)
 
 void pipe_server_close(int ch)
 {
+	if(ch<0 || ch>MAX_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, MAX_CH);
+		return;
+	}
+
 	// nothing to do if not running
 	if(!running_flag[ch]) return;
 
-	// signal the request and control flags to stop
+	// signal the request and control flags to stop and disable callbacks
 	running_flag[ch] = 0;
 	n_data_pipes[ch] = 0;
+	control_cb_func[ch] = NULL;
+	request_cb_func[ch] = NULL;
+
+	// send signal to request thread, this is just to make the blocking read quit
+	pthread_kill(request_thread[ch], SIGUSR1);
+
+	// do a timed join, 1 second timeout
+	struct timespec thread_timeout;
+	clock_gettime(CLOCK_REALTIME, &thread_timeout);
+	thread_timeout.tv_sec += 1;
+	errno = pthread_timedjoin_np(request_thread[ch], NULL, &thread_timeout);
+	if(errno==ETIMEDOUT){
+		fprintf(stderr, "WARNING, %s timed out joining request thread\n", __FUNCTION__);
+	}
+
+	// cleanup request thread stuff
+	close(request_fd[ch]);
+	remove(request_path[ch]);
+	free(request_path[ch]);
+	request_path[ch] = NULL;
+	request_thread[ch] = 0;
+
+	// join control thread too if it was enabled
+	if(control_thread[ch]){
+		pthread_kill(control_thread[ch], SIGUSR1);
+
+		clock_gettime(CLOCK_REALTIME, &thread_timeout);
+		thread_timeout.tv_sec += 1;
+		errno = pthread_timedjoin_np(control_thread[ch], NULL, &thread_timeout);
+		if(errno==ETIMEDOUT){
+			fprintf(stderr, "WARNING, %s timed out joining request thread\n", __FUNCTION__);
+		}
+		// cleanup control pipe stuff
+		close(control_fd[ch]);
+		remove(control_path[ch]);
+		free(control_path[ch]);
+		control_path[ch] = NULL;
+		control_thread[ch] = 0;
+	}
 
 	// close the data pipes
 	for(int i=0; i<n_data_pipes[ch]; i++){
 		close(data_fd[ch][i]);
-		data_fd[ch][i]=0;
+		data_fd[ch][i] = 0;
 		remove(data_path[ch][i]);
 		free(data_path[ch][i]);
-		data_path[ch][i]=NULL;
-		client_state[ch][i]=0;
+		data_path[ch][i] = NULL;
+		client_state[ch][i] = 0;
 	}
-
-	// close request and control pipes
-	close(request_fd[ch]);
-	close(control_fd[ch]);
-	remove(request_path[ch]);
-	remove(control_path[ch]);
-	free(request_path[ch]);
-	free(control_path[ch]);
-	request_path[ch]=NULL;
-	control_path[ch]=NULL;
 
 	// free and close the root directory
 	remove(channel_base_dir[ch]);
 	free(channel_base_dir[ch]);
-	channel_base_dir[ch]=NULL;
-
-	// disable callbacks
-	control_cb_func[ch]=NULL;
-	request_cb_func[ch]=NULL;
+	channel_base_dir[ch] = NULL;
 
 	return;
 }

@@ -1,5 +1,5 @@
 Package: libvoxl_pipe
-Version: 0.9.1
+Version: 1.0.0
 Section: base
 Priority: optional
 Architecture: armv7a

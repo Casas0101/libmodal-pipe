@@ -77,8 +77,8 @@ The second channel lives at /tmp/voxl-hello2/\n\
 }
 
 
-static void sigint_cb(int sig){
-	fprintf(stderr, "client received sigint %d\n", sig);
+static void sigint_cb(__attribute__((unused)) int sig){
+	fprintf(stderr, "client received sigint\n");
 	running = 0;
 	return;
 }
@@ -140,9 +140,7 @@ int main(int argc, char* argv[])
 	// check for options
 	if(parse_opts(argc, argv)) return -1;
 
-	// set some basic signal handling for safe shutdown. It's critical to use
-	// sigaction() instead of signal() so blocking reads of the named pipe are
-	// released when an interrupt signal is received.
+	// set some basic signal handling for safe shutdown.
 	struct sigaction sigint_action = {.sa_handler=sigint_cb};
 	sigaction(SIGINT, &sigint_action, 0);
 
@@ -164,8 +162,8 @@ int main(int argc, char* argv[])
 	while(running) usleep(500000);
 
 	// all done, signal pipe read threads to stop
-	printf("client closing and exiting\n");
 	pipe_client_close_all();
 
+	printf("exiting cleanly\n");
 	return 0;
 }

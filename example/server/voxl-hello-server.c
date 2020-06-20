@@ -204,6 +204,6 @@ int main(int argc, char* argv[])
 	printf("Starting shutdown sequence\n");
 	pipe_server_close_all_channels();
 	remove_pid_file(PID_FILE);
-	printf("EXITING\n");
+	printf("exiting cleanly\n");
 	return 0;
 }
