@@ -102,7 +102,7 @@ int pipe_sink_init_channel(int ch, char* path, int en_helper, int buf_len)
 		fprintf(stderr, "ERROR in %s, channel %d already running\n", __FUNCTION__, ch);
 		return -1;
 	}
-	if(buf_len<1){
+	if(en_helper && buf_len<1){
 		fprintf(stderr, "ERROR in %s, buffer length should be >0\n", __FUNCTION__);
 		return -1;
 	}
