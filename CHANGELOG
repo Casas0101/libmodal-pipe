@@ -1,3 +1,5 @@
+1.0.1
+    * travis' new CI scripts
 1.0.0
     * add sink module
     * improve clean shutdown reliability
