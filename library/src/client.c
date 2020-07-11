@@ -140,13 +140,13 @@ int pipe_client_init_channel(int ch, char* dir, char* name, int en_helper, int b
 	// first send request with desired name
 	int request_pipe_fd = open(request_path, O_WRONLY);
 	if(request_pipe_fd<0){
-		perror("ERROR in pipe_client_init_channel opening request pipe:");
-		fprintf(stderr,"Server not running yet\n");
-		return -1;
+		// perror("ERROR in pipe_client_init_channel opening request pipe:");
+		// fprintf(stderr,"Server not running yet\n");
+		return errno;
 	}
 	if(write(request_pipe_fd, name, namelen+1)!=(namelen+1)){
 		perror("ERROR in pipe_client_init_channel writing to request pipe");
-		return -1;
+		return errno;
 	}
 	close(request_pipe_fd);
 
@@ -159,7 +159,7 @@ int pipe_client_init_channel(int ch, char* dir, char* name, int en_helper, int b
 		}
 		else{
 			perror("ERROR in pipe_client_init_channel opening control pipe");
-			return -1;
+			return errno;
 		}
 	}
 
