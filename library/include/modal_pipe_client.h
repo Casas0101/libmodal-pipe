@@ -72,7 +72,7 @@ extern "C" {
  *             client can use the pipe_send_control_cmd() function as a helper
  *             to do this.
  *
- * @param[in]  ch         channel to initialize
+ * @param[in]  ch         channel to initialize (0-15)
  * @param      dir        base directory for the channel you wish to read from
  * @param      name       desired name of the dedicated pipe to be created
  * @param[in]  en_helper  enable or disable the helper thread thread
@@ -80,7 +80,7 @@ extern "C" {
  *
  * @return     0 on success, -1 on failure
  */
-int pipe_client_init_channel(int ch, char* dir, char* name, int en_helper, int buf_len);
+int pipe_client_init_channel(int ch, char* dir, const char* name, int en_helper, int buf_len);
 
 
 /**
@@ -100,7 +100,7 @@ int pipe_client_init_channel(int ch, char* dir, char* name, int en_helper, int b
  *             thread was enabled when the channel was initialized with
  *             pipe_client_init_channel().
  *
- * @param[in]  ch    channel to assign the callback to
+ * @param[in]  ch    channel to assign the callback to (0-15)
  * @param[in]  func  The function pointer
  *
  * @return     0 on success, -1 on failure
@@ -117,7 +117,7 @@ int pipe_client_set_data_cb(int ch, void (*func)(int ch, char* data, int bytes))
  *             be closed on a call to pipe_client_close_channel() or
  *             pipe_client_close_all();
  *
- * @param[in]  ch    channel to fetch fd for
+ * @param[in]  ch    channel to fetch fd for (0-15)
  *
  * @return     file descriptor
  */
@@ -136,7 +136,7 @@ int pipe_client_get_fd(int ch);
  *             by the server. If the server never enabled a control pipe then
  *             this function will return -1.
  *
- * @param[in]  ch           channel to send the command to
+ * @param[in]  ch           channel to send the command to (0-15)
  * @param      control_cmd  The control string
  *
  * @return     0 on success, -1 on failure
@@ -152,7 +152,7 @@ int pipe_client_send_control_cmd(int ch, char* control_cmd);
  *             including the data fd even if the client grabbed it with the
  *             pipe_client_get_fd() function.
  *
- * @param[in]  ch    channel to close
+ * @param[in]  ch    channel to close (0-15)
  */
 void pipe_client_close_channel(int ch);
 

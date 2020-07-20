@@ -41,22 +41,22 @@
 #include <pthread.h>
 #include <signal.h>		// for pthread_kill
 
-#include <voxl_pipe_client.h>
+#include <modal_pipe_client.h>
 
-#define MAX_CH	16	// arbitrary sensible limit
+#define N_CH	16	// arbitrary sensible limit
 
-static int running_flag[MAX_CH];	// each index set to 1 once a channel is running
-static int data_fd[MAX_CH];			// this is the file descriptor to read data from
-static int control_fd[MAX_CH];		// one control pipe per channel, store fd here
-static char* buf[MAX_CH];			// read buffers on heap
-static int buf_lens[MAX_CH];		// length of read buffers
+static int running_flag[N_CH];	// each index set to 1 once a channel is running
+static int data_fd[N_CH];		// this is the file descriptor to read data from
+static int control_fd[N_CH];	// one control pipe per channel, store fd here
+static char* buf[N_CH];			// read buffers on heap
+static int buf_lens[N_CH];		// length of read buffers
 
 // user callback functions
-static void (*data_cb_func[MAX_CH])(int ch, char* data, int bytes);
+static void (*data_cb_func[N_CH])(int ch, char* data, int bytes);
 
 // helper threads
 static void*		__read_listener_func(void* context);
-static pthread_t	read_listener_thread[MAX_CH];	// one request pthread per channel
+static pthread_t	read_listener_thread[N_CH];	// one request pthread per channel
 
 
 
@@ -94,11 +94,11 @@ static void* __read_listener_func(void* context)
 
 
 
-int pipe_client_init_channel(int ch, char* dir, char* name, int en_helper, int buf_len)
+int pipe_client_init_channel(int ch, char* dir, const char* name, int en_helper, int buf_len)
 {
 	// sanity checks
-	if(ch<0 || ch>MAX_CH){
-		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, MAX_CH);
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return -1;
 	}
 	if(running_flag[ch]){
@@ -199,8 +199,8 @@ int pipe_client_init_channel(int ch, char* dir, char* name, int en_helper, int b
 
 int pipe_client_set_data_cb(int ch, void (*func)(int ch, char* data, int bytes))
 {
-	if(ch<0 || ch>MAX_CH){
-		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, MAX_CH);
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return -1;
 	}
 	data_cb_func[ch]=func;
@@ -210,8 +210,8 @@ int pipe_client_set_data_cb(int ch, void (*func)(int ch, char* data, int bytes))
 
 int pipe_client_get_fd(int ch)
 {
-	if(ch<0 || ch>MAX_CH){
-		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, MAX_CH);
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return -1;
 	}
 	if(data_fd[ch]<=0){
@@ -224,6 +224,10 @@ int pipe_client_get_fd(int ch)
 
 int pipe_client_send_control_cmd(int ch, char* cmd)
 {
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
+		return -1;
+	}
 	if(control_fd[ch]==0){
 		fprintf(stderr, "ERROR in %s, channel not initialized yet\n", __FUNCTION__);
 		return -1;
@@ -239,8 +243,8 @@ int pipe_client_send_control_cmd(int ch, char* cmd)
 
 void pipe_client_close_channel(int ch)
 {
-	if(ch<0 || ch>MAX_CH){
-		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, MAX_CH);
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return;
 	}
 
@@ -283,7 +287,7 @@ void pipe_client_close_channel(int ch)
 
 void pipe_client_close_all(void)
 {
-	for(int i=0; i<MAX_CH; i++) pipe_client_close_channel(i);
+	for(int i=0; i<N_CH; i++) pipe_client_close_channel(i);
 	return;
 }
 

@@ -1,5 +1,5 @@
-Package: libvoxl_pipe
-Version: 1.0.0
+Package: libmodal_pipe
+Version: 1.1.0
 Section: base
 Priority: optional
 Architecture: armv7a

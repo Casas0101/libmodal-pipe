@@ -43,35 +43,35 @@
 #include <signal.h>		// for pthread_kill
 #include <pthread.h>
 
-#include <voxl_pipe_server.h>
+#include <modal_pipe_server.h>
 
-#define MAX_CH		16	// arbitrary sensible limit
-#define MAX_CLIENT	16	// arbitrary sensible limit
+#define N_CH		16	// arbitrary sensible limit
+#define N_CLIENT	16	// arbitrary sensible limit
 
 #define STATE_INITIALIZED	 0
 #define STATE_CONNECTED		 1
 #define STATE_DISCONNECTED	-1
 
-static int		running_flag[MAX_CH];			// each index set to 1 once a channel is running
-static char*	channel_base_dir[MAX_CH];		// string containing base directory for each channel
-static char*	request_path[MAX_CH];			// string containing request pipe path for each channel
-static char*	control_path[MAX_CH];			// string containing control pipe path for each channel
-static int		request_fd[MAX_CH];				// one request pipe per channel, store fd here
-static int		control_fd[MAX_CH];				// one control pipe per channel, store fd here
-static int		n_data_pipes[MAX_CH];			// counter of data pipes in each channel
-static int		data_fd[MAX_CH][MAX_CLIENT];	// 2D array of all file descriptors for data pipes
-static char*	data_path[MAX_CH][MAX_CLIENT];	// store path of each data pipe to check for duplicates
-static int		client_state[MAX_CH][MAX_CLIENT]; // keep track as clients connect and disconnect
+static int		running_flag[N_CH];			// each index set to 1 once a channel is running
+static char*	channel_base_dir[N_CH];		// string containing base directory for each channel
+static char*	request_path[N_CH];			// string containing request pipe path for each channel
+static char*	control_path[N_CH];			// string containing control pipe path for each channel
+static int		request_fd[N_CH];				// one request pipe per channel, store fd here
+static int		control_fd[N_CH];				// one control pipe per channel, store fd here
+static int		n_data_pipes[N_CH];			// counter of data pipes in each channel
+static int		data_fd[N_CH][N_CLIENT];	// 2D array of all file descriptors for data pipes
+static char*	data_path[N_CH][N_CLIENT];	// store path of each data pipe to check for duplicates
+static int		client_state[N_CH][N_CLIENT]; // keep track as clients connect and disconnect
 
 // callback function pointers
-static void (*control_cb_func[MAX_CH])(int ch, char* string, int bytes);
-static void (*request_cb_func[MAX_CH])(int ch, char* string, int bytes);
+static void (*control_cb_func[N_CH])(int ch, char* string, int bytes);
+static void (*request_cb_func[N_CH])(int ch, char* string, int bytes);
 
 // local thread functions and one pthread id per channel
 static void*		__request_listener_func(void* args);
 static void*		__control_listener_func(void* args);
-static pthread_t	request_thread[MAX_CH];
-static pthread_t	control_thread[MAX_CH];
+static pthread_t	request_thread[N_CH];
+static pthread_t	control_thread[N_CH];
 
 
 // dummy function to catch the USR1 signal
@@ -159,11 +159,11 @@ static void* __control_listener_func(void* context)
 }
 
 
-int pipe_server_init_channel(int ch, char* dir, int en_control)
+int pipe_server_init_channel(int ch, const char* dir, int flags)
 {
 	// sanity checks
-	if(ch<0 || ch>MAX_CH){
-		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, MAX_CH);
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return -1;
 	}
 	if(running_flag[ch]){
@@ -181,12 +181,15 @@ int pipe_server_init_channel(int ch, char* dir, int en_control)
 		fprintf(stderr, "ERROR in %s, directory string should end in '/'\n", __FUNCTION__);
 		return -1;
 	}
-	for(int i=0; i<MAX_CH; i++){
+	for(int i=0; i<N_CH; i++){
 		if(channel_base_dir[i] && strcmp(dir,channel_base_dir[i])==0){
 			fprintf(stderr,"ERROR in %s, %s already in use by channel %d\n", __FUNCTION__, dir, i);
 			return -1;
 		}
 	}
+
+	// parse flags (only one for now)
+	int en_control = flags & SERVER_FLAG_EN_CONTROL_PIPE;
 
 	// set up handler for sigpipe which occurs when client disconnects
 	struct sigaction action;
@@ -269,11 +272,11 @@ int pipe_server_init_channel(int ch, char* dir, int en_control)
 }
 
 
-int pipe_server_create(int ch, char* name)
+int pipe_server_create(int ch, const char* name)
 {
 	// sanity checks
-	if(ch<0 || ch>MAX_CH){
-		fprintf(stderr, "ERROR in pipe_server_create, channel should be between 0 & %d\n", MAX_CH);
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in pipe_server_create, channel should be between 0 & %d\n", N_CH);
 		return -1;
 	}
 	if(!running_flag[ch]){
@@ -334,8 +337,8 @@ int pipe_server_create(int ch, char* name)
 
 int pipe_server_set_control_cb(int ch, void (*func)(int ch, char* string, int bytes))
 {
-	if(ch<0 || ch>MAX_CH){
-		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, MAX_CH);
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return -1;
 	}
 	control_cb_func[ch]=func;
@@ -345,8 +348,8 @@ int pipe_server_set_control_cb(int ch, void (*func)(int ch, char* string, int by
 
 int pipe_server_set_request_cb(int ch, void (*func)(int ch, char* string, int bytes))
 {
-	if(ch<0 || ch>MAX_CH){
-		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, MAX_CH);
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return -1;
 	}
 	request_cb_func[ch]=func;
@@ -356,8 +359,8 @@ int pipe_server_set_request_cb(int ch, void (*func)(int ch, char* string, int by
 
 int pipe_server_send_to_channel(int ch, char* data, int bytes)
 {
-	if(ch<0 || ch>MAX_CH){
-		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, MAX_CH);
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return -1;
 	}
 	// go through all open data pipes. Also write to disconnected pipes, the
@@ -383,8 +386,8 @@ int pipe_server_send_to_channel(int ch, char* data, int bytes)
 
 void pipe_server_close(int ch)
 {
-	if(ch<0 || ch>MAX_CH){
-		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, MAX_CH);
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return;
 	}
 
@@ -456,7 +459,7 @@ void pipe_server_close(int ch)
 
 void pipe_server_close_all_channels(void)
 {
-	for(int i=0; i<MAX_CH; i++) pipe_server_close(i);
+	for(int i=0; i<N_CH; i++) pipe_server_close(i);
 	return;
 }
 

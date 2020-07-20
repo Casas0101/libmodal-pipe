@@ -43,7 +43,7 @@
 #include <signal.h>		// for pthread_kill
 #include <pthread.h>
 
-#include <voxl_pipe_sink.h>
+#include <modal_pipe_sink.h>
 
 #define MAX_CH	16	// arbitrary sensible limit
 
@@ -94,8 +94,8 @@ static void* __read_listener_func(void* context)
 int pipe_sink_init_channel(int ch, char* path, int en_helper, int buf_len)
 {
 	// sanity checks
-	if(ch<0 || ch>MAX_CH){
-		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, MAX_CH);
+	if(ch<0 || ch>=MAX_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, MAX_CH-1);
 		return -1;
 	}
 	if(running_flag[ch]){
@@ -160,8 +160,8 @@ int pipe_sink_init_channel(int ch, char* path, int en_helper, int buf_len)
 
 int pipe_sink_set_data_cb(int ch, void (*func)(int ch, char* data, int bytes))
 {
-	if(ch<0 || ch>MAX_CH){
-		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, MAX_CH);
+	if(ch<0 || ch>=MAX_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, MAX_CH-1);
 		return -1;
 	}
 	data_cb_func[ch]=func;
@@ -171,8 +171,8 @@ int pipe_sink_set_data_cb(int ch, void (*func)(int ch, char* data, int bytes))
 
 int pipe_sink_get_fd(int ch)
 {
-	if(ch<0 || ch>MAX_CH){
-		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, MAX_CH);
+	if(ch<0 || ch>=MAX_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, MAX_CH-1);
 		return -1;
 	}
 	if(pipe_fd[ch]<=0){
@@ -185,8 +185,8 @@ int pipe_sink_get_fd(int ch)
 
 void pipe_sink_close_channel(int ch)
 {
-	if(ch<0 || ch>MAX_CH){
-		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, MAX_CH);
+	if(ch<0 || ch>=MAX_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, MAX_CH-1);
 		return;
 	}
 

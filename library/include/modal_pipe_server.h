@@ -35,22 +35,37 @@
 extern "C" {
 #endif
 
+// passed to pipe_server_init_channel to enable extra features
+#define SERVER_FLAG_EN_CONTROL_PIPE		(1<<0)
 
 /**
- * @brief      Initialize an set up a single channel
+ * @brief      Initialize an set up a single channel. Up to 16 channels are
+ *             supported for simultaneous use.
  *
  *             This will create the user-specified directory and within it
- *             create a request pipe and control pipe for the server to read
- *             from. This also starts two lightweight pthreads to service the
- *             request and control pipes.
+ *             create a request pipe for the server to read from. This also
+ *             starts a lightweight pthread to service the request pipe.
  *
- * @param[in]  ch          channel to init
- * @param[in]  dir         The directory to create to house the pipes
- * @param[in]  en_control  enable or disable a control pipe
+ *             Extra features can be turned on/off with the flags field.
+ *             Currently only one extra feature is supported: the control pipe:
+ *
+ *             SERVER_FLAG_EN_CONTROL_PIPE
+ *
+ *             By enabling the control pipe, a an extra pipe is opened alongside
+ *             the "request" pipe with the static name "control". Clients can
+ *             send anything into this control pipe and the server can read the
+ *             data via callback set by pipe_server_set_control_cb(). An example
+ *             of this use case is the IMU calibrator app (a client) tells the
+ *             voxl-imu-server to go into calibration mode by sending the
+ *             "START_CALIBRATION" string into a control pipe.
+ *
+ * @param[in]  ch     channel to init (0-15)
+ * @param[in]  dir    The directory to create to house the pipes
+ * @param[in]  flags  extra feature flags
  *
  * @return     0 on success, -1 on failure
  */
-int pipe_server_init_channel(int ch, char* dir, int en_control);
+int pipe_server_init_channel(int ch, const char* dir, int flags);
 
 
 /**
@@ -62,12 +77,12 @@ int pipe_server_init_channel(int ch, char* dir, int en_control);
  *             default data pipe that is open without the need for a client
  *             requesting it.
  *
- * @param[in]  ch    channel to put make the pipe in
+ * @param[in]  ch    channel to add a dedicated pipe to (0-15)
  * @param      name  The name of the pipe
  *
  * @return     0 on success, -1 on failure
  */
-int pipe_server_create(int ch, char* name);
+int pipe_server_create(int ch, const char* name);
 
 
 /**
@@ -76,7 +91,7 @@ int pipe_server_create(int ch, char* name);
  *
  *             The user-defined callback should return void and take 3 arguments
  *
- *             - the channel the control message was received on. Although
+ *             - The channel the control message was received on. Although
  *               callback functions can be assigned individually for each
  *               channel, this allows a single callback to be assigned for all
  *               channels and still be able to differentiate which channel the
@@ -86,7 +101,7 @@ int pipe_server_create(int ch, char* name);
  *
  *             - number of bytes read fom the control pipe
  *
- * @param[in]  ch    channel to assign the callback to
+ * @param[in]  ch    channel to assign the callback to (0-15)
  * @param[in]  func  The function pointer
  *
  * @return     0 on success, -1 on failure
@@ -116,7 +131,7 @@ int pipe_server_set_control_cb(int ch, void (*func)(int ch, char* string, int by
  *
  *             - number of bytes read from the request pipe
  *
- * @param[in]  ch    channel to assign the callback to
+ * @param[in]  ch    channel to assign the callback to (0-15)
  * @param[in]  func  The function pointer
  *
  * @return     0 on success, -1 on failure
@@ -127,7 +142,7 @@ int pipe_server_set_request_cb(int ch, void (*func)(int ch, char* string, int by
 /**
  * @brief      send data to all clients in one channel
  *
- * @param[in]  ch     channel to send to
+ * @param[in]  ch     channel to send to (0-15)
  * @param[in]  data   pointer to data to send
  * @param[in]  bytes  number of byes to send
  *
@@ -143,7 +158,7 @@ int pipe_server_send_to_channel(int ch, char* data, int bytes);
  *             informed the server has closed. If a client want to reconnect to
  *             the server after this they must send a new request.
  *
- * @param[in]  ch    channel to close
+ * @param[in]  ch    channel to close (0-15)
  */
 void pipe_server_close(int ch);
 

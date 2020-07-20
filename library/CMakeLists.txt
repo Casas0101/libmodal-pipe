@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.3)
 
 # library
-set(LIBNAME voxl_pipe)
+set(LIBNAME modal_pipe)
 file(GLOB all_src_files src/*.c)
 add_library(${LIBNAME} SHARED ${all_src_files})
 target_link_libraries(${LIBNAME} pthread)

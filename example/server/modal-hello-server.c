@@ -40,7 +40,7 @@
 #include <unistd.h>
 #include <stdlib.h>
 
-#include <voxl_pipe_server.h>
+#include <modal_pipe_server.h>
 #include "start_stop.h"
 
 #define PID_FILE	"/tmp/voxl-hello-server.pid"

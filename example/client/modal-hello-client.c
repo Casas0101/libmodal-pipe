@@ -37,7 +37,7 @@
 #include <unistd.h>	// for usleep()
 #include <string.h>
 
-#include <voxl_pipe_client.h>
+#include <modal_pipe_client.h>
 
 
 // this is the directory used by the voxl-hello-server for named pipes
