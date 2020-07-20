@@ -155,14 +155,17 @@ int main(int argc, char* argv[])
 // do any setup and start threads HERE
 ////////////////////////////////////////////////////////////////////////////////
 
+	// enable the control pipe feature
+	int flags = SERVER_FLAG_EN_CONTROL_PIPE;
+
 	// start first channel
-	if(pipe_server_init_channel(0, CHANNEL1_DIR, 1)) return -1;
+	if(pipe_server_init_channel(0, CHANNEL1_DIR, flags)) return -1;
 	pipe_server_set_control_cb(0, __control_pipe_handler);
 	pipe_server_set_request_cb(0, __request_pipe_handler);
 
 	// start second channel if enabled
 	if(second_ch_en){
-		if(pipe_server_init_channel(1, CHANNEL2_DIR, 1)) return -1;
+		if(pipe_server_init_channel(1, CHANNEL2_DIR, flags)) return -1;
 		pipe_server_set_control_cb(1, __control_pipe_handler);
 		pipe_server_set_request_cb(1, __request_pipe_handler);
 	}
