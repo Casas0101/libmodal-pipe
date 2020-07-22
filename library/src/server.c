@@ -403,11 +403,15 @@ void pipe_server_close(int ch)
 	// send signal to request thread, this is just to make the blocking read quit
 	pthread_kill(request_thread[ch], SIGUSR1);
 
+#ifdef __ANDROID__
+	errno = pthread_join(request_thread[ch], NULL);
+#else
 	// do a timed join, 1 second timeout
 	struct timespec thread_timeout;
 	clock_gettime(CLOCK_REALTIME, &thread_timeout);
 	thread_timeout.tv_sec += 1;
 	errno = pthread_timedjoin_np(request_thread[ch], NULL, &thread_timeout);
+#endif
 	if(errno==ETIMEDOUT){
 		fprintf(stderr, "WARNING, %s timed out joining request thread\n", __FUNCTION__);
 	}
@@ -423,9 +427,13 @@ void pipe_server_close(int ch)
 	if(control_thread[ch]){
 		pthread_kill(control_thread[ch], SIGUSR1);
 
+#ifdef __ANDROID__
+		errno = pthread_join(control_thread[ch], NULL);
+#else
 		clock_gettime(CLOCK_REALTIME, &thread_timeout);
 		thread_timeout.tv_sec += 1;
 		errno = pthread_timedjoin_np(control_thread[ch], NULL, &thread_timeout);
+#endif
 		if(errno==ETIMEDOUT){
 			fprintf(stderr, "WARNING, %s timed out joining request thread\n", __FUNCTION__);
 		}

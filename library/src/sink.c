@@ -201,12 +201,16 @@ void pipe_sink_close_channel(int ch)
 	if(read_listener_thread[ch]){
 		// send signal to thread, this is just to make the blocking read quit
 		pthread_kill(read_listener_thread[ch], SIGUSR1);
-
+		
+#ifdef __ANDROID__
+		errno = pthread_join(read_listener_thread[ch], NULL);
+#else
 		// do a timed join, 1 second timeout
 		struct timespec thread_timeout;
 		clock_gettime(CLOCK_REALTIME, &thread_timeout);
 		thread_timeout.tv_sec += 1;
 		errno = pthread_timedjoin_np(read_listener_thread[ch], NULL, &thread_timeout);
+#endif	
 		if(errno==ETIMEDOUT){
 			fprintf(stderr, "WARNING, %s timed out joining read thread\n", __FUNCTION__);
 		}
