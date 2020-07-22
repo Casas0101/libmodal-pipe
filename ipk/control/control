@@ -4,5 +4,6 @@ Section: base
 Priority: optional
 Architecture: armv7a
 Depends:
+Conflicts: libvoxl_pipe
 Maintainer: james@modalai.com
-Description: Interface for services to communicate over posix named pipes
+Description: Interface for services to communicate over posix named pipes.
