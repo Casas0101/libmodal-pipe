@@ -9,5 +9,5 @@ set -e
 
 
 echo ""
-echo "Done installing libvoxl_pipe"
+echo "Done installing libmodal_pipe"
 echo ""
