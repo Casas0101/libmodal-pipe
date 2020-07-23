@@ -25,6 +25,10 @@ case $key in
     shift # past argument
     shift # past value
     ;;
+    -h|--help)
+    HELP_INPUT="wasSet"
+    shift # past argument
+    ;;
     *)    # unknown option
     POSITIONAL+=("$1") # save it in an array for later
     shift # past argument
@@ -32,6 +36,26 @@ case $key in
 esac
 done
 set -- "${POSITIONAL[@]}" # restore positional parameters
+
+
+
+# Check if the help was selected and if it was then print it
+if [[ -v HELP_INPUT ]]; 
+then 
+    echo "Build libvoxl_pipe for Android."
+    echo "This will also build all the needed dependencies."
+    echo
+    echo "Usage: ./build_android.sh -n <ndk_install_location> -b <output_build_dir>"
+    echo "Options:"
+    echo "      -n,--ndk        : The location that the NDK is installed."
+    echo "                        Default is \"~/Android/Sdk/ndk-bundle/\""
+    echo "                        The argument is optional"
+    echo "      -b,--build_dir  : The location to put the build output"
+    echo "                        Default is \"./android_build/\""
+    echo "                        The argument is optional"
+    echo "      -h,--help       : Display this usage help"
+    exit
+fi
 
 
 # Check if the build dir is set and take appropriate action
