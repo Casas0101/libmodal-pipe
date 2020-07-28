@@ -101,7 +101,7 @@ mkdir -p ${INCLUDE_DIR}
 ANDROID_BUILD_DIR=./android/
 
 # The location of the lib and include 
-LIB_BUILD_FILE=${ANDROID_BUILD_DIR}/libs/arm64-v8a/libvoxl_pipe.so
+LIB_BUILD_FILE=${ANDROID_BUILD_DIR}/libs/arm64-v8a/libmodal_pipe.so
 INCLUDE_BUILD_DIR=${ANDROID_BUILD_DIR}../library/include/
 
 # Clean the Android build artifacts
