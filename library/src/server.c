@@ -296,7 +296,7 @@ int pipe_server_create(int ch, const char* name)
 	// check if it was already open before making a new one
 	for(int i=0; i<n_data_pipes[ch]; i++){
 		if(strcmp(full_path,data_path[ch][i])==0){
-			fprintf(stderr,"pipe %s already set up for ch: %d\n", full_path, ch);
+			printf("client reconnecting to %s\n", full_path);
 			client_state[ch][i]=STATE_INITIALIZED;
 			return 0;
 		}
