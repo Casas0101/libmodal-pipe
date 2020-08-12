@@ -240,6 +240,22 @@ int pipe_client_send_control_cmd(int ch, char* cmd)
 	return 0;
 }
 
+int pipe_client_send_control_cmd_bytes(int ch, char* command_bytes, int bytes)
+{
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
+		return -1;
+	}
+	if(control_fd[ch]==0){
+		fprintf(stderr, "ERROR in %s, channel not initialized yet\n", __FUNCTION__);
+		return -1;
+	}
+	if(write(control_fd[ch], command_bytes, bytes)!=bytes){
+		perror("ERROR in pipe_send_ctrl_cmd_bytes");
+		return -1;
+	}
+	return 0;
+}
 
 void pipe_client_close_channel(int ch)
 {

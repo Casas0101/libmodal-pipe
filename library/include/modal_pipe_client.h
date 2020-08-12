@@ -145,6 +145,26 @@ int pipe_client_send_control_cmd(int ch, char* control_cmd);
 
 
 /**
+ * @brief      send a control command to the server.  The command is a set of bytes
+ *
+ *             Available valid strings are server-dependent.  The server may 
+ *             not accept a byte sequence as valid unless it supports the byte 
+ *             sequence as a command.            
+ *
+ *             Note that creation of a control pipe is optional and determined
+ *             by the server. If the server never enabled a control pipe then
+ *             this function will return -1.
+ *
+ * @param[in]  ch             channel to send the command to (0-15)
+ * @param[in]  command_bytes  The control string
+ * @param[in]  bytes          The control string
+ *
+ * @return     0 on success, -1 on failure
+ */
+int pipe_client_send_control_cmd_bytes(int ch, char* command_bytes, int bytes);
+
+
+/**
  * @brief      closes and deinitializes a single channel
  *
  *             If the read helper thread is enabled, this functions signals the
