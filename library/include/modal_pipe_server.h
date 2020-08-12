@@ -40,7 +40,9 @@ extern "C" {
 
 /**
  * @brief      Initialize an set up a single channel. Up to 16 channels are
- *             supported for simultaneous use.
+ *             supported for simultaneous use. This channel number has nothing
+ *             to do with the client channel. It is only a way to index and
+ *             differentiate between multiple open interfaces.
  *
  *             This will create the user-specified directory and within it
  *             create a request pipe for the server to read from. This also
