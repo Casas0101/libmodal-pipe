@@ -1,3 +1,18 @@
+1.2.0
+    * new type: pipe_client_state_t
+    * new function: int pipe_server_add_client(int ch, const char* name);
+    * new function: int pipe_server_send_to_client(int ch, int client_id, char* data, int bytes);
+    * new function: pipe_client_state_t pipe_server_get_client_state(int ch, int client_id);
+    * new function: int pipe_server_get_num_clients(int ch);
+    * new function: void pipe_server_close_channel(int ch);
+    * new function: int pipe_server_get_client_id_from_name(int ch, char* name)
+    * new function: int pipe_server_get_client_id_from_name(int ch, char* name);
+    * new function: char* pipe_server_get_client_name_from_id(int ch, int client_id);
+
+
+1.1.0
+    * rename to libmodal_pipe
+
 1.0.0
     * add sink module
     * improve clean shutdown reliability

@@ -76,9 +76,9 @@ static void __control_pipe_handler(int ch, char* string, int bytes)
 	return;
 }
 
-static void __request_pipe_handler(int ch, char* string, __attribute__((unused)) int bytes)
+static void __request_pipe_handler(int ch, char* string, __attribute__((unused)) int bytes, int client_id)
 {
-	printf("received request on ch: %d client name: %s\n", ch, string);
+	printf("New client attached on ch: %d client name: %s client id: %d\n", ch, string, client_id);
 	return;
 }
 

@@ -38,6 +38,13 @@ extern "C" {
 // passed to pipe_server_init_channel to enable extra features
 #define SERVER_FLAG_EN_CONTROL_PIPE		(1<<0)
 
+typedef enum pipe_client_state_t{
+	CLIENT_UNINITIALIZED	= 0,
+	CLIENT_INITIALIZED		= 1, // new pipe has been made for the client, but no data has been transfered yet
+	CLIENT_CONNECTED		= 2, // client has connected and has opened the pipe for reading
+	CLIENT_DISCONNECTED		= 3  // Server tried to write to the client but client didn't have the pipe open for reading
+} pipe_client_state_t;
+
 /**
  * @brief      Initialize an set up a single channel. Up to 16 channels are
  *             supported for simultaneous use. This channel number has nothing
@@ -71,9 +78,9 @@ int pipe_server_init_channel(int ch, const char* dir, int flags);
 
 
 /**
- * @brief      create a new named pipe for sending data out
+ * @brief      Manually add a new client and named pipe for sending data out.
  *
- *             This is called by __request_listener_func when a new request
+ *             This is usually called automatically when a new request
  *             comes in so the server doesn't have to do this themselves. This
  *             function is make available if the server needs to create a
  *             default data pipe that is open without the need for a client
@@ -82,9 +89,9 @@ int pipe_server_init_channel(int ch, const char* dir, int flags);
  * @param[in]  ch    channel to add a dedicated pipe to (0-15)
  * @param      name  The name of the pipe
  *
- * @return     0 on success, -1 on failure
+ * @return     ID number of newly added client, or -1 on failure.
  */
-int pipe_server_create(int ch, const char* name);
+int pipe_server_add_client(int ch, const char* name);
 
 
 /**
@@ -112,15 +119,16 @@ int pipe_server_set_control_cb(int ch, void (*func)(int ch, char* string, int by
 
 
 /**
- * @brief      assign a callback function to be called when a message is
- *             received on a request pipe and a new data pipe has been created
+ * @brief      Assign a callback function to be called when a new client is
+ *             added automatically as a result of a request coming in on the
+ *             request pipe.
  *
  *             This is entirely optional since a new data pipe will be created
  *             automatically before this callback is executed. This exists so
  *             that the server can be aware when new clients connect and
  *             initialize hardware as necessary.
  *
- *             The user-defined callback should return void and take 3 arguments
+ *             The user-defined callback should return void and take 4 arguments
  *
  *             - The channel the request message was received on. Although
  *               callback functions can be assigned individually for each
@@ -133,12 +141,14 @@ int pipe_server_set_control_cb(int ch, void (*func)(int ch, char* string, int by
  *
  *             - number of bytes read from the request pipe
  *
+ *             - client id of the newly added client
+ *
  * @param[in]  ch    channel to assign the callback to (0-15)
  * @param[in]  func  The function pointer
  *
  * @return     0 on success, -1 on failure
  */
-int pipe_server_set_request_cb(int ch, void (*func)(int ch, char* string, int bytes));
+int pipe_server_set_request_cb(int ch, void (*func)(int ch, char* string, int bytes, int client_id));
 
 
 /**
@@ -154,6 +164,65 @@ int pipe_server_send_to_channel(int ch, char* data, int bytes);
 
 
 /**
+ * @brief      send data to all clients in one channel
+ *
+ * @param[in]  ch         channel to send to (0-15)
+ * @param[in]  client_id  client to send to (0-15)
+ * @param[in]  data       pointer to data to send
+ * @param[in]  bytes      number of byes to send
+ *
+ * @return     0 on success, -1 on failure
+ */
+int pipe_server_send_to_client(int ch, int client_id, char* data, int bytes);
+
+
+/**
+ * @brief      check the state of a particular client
+ *
+ * @param[in]  ch         The channel to check
+ * @param[in]  client_id  The client id to check
+ *
+ * @return     The pipe client state, see pipe_client_state_t
+ */
+pipe_client_state_t pipe_server_get_client_state(int ch, int client_id);
+
+
+/**
+ * @brief      fetch the number of clients connected to a particular channel
+ *
+ *             This includes Connected and disconnected clients.
+ *
+ * @param[in]  ch    channel to check
+ *
+ * @return     The total number of Connected AND Disconnected clients
+ */
+int pipe_server_get_num_clients(int ch);
+
+
+/**
+ * @brief      get the client id associated with a certain name
+ *
+ * @param[in]  ch    channel to check in
+ * @param      name  The desired name
+ *
+ * @return     Returns the associate client id if it exists, otherwise -1
+ */
+int pipe_server_get_client_id_from_name(int ch, char* name);
+
+
+/**
+ * @brief      get the name associated with a particular client is
+ *
+ * @param[in]  ch         channel to check in
+ * @param      client_id  The desired client id
+ *
+ * @return     Returns the associate name as a string if it exists, otherwise
+ *             NULL
+ */
+char* pipe_server_get_client_name_from_id(int ch, int client_id);
+
+
+/**
  * @brief      closes and deinitializes a single channel
  *
  *             This removes the named pipes from the file system so clients are
@@ -162,7 +231,7 @@ int pipe_server_send_to_channel(int ch, char* data, int bytes);
  *
  * @param[in]  ch    channel to close (0-15)
  */
-void pipe_server_close(int ch);
+void pipe_server_close_channel(int ch);
 
 
 /**
