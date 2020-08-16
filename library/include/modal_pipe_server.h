@@ -152,6 +152,36 @@ int pipe_server_set_request_cb(int ch, void (*func)(int ch, char* string, int by
 
 
 /**
+ * @brief      Assign a callback function to be called when a new client
+ *             disconnects
+ *
+ *             This is entirely optional and only present if there server wishes
+ *             to be aware of when client disconnect. Note that the server
+ *             interface won't be aware that a client has disconnected until the
+ *             server tries to write to it.
+ *
+ *             The user-defined callback should return void and take 3 arguments
+ *
+ *             - The channel the client disconnected from. Although callback
+ *               functions can be assigned individually for each channel, this
+ *               allows a single callback to be assigned for all channels and
+ *               still be able to differentiate which channel the message was
+ *               received on.
+ *
+ *             - client id that disconnected
+ *
+ *             - name of the client
+ *
+ * @param[in]  ch    channel to assign the callback to (0-15)
+ * @param[in]  func  The function pointer
+ *
+ * @return     0 on success, -1 on failure
+ */
+int pipe_server_set_disconnect_cb(int ch, void (*func)(int ch, int client_id, char* name));
+
+
+
+/**
  * @brief      send data to all clients in one channel
  *
  * @param[in]  ch     channel to send to (0-15)

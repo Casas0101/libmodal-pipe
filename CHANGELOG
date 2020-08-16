@@ -1,3 +1,6 @@
+1.2.1
+    * new function: int pipe_server_set_disconnect_cb(int ch, void (*func)(int ch, int client_id, char* name));
+
 1.2.0
     * new type: pipe_client_state_t
     * new function: int pipe_server_add_client(int ch, const char* name);

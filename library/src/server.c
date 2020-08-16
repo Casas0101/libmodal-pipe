@@ -63,6 +63,7 @@ static pipe_client_state_t client_state[N_CH][N_CLIENT]; // keep track as client
 // callback function pointers
 static void (*control_cb_func[N_CH])(int ch, char* string, int bytes);
 static void (*request_cb_func[N_CH])(int ch, char* string, int bytes, int client_id);
+static void (*disconnect_cb_func[N_CH])(int ch, int client_id, char* name);
 
 // local thread functions and one pthread id per channel
 static void*		__request_listener_func(void* args);
@@ -363,6 +364,17 @@ int pipe_server_set_request_cb(int ch, void (*func)(int ch, char* string, int by
 	return 0;
 }
 
+int pipe_server_set_disconnect_cb(int ch, void (*func)(int ch, int client_id, char* name))
+{
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
+		return -1;
+	}
+	disconnect_cb_func[ch]=func;
+	return 0;
+}
+
+
 
 int pipe_server_send_to_channel(int ch, char* data, int bytes)
 {
@@ -382,9 +394,11 @@ int pipe_server_send_to_channel(int ch, char* data, int bytes)
 			client_state[ch][i] = CLIENT_CONNECTED;
 		}
 		else if(client_state[ch][i] == CLIENT_CONNECTED){
-			// warn if write failed but was successful in the past
-			fprintf(stderr,"Client %d disconnected from channel %d\n",i, ch);
+			// if write failed but was successful in the past then the client disconnected
 			client_state[ch][i] = CLIENT_DISCONNECTED;
+			if(disconnect_cb_func[ch]!=NULL){
+				disconnect_cb_func[ch](ch,i,client_names[ch][i]);
+			}
 		}
 	}
 	return 0;

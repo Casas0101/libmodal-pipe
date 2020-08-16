@@ -1,5 +1,5 @@
 Package: libmodal_pipe
-Version: 1.2.0
+Version: 1.2.1
 Section: base
 Priority: optional
 Architecture: armv7a
