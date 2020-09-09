@@ -1,5 +1,7 @@
 # !/bin/bash
 
+set -e
+
 # Setup the android NDK
 export NDK=~/Android/Sdk/ndk-bundle/
 
