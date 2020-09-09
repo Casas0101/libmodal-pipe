@@ -1,3 +1,3 @@
 LOCAL_PATH:= $(call my-dir)
 
-include $(LOCAL_PATH)/libvoxl_pipe.mk
+include $(LOCAL_PATH)/libmodal_pipe.mk
