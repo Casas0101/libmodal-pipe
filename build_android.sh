@@ -44,7 +44,7 @@ set -- "${POSITIONAL[@]}" # restore positional parameters
 # Check if the help was selected and if it was then print it
 if [[ -v HELP_INPUT ]]; 
 then 
-    echo "Build libvoxl_pipe for Android."
+    echo "Build libmodal_pipe for Android."
     echo "This will also build all the needed dependencies."
     echo
     echo "Usage: ./build_android.sh -n <ndk_install_location> -b <output_build_dir>"
@@ -103,7 +103,7 @@ mkdir -p ${INCLUDE_DIR}
 ANDROID_BUILD_DIR=./android/
 
 # The location of the lib and include 
-LIB_BUILD_FILE=${ANDROID_BUILD_DIR}/libs/arm64-v8a/libvoxl_pipe.so
+LIB_BUILD_FILE=${ANDROID_BUILD_DIR}/libs/arm64-v8a/libmodal_pipe.so
 INCLUDE_BUILD_DIR=${ANDROID_BUILD_DIR}../library/include/
 
 # Clean the Android build artifacts
