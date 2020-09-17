@@ -39,9 +39,10 @@
 #include <string.h>	// for strlen()
 #include <stdlib.h>	// for malloc
 #include <pthread.h>
-#include <signal.h>		// for pthread_kill
+#include <signal.h>	// for pthread_kill
 
 #include <modal_pipe_client.h>
+#include "misc.h"
 
 #define N_CH	16	// arbitrary sensible limit
 
@@ -71,7 +72,7 @@ static void sigusr_cb(__attribute__((unused)) int sig)
 // helper thread
 static void* __read_listener_func(void* context)
 {
-	int ch = (int)context;
+	int ch = (long)context;
 	int bytes_read;
 
 	// catch the SIGUSR1 signal which we use to quit the blocking read
@@ -91,7 +92,6 @@ static void* __read_listener_func(void* context)
 	//printf("client channel %d helper thread exiting cleanly\n", ch);
 	return NULL;
 }
-
 
 
 int pipe_client_init_channel(int ch, char* dir, const char* name, int en_helper, int buf_len)
@@ -189,7 +189,7 @@ int pipe_client_init_channel(int ch, char* dir, const char* name, int en_helper,
 		pthread_attr_t attr;
 		pthread_attr_init(&attr);
 		pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_JOINABLE);
-		pthread_create(&read_listener_thread[ch], &attr, __read_listener_func, (void*)ch);
+		pthread_create(&read_listener_thread[ch], &attr, __read_listener_func, (void*)(long)ch);
 		pthread_attr_destroy(&attr);
 	}
 
@@ -234,7 +234,25 @@ int pipe_client_send_control_cmd(int ch, char* cmd)
 	}
 	int len = strlen(cmd)+1;
 	if(write(control_fd[ch], cmd, len)!=len){
-		perror("ERROR in pipe_send_ctrl_cmd");
+		perror("ERROR writing to control pipe");
+		return -1;
+	}
+	return 0;
+}
+
+
+int pipe_client_send_control_cmd_bytes(int ch, char* data, int bytes)
+{
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
+		return -1;
+	}
+	if(control_fd[ch]==0){
+		fprintf(stderr, "ERROR in %s, channel not initialized yet\n", __FUNCTION__);
+		return -1;
+	}
+	if(write(control_fd[ch], data, bytes)!=bytes){
+		perror("ERROR writing to control pipe");
 		return -1;
 	}
 	return 0;
@@ -268,7 +286,7 @@ void pipe_client_close_channel(int ch)
 		clock_gettime(CLOCK_REALTIME, &thread_timeout);
 		thread_timeout.tv_sec += 1;
 		errno = pthread_timedjoin_np(read_listener_thread[ch], NULL, &thread_timeout);
-#endif	
+#endif
 		if(errno==ETIMEDOUT){
 			fprintf(stderr, "WARNING, %s timed out joining read thread\n", __FUNCTION__);
 		}

@@ -1,5 +1,21 @@
-1.0.1
-    * travis' new CI scripts
+1.2.2
+    * add #define MODAL_PIPE_DEFAULT_BASE_DIR   "/run/modal_pipes/"
+    * allow pipe_server_init_channel() to also create parent directories
+    * allow pipe_sink_init_channel() to also create parent directories
+    * cleanup output from modal_hello_sink
+1.2.1
+    * new function: int pipe_server_set_disconnect_cb(int ch, void (*func)(int ch, int client_id, char* name));
+1.2.0
+    * new type: pipe_client_state_t
+    * new function: int pipe_server_add_client(int ch, const char* name);
+    * new function: int pipe_server_send_to_client(int ch, int client_id, char* data, int bytes);
+    * new function: pipe_client_state_t pipe_server_get_client_state(int ch, int client_id);
+    * new function: int pipe_server_get_num_clients(int ch);
+    * new function: void pipe_server_close_channel(int ch);
+    * new function: int pipe_server_get_client_id_from_name(int ch, char* name);
+    * new function: char* pipe_server_get_client_name_from_id(int ch, int client_id);
+1.1.0
+    * rename to libmodal_pipe
 1.0.0
     * add sink module
     * improve clean shutdown reliability

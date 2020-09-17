@@ -9,7 +9,6 @@ target_include_directories(${LIBNAME} PUBLIC include )
 file(GLOB LIB_HEADERS include/*.h)
 set_target_properties(${LIBNAME} PROPERTIES PUBLIC_HEADER "${LIB_HEADERS}")
 
-
 install(
 	TARGETS ${LIBNAME}
 	LIBRARY         DESTINATION /usr/lib

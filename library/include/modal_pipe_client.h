@@ -31,9 +31,15 @@
  * POSSIBILITY OF SUCH DAMAGE.
  ******************************************************************************/
 
+
+#ifndef MODAL_PIPE_CLIENT_H
+#define MODAL_PIPE_CLIENT_H
+
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+#include <modal_pipe_common.h>
 
 
 /**
@@ -71,6 +77,11 @@ extern "C" {
  *             variable for the user to send control commands to the server. The
  *             client can use the pipe_send_control_cmd() function as a helper
  *             to do this.
+ *
+ *             Up to 16 channels can be opened to receive data from the same or
+ *             multiple servers. This channel number has nothing to do with the
+ *             server channel. It is only a way to index and differentiate
+ *             between multiple open pipes.
  *
  * @param[in]  ch         channel to initialize (0-15)
  * @param      dir        base directory for the channel you wish to read from
@@ -127,10 +138,10 @@ int pipe_client_get_fd(int ch);
  * @brief      send a control command string to the server
  *
  *             Available valid strings are server-dependent. For example the
- *             "zero" string can be sent to voxl-imu-server to zero-out the
- *             current calibration. This file is intended to be a generic
- *             interface for clients to use to talk to a named-pipe interface so
- *             we don't pre-define strings here.
+ *             "start_calibration" string can be sent to voxl-imu-server to
+ *             zero-out the current imu offsets for recalibration. This file is
+ *             intended to be a generic interface for clients to use to talk to
+ *             a named-pipe interface so we don't pre-define strings here.
  *
  *             Note that creation of a control pipe is optional and determined
  *             by the server. If the server never enabled a control pipe then
@@ -142,6 +153,26 @@ int pipe_client_get_fd(int ch);
  * @return     0 on success, -1 on failure
  */
 int pipe_client_send_control_cmd(int ch, char* control_cmd);
+
+
+/**
+ * @brief      Send data to the server through the control pipe.
+ *
+ *             The data structure is are server-dependent. This function differs
+ *             from pipe_client_send_control_cmd in that the data does not have
+ *             to be a string.
+ *
+ *             Note that creation of a control pipe is optional and determined
+ *             by the server. If the server never enabled a control pipe then
+ *             this function will return -1.
+ *
+ * @param[in]  ch     channel to send the command to (0-15)
+ * @param      data   The data
+ * @param[in]  bytes  The control string
+ *
+ * @return     0 on success, -1 on failure
+ */
+int pipe_client_send_control_cmd_bytes(int ch, char* data, int bytes);
 
 
 /**
@@ -167,3 +198,5 @@ void pipe_client_close_all(void);
 #ifdef __cplusplus
 }
 #endif
+
+#endif // MODAL_PIPE_CLIENT_H

@@ -46,8 +46,8 @@
 #define PID_FILE	"/tmp/voxl-hello-server.pid"
 
 // this is the directory used by the voxl-hello-server for named pipes
-#define CHANNEL1_DIR	"/tmp/voxl-hello/"
-#define CHANNEL2_DIR	"/tmp/voxl-hello2/"
+#define CHANNEL1_DIR	(MODAL_PIPE_DEFAULT_BASE_DIR "voxl-hello/")
+#define CHANNEL2_DIR	(MODAL_PIPE_DEFAULT_BASE_DIR "voxl-hello2/")
 
 // local vars
 static int debug_en;
@@ -70,17 +70,27 @@ stop the background service so you don't have to stop it manually\n\
 	return;
 }
 
+
 static void __control_pipe_handler(int ch, char* string, int bytes)
 {
-	printf("received command on ch: %d bytes: %d string: %s\n", ch, bytes, string);
+	printf("received command on channel %d bytes: %d string: \"%s\"\n", ch, bytes, string);
 	return;
 }
 
-static void __request_pipe_handler(int ch, char* string, __attribute__((unused)) int bytes)
+
+static void __request_pipe_handler(int ch, char* string, __attribute__((unused)) int bytes, int client_id)
 {
-	printf("received request on ch: %d client name: %s\n", ch, string);
+	printf("client \"%s\" connected to channel %d  with client id %d\n", string, ch, client_id);
 	return;
 }
+
+
+static void __disconnect_handler(int ch, int client_id, char* name)
+{
+	printf("client \"%s\" with id %d has disconnected from channel %d\n", name, client_id, ch);
+	return;
+}
+
 
 static int __parse_opts(int argc, char* argv[])
 {
@@ -162,12 +172,14 @@ int main(int argc, char* argv[])
 	if(pipe_server_init_channel(0, CHANNEL1_DIR, flags)) return -1;
 	pipe_server_set_control_cb(0, __control_pipe_handler);
 	pipe_server_set_request_cb(0, __request_pipe_handler);
+	pipe_server_set_disconnect_cb(0, __disconnect_handler);
 
 	// start second channel if enabled
 	if(second_ch_en){
 		if(pipe_server_init_channel(1, CHANNEL2_DIR, flags)) return -1;
 		pipe_server_set_control_cb(1, __control_pipe_handler);
 		pipe_server_set_request_cb(1, __request_pipe_handler);
+		pipe_server_set_disconnect_cb(1, __disconnect_handler);
 	}
 
 	// make PID file to indicate your project is running

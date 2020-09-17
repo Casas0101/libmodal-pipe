@@ -41,8 +41,8 @@
 
 
 // this is the directory used by the voxl-hello-server for named pipes
-#define CHANNEL1_PATH	"/tmp/voxl-hello-sink"
-#define CHANNEL2_PATH	"/tmp/voxl-hello-sink2"
+#define CHANNEL1_PATH	(MODAL_PIPE_DEFAULT_BASE_DIR "voxl-hello-sink")
+#define CHANNEL2_PATH	(MODAL_PIPE_DEFAULT_BASE_DIR "voxl-hello-sink2")
 
 // you may need a larger buffer for your application!
 #define PIPE_READ_BUF_SIZE	1024
@@ -59,7 +59,12 @@ static void sigint_cb(__attribute__((unused))int sig){
 
 
 static void data_cb(int ch, char* data, int bytes){
-	fprintf(stderr, "received %d bytes on channel %d: %s\n", bytes, ch, data);
+	// for this tester we expect users to echo to the sink
+	// echo does not write a null-terminated string, it's newline terminated,
+	// so specify the number of bytes for printf to print or it will print
+	// any other nonsense in the buffer up to the first NULL
+	// # bytes includes the newline character
+	printf("received %d bytes on channel %d: %.*s", bytes, ch, bytes, data);
 	return;
 }
 
