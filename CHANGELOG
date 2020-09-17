@@ -1,3 +1,9 @@
+1.2.2
+    * add #define MODAL_PIPE_DEFAULT_BASE_DIR   "/run/modal_pipes/"
+    * allow pipe_server_init_channel() to also create parent directories
+    * allow pipe_sink_init_channel() to also create parent directories
+    * cleanup output from modal_hello_sink
+
 1.2.1
     * new function: int pipe_server_set_disconnect_cb(int ch, void (*func)(int ch, int client_id, char* name));
 

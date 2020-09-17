@@ -41,8 +41,8 @@
 
 
 // this is the directory used by the voxl-hello-server for named pipes
-#define CHANNEL1_DIR	"/tmp/voxl-hello/"
-#define CHANNEL2_DIR	"/tmp/voxl-hello2/"
+#define CHANNEL1_DIR	(MODAL_PIPE_DEFAULT_BASE_DIR "voxl-hello/")
+#define CHANNEL2_DIR	(MODAL_PIPE_DEFAULT_BASE_DIR "voxl-hello2/")
 
 // you may need a larger buffer for your application!
 #define PIPE_READ_BUF_SIZE	1024

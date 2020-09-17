@@ -44,6 +44,7 @@
 #include <pthread.h>
 
 #include <modal_pipe_server.h>
+#include "misc.h"
 
 #define N_CH		16	// arbitrary sensible limit
 #define N_CLIENT	16	// arbitrary sensible limit
@@ -90,7 +91,7 @@ static void sigpipe_handler(__attribute__((unused)) int signum)
 static void* __request_listener_func(void* context)
 {
 	char buf[256];
-	int ch = (int)context;
+	int ch = (long)context;
 	int bytes_read;
 
 	// catch the SIGUSR1 signal which we use to quit the blocking read
@@ -128,7 +129,7 @@ static void* __request_listener_func(void* context)
 static void* __control_listener_func(void* context)
 {
 	char buf[256];
-	int ch = (int)context;
+	int ch = (long)context;
 	int bytes_read;
 
 	// catch the SIGUSR1 signal which we use to quit the blocking read
@@ -207,11 +208,9 @@ int pipe_server_init_channel(int ch, const char* dir, int flags)
 	strcat(request_path[ch],"request");
 
 	// make the directory for pipes to exist in
-	if(mkdir(channel_base_dir[ch], S_IRWXU | S_IRWXG | S_IROTH | S_IXOTH)){
-		if(errno!=EEXIST){
-			perror("Error in pipe_server_init_channel calling mkdir");
-			return -1;
-		}
+	if(_mkdir(channel_base_dir[ch])){
+		fprintf(stderr, "Error in %s making directory\n", __FUNCTION__);
+		return -1;
 	}
 
 	// make the request pipe
@@ -260,11 +259,11 @@ int pipe_server_init_channel(int ch, const char* dir, int flags)
 	pthread_attr_t attr;
 	pthread_attr_init(&attr);
 	pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_JOINABLE);
-	pthread_create(&request_thread[ch], &attr, __request_listener_func, (void*)ch);
+	pthread_create(&request_thread[ch], &attr, __request_listener_func, (void*)(long)ch);
 
 	// optionally start the control thread
 	if(en_control){
-		pthread_create(&control_thread[ch], &attr, __control_listener_func, (void*)ch);
+		pthread_create(&control_thread[ch], &attr, __control_listener_func, (void*)(long)ch);
 	}
 	pthread_attr_destroy(&attr);
 

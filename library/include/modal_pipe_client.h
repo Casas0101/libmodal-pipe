@@ -31,9 +31,15 @@
  * POSSIBILITY OF SUCH DAMAGE.
  ******************************************************************************/
 
+
+#ifndef MODAL_PIPE_CLIENT_H
+#define MODAL_PIPE_CLIENT_H
+
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+#include <modal_pipe_common.h>
 
 
 /**
@@ -192,3 +198,5 @@ void pipe_client_close_all(void);
 #ifdef __cplusplus
 }
 #endif
+
+#endif // MODAL_PIPE_CLIENT_H

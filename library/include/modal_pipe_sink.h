@@ -31,10 +31,14 @@
  * POSSIBILITY OF SUCH DAMAGE.
  ******************************************************************************/
 
+#ifndef MODAL_PIPE_SINK_H
+#define MODAL_PIPE_SINK_H
+
 #ifdef __cplusplus
 extern "C" {
 #endif
 
+#include <modal_pipe_common.h>
 
 /**
  * @brief      Creates a new named pipe at the specified path to act as a sink
@@ -135,3 +139,5 @@ void pipe_sink_close_all(void);
 #ifdef __cplusplus
 }
 #endif
+
+#endif // MODAL_PIPE_SINK_H

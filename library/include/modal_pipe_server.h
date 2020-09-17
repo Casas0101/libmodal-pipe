@@ -31,19 +31,28 @@
  * POSSIBILITY OF SUCH DAMAGE.
  ******************************************************************************/
 
+#ifndef MODAL_PIPE_SERVER_H
+#define MODAL_PIPE_SERVER_H
+
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-// passed to pipe_server_init_channel to enable extra features
+#include <modal_pipe_common.h>
+
+// Flags parsed to pipe_server_init_channel() to control behavior.
+// Currently there is only one flag, more may be added later.
 #define SERVER_FLAG_EN_CONTROL_PIPE		(1<<0)
 
+
+// enum used to describe to the server the state of individual clients.
 typedef enum pipe_client_state_t{
-	CLIENT_UNINITIALIZED	= 0,
+	CLIENT_UNINITIALIZED	= 0, // client doesnt exist yet, no request has been made.
 	CLIENT_INITIALIZED		= 1, // new pipe has been made for the client, but no data has been transfered yet
 	CLIENT_CONNECTED		= 2, // client has connected and has opened the pipe for reading
 	CLIENT_DISCONNECTED		= 3  // Server tried to write to the client but client didn't have the pipe open for reading
 } pipe_client_state_t;
+
 
 /**
  * @brief      Initialize an set up a single channel. Up to 16 channels are
@@ -52,8 +61,12 @@ typedef enum pipe_client_state_t{
  *             differentiate between multiple open interfaces.
  *
  *             This will create the user-specified directory and within it
- *             create a request pipe for the server to read from. This also
+ *             create a request pipe for clients to send requests to. This also
  *             starts a lightweight pthread to service the request pipe.
+ *
+ *             The directory string dir MUST end in a trailing '/' character
+ *             followed by the usual null terminator. This function will create
+ *             all necessary parent directories if missing.
  *
  *             Extra features can be turned on/off with the flags field.
  *             Currently only one extra feature is supported: the control pipe:
@@ -277,3 +290,5 @@ void pipe_server_close_all_channels(void);
 #ifdef __cplusplus
 }
 #endif
+
+#endif // MODAL_PIPE_SERVER_H

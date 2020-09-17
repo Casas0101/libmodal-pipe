@@ -42,6 +42,7 @@
 #include <signal.h>	// for pthread_kill
 
 #include <modal_pipe_client.h>
+#include "misc.h"
 
 #define N_CH	16	// arbitrary sensible limit
 
@@ -71,7 +72,7 @@ static void sigusr_cb(__attribute__((unused)) int sig)
 // helper thread
 static void* __read_listener_func(void* context)
 {
-	int ch = (int)context;
+	int ch = (long)context;
 	int bytes_read;
 
 	// catch the SIGUSR1 signal which we use to quit the blocking read
@@ -188,7 +189,7 @@ int pipe_client_init_channel(int ch, char* dir, const char* name, int en_helper,
 		pthread_attr_t attr;
 		pthread_attr_init(&attr);
 		pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_JOINABLE);
-		pthread_create(&read_listener_thread[ch], &attr, __read_listener_func, (void*)ch);
+		pthread_create(&read_listener_thread[ch], &attr, __read_listener_func, (void*)(long)ch);
 		pthread_attr_destroy(&attr);
 	}
 

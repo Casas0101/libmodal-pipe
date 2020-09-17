@@ -44,6 +44,7 @@
 #include <pthread.h>
 
 #include <modal_pipe_sink.h>
+#include "misc.h"
 
 #define MAX_CH	16	// arbitrary sensible limit
 
@@ -73,7 +74,7 @@ static void sigusr_cb(__attribute__((unused)) int sig)
 // helper thread
 static void* __read_listener_func(void* context)
 {
-	int ch = (int)context;
+	int ch = (long)context;
 	int bytes_read;
 
 	// catch the SIGUSR1 signal which we use to quit the blocking read
@@ -118,6 +119,12 @@ int pipe_sink_init_channel(int ch, char* path, int en_helper, int buf_len)
 		return -1;
 	}
 
+	// make any necessary parent directories
+	if(_mkdir(path)){
+		fprintf(stderr, "Error in %s making directory\n", __FUNCTION__);
+		return -1;
+	}
+
 	// make the new pipe
 	if(mkfifo(path, 0666)){
 		if(errno!=EEXIST){
@@ -150,7 +157,7 @@ int pipe_sink_init_channel(int ch, char* path, int en_helper, int buf_len)
 		pthread_attr_t attr;
 		pthread_attr_init(&attr);
 		pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_JOINABLE);
-		pthread_create(&read_listener_thread[ch], &attr, __read_listener_func, (void*)ch);
+		pthread_create(&read_listener_thread[ch], &attr, __read_listener_func, (void*)(long)ch);
 		pthread_attr_destroy(&attr);
 	}
 
@@ -201,7 +208,7 @@ void pipe_sink_close_channel(int ch)
 	if(read_listener_thread[ch]){
 		// send signal to thread, this is just to make the blocking read quit
 		pthread_kill(read_listener_thread[ch], SIGUSR1);
-		
+
 #ifdef __ANDROID__
 		errno = pthread_join(read_listener_thread[ch], NULL);
 #else
@@ -210,7 +217,7 @@ void pipe_sink_close_channel(int ch)
 		clock_gettime(CLOCK_REALTIME, &thread_timeout);
 		thread_timeout.tv_sec += 1;
 		errno = pthread_timedjoin_np(read_listener_thread[ch], NULL, &thread_timeout);
-#endif	
+#endif
 		if(errno==ETIMEDOUT){
 			fprintf(stderr, "WARNING, %s timed out joining read thread\n", __FUNCTION__);
 		}
