@@ -41,6 +41,11 @@ extern "C" {
 
 #include <modal_pipe_common.h>
 
+#define PIPE_ERROR_SERVER_NOT_AVAILABLE		-1
+#define PIPE_ERROR_REACHED_MAX_NAME_INDEX	-2
+#define PIPE_ERROR_FILE_IO					-3
+#define PIPE_ERROR_TIMEOUT					-4
+
 
 /**
  * @brief      Initializes a new dedicated pipe from the server for this app and
@@ -49,7 +54,7 @@ extern "C" {
  *             First, this sends the client-specific "name" string to the
  *             server's request pipe at pipe_DIR/request. The server will
  *             respond by opening a new dedicated pipe for this client at the
- *             location pipe_DIR/name
+ *             location pipe_dir/name
  *
  *             This function waits up to a second for the server to make this
  *             pipe. It is then opened with the O_RDONLY for blocking reads and

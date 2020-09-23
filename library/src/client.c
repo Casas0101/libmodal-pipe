@@ -40,17 +40,20 @@
 #include <stdlib.h>	// for malloc
 #include <pthread.h>
 #include <signal.h>	// for pthread_kill
+#include <limits.h>	// for PATH_MAX
 
 #include <modal_pipe_client.h>
 #include "misc.h"
 
-#define N_CH	16	// arbitrary sensible limit
+#define N_CH		16	// arbitrary sensible limit
+#define MAX_NAMES	8	// arbitrary limit on number of duplicate names
 
 static int running_flag[N_CH];	// each index set to 1 once a channel is running
 static int data_fd[N_CH];		// this is the file descriptor to read data from
 static int control_fd[N_CH];	// one control pipe per channel, store fd here
 static char* buf[N_CH];			// read buffers on heap
 static int buf_lens[N_CH];		// length of read buffers
+static char data_path[N_CH][PATH_MAX];	// path to data pipe
 
 // user callback functions
 static void (*data_cb_func[N_CH])(int ch, char* data, int bytes);
@@ -94,6 +97,14 @@ static void* __read_listener_func(void* context)
 }
 
 
+static int __exists(char* path){
+	// file exists
+	if(access(path, F_OK ) != -1 ) return 1;
+	// file doesn't exist
+	return 0;
+}
+
+
 int pipe_client_init_channel(int ch, char* dir, const char* name, int en_helper, int buf_len)
 {
 	// sanity checks
@@ -126,27 +137,50 @@ int pipe_client_init_channel(int ch, char* dir, const char* name, int en_helper,
 		return -1;
 	}
 
-	// construct request and data path names
+	// construct request and control paths
 	char request_path[dirlen+1+7];
 	strcpy(request_path,dir);
 	strcat(request_path,"request");
 	char control_path[dirlen+1+7];
 	strcpy(control_path,dir);
 	strcat(control_path,"control");
-	char data_path[dirlen+namelen+1];
-	strcpy(data_path,dir);
-	strcat(data_path,name);
+
+	// Check server is online by seeing if request pipe exists
+	if(!__exists(request_path)) return PIPE_ERROR_SERVER_NOT_AVAILABLE;
+
+
+	// find next index open for that name. e/g/ client0, client1, client2...
+	// up to MAX_NAMES
+	int i;
+	char newpath[PATH_MAX];
+	char newname[PATH_MAX];
+	int  newname_len=0;
+	for(i=0;i<MAX_NAMES;i++){
+
+		sprintf(newpath,"%s%s%d",dir,name,i);
+		newname_len = sprintf(newname,"%s%d",name,i);
+		// skip this index and move onto the next (i++)
+		if(__exists(newpath)) continue;
+		// name with this index doesn't exist yet, good, use it!
+		else{
+			strcpy(data_path[ch],newpath);
+			break;
+		}
+	}
+
+	// error if we quit the for loop without finding an open name
+	if(i>=MAX_NAMES) return PIPE_ERROR_REACHED_MAX_NAME_INDEX;
+
 
 	// first send request with desired name
 	int request_pipe_fd = open(request_path, O_WRONLY);
 	if(request_pipe_fd<0){
-		// perror("ERROR in pipe_client_init_channel opening request pipe:");
-		// fprintf(stderr,"Server not running yet\n");
-		return errno;
+		perror("ERROR in pipe_client_init_channel opening request pipe:");
+		return PIPE_ERROR_FILE_IO;
 	}
-	if(write(request_pipe_fd, name, namelen+1)!=(namelen+1)){
+	if(write(request_pipe_fd, newname, newname_len+1)!=(newname_len+1)){
 		perror("ERROR in pipe_client_init_channel writing to request pipe");
-		return errno;
+		return PIPE_ERROR_FILE_IO;
 	}
 	close(request_pipe_fd);
 
@@ -159,7 +193,7 @@ int pipe_client_init_channel(int ch, char* dir, const char* name, int en_helper,
 		}
 		else{
 			perror("ERROR in pipe_client_init_channel opening control pipe");
-			return errno;
+			return PIPE_ERROR_FILE_IO;
 		}
 	}
 
@@ -167,11 +201,11 @@ int pipe_client_init_channel(int ch, char* dir, const char* name, int en_helper,
 	// timeout after 5 tries
 	int open_ctr=0;
 	while(1){
-		data_fd[ch] = open(data_path, O_RDONLY);
+		data_fd[ch] = open(data_path[ch], O_RDONLY);
 		if(data_fd[ch]>0) break;
 		if(open_ctr>5){
 			fprintf(stderr, "ERROR in pipe_client_init_channel timeout waiting for server\n");
-			return -1;
+			return PIPE_ERROR_TIMEOUT;
 		}
 		open_ctr++;
 		usleep(200000);
@@ -302,6 +336,10 @@ void pipe_client_close_channel(int ch)
 	data_fd[ch] = 0;
 	close(control_fd[ch]);
 	control_fd[ch] = 0;
+
+	// remove the data pipe from the file system. This indicates to any other
+	// clients that the data pipe name is now free to use
+	remove(data_path[ch]);
 
 	return;
 }

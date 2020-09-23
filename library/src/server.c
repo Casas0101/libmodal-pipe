@@ -42,6 +42,9 @@
 #include <sys/types.h>	// for mkfifo()
 #include <signal.h>		// for pthread_kill
 #include <pthread.h>
+#include <limits.h>		// for PATH_MAX
+#include <ftw.h>		// for file tree walk
+
 
 #include <modal_pipe_server.h>
 #include "misc.h"
@@ -85,6 +88,18 @@ static void sigpipe_handler(__attribute__((unused)) int signum)
 {
 	//printf("received sigpipe\n");
 	return;
+}
+
+static int __unlink_cb(const char *fpath, __attribute__((unused))const struct stat *sb, __attribute__((unused))int typeflag, __attribute__((unused))struct FTW *ftwbuf)
+{
+	int rv = remove(fpath);
+	if(rv) perror(fpath);
+	return rv;
+}
+
+static int __rmrf(char *path)
+{
+	return nftw(path, __unlink_cb, 64, FTW_DEPTH | FTW_PHYS);
 }
 
 
@@ -273,6 +288,8 @@ int pipe_server_init_channel(int ch, const char* dir, int flags)
 
 int pipe_server_add_client(int ch, const char* name)
 {
+	int new_client_id = -1;
+
 	// sanity checks
 	if(ch<0 || ch>=N_CH){
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH);
@@ -283,8 +300,20 @@ int pipe_server_add_client(int ch, const char* name)
 		return -1;
 	}
 
+	// check if client already exists before making a new one
+	for(int i=0; i<n_clients[ch]; i++){
+		if(strcmp(name, client_names[ch][i])==0){
+			if(client_state[ch][i]!=CLIENT_DISCONNECTED){
+				printf("ERROR, can't add client %s to channel %d, already connected\n", name, ch);
+				return -1;
+			}
+			// printf("client %s (id %d) reconnecting to channel %d\n", name, i, ch);
+			new_client_id = i;
+		}
+	}
+
 	// construct the string.
-	char full_path[128];
+	char full_path[PATH_MAX];
 	int len = sprintf(full_path, "%s%s", channel_base_dir[ch], name);
 	if(len<0){
 		perror("ERROR in pipe_server_add_client constructing path:");
@@ -292,14 +321,6 @@ int pipe_server_add_client(int ch, const char* name)
 	}
 	len+=1; // add one to length to include the NULL character.
 
-	// check if it was already open before making a new one
-	for(int i=0; i<n_clients[ch]; i++){
-		if(strcmp(full_path,data_path[ch][i])==0){
-			printf("client id %d reconnecting to channel %d at %s\n", i, ch, full_path);
-			client_state[ch][i] = CLIENT_INITIALIZED;
-			return i;
-		}
-	}
 
 	// make the new pipe in the file system
 	// printf("making new fifo %s\n", full_path);
@@ -317,26 +338,29 @@ int pipe_server_add_client(int ch, const char* name)
 		return -1;
 	}
 
-	// grab next client id
-	int client_id = n_clients[ch];
+	// if this is a new client (not reconnecting) set up new id and name
+	if(new_client_id<0){
+		new_client_id = n_clients[ch];
 
-	// save the path string to check against later
-	data_path[ch][client_id] = malloc(len);
-	if(data_path[ch][client_id]==NULL){
-		perror("ERROR in pipe_server_add_client calling malloc:");
-		return -1;
+		// save the path string to check against later
+		data_path[ch][new_client_id] = malloc(len);
+		if(data_path[ch][new_client_id]==NULL){
+			perror("ERROR in pipe_server_add_client calling malloc:");
+			return -1;
+		}
+		strcpy(data_path[ch][new_client_id],full_path);
+
+		// save client name and incement n_client counter
+		client_names[ch][new_client_id] = malloc(strlen(name)+1);
+		strcpy(client_names[ch][new_client_id], name);
+		n_clients[ch]++;
 	}
-	strcpy(data_path[ch][client_id],full_path);
-
-	// save client name
-	client_names[ch][client_id] = malloc(strlen(name)+1);
-	strcpy(client_names[ch][client_id], name);
 
 	// save the file descriptor and bump the counter
-	data_fd[ch][client_id] = fd;
-	client_state[ch][client_id] = CLIENT_INITIALIZED;
-	n_clients[ch]++;
-	return client_id;
+	data_fd[ch][new_client_id] = fd;
+	client_state[ch][new_client_id] = CLIENT_INITIALIZED;
+
+	return new_client_id;
 }
 
 
@@ -381,24 +405,15 @@ int pipe_server_send_to_channel(int ch, char* data, int bytes)
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return -1;
 	}
+	if(bytes<=0){
+		fprintf(stderr, "ERROR in %s, bytes to send must be >=0\n", __FUNCTION__);
+		return -1;
+	}
 	// go through all open data pipes. Also write to disconnected pipes, the
 	// buffers won't fill up, write will just return 0. Keep track of success
 	// and failures in the connected flag array.
 	for(int i=0; i<n_clients[ch]; i++){
-		// skip broken connections
-		if(client_state[ch][i] == CLIENT_DISCONNECTED) continue;
-		// try a write
-		if(write(data_fd[ch][i], data, bytes)==bytes){
-			// write was successfull, mark connection as true
-			client_state[ch][i] = CLIENT_CONNECTED;
-		}
-		else if(client_state[ch][i] == CLIENT_CONNECTED){
-			// if write failed but was successful in the past then the client disconnected
-			client_state[ch][i] = CLIENT_DISCONNECTED;
-			if(disconnect_cb_func[ch]!=NULL){
-				disconnect_cb_func[ch](ch,i,client_names[ch][i]);
-			}
-		}
+		pipe_server_send_to_client(ch, i, data, bytes);
 	}
 	return 0;
 }
@@ -415,21 +430,46 @@ int pipe_server_send_to_client(int ch, int client_id, char* data, int bytes)
 		return -1;
 	}
 
+	// client has disconnected, nothing to write.
+	if(client_state[ch][client_id] == CLIENT_DISCONNECTED) return CLIENT_DISCONNECTED;
+
 	// try a write
-	if(write(data_fd[ch][client_id], data, bytes)==bytes){
-		// write was successfull, mark connection as true
+	int result = write(data_fd[ch][client_id], data, bytes);
+
+	// debug print
+	//fprintf(stderr, "ch: %d id: %d result: %d errno: %d\n", ch, client_id, result, errno);
+
+	// decide the state of the client from the write value
+	if(result==bytes){
+		// write was successfull, mark client as connected
 		client_state[ch][client_id] = CLIENT_CONNECTED;
+		return 0;
 	}
-	else{
-		if(client_state[ch][client_id] == CLIENT_CONNECTED){
-			// warn if write failed but was successful in the past
-			fprintf(stderr,"Client %d disconnected from channel %d\n",client_id, ch);
-			client_state[ch][client_id] = CLIENT_DISCONNECTED;
-		}
+
+	// partial write, TODO figure out better way to handle this,
+	// maybe keep writing in a loop?
+	if(result>0){
+		fprintf(stderr, "ERROR in %s, tried to write %d bytes but write returned %d\n", __FUNCTION__, bytes, result);
 		return -1;
 	}
 
-	return 0;
+	// debug print, client disconnecting gives errno = EPIPE
+	//perror("write error:");
+
+	// if we got here, write threw a real error, most likely client disconnected
+	if(client_state[ch][client_id] == CLIENT_CONNECTED){
+		// debug print
+		//fprintf(stderr,"Client %s (id %d) disconnected from channel %d\n", client_names[ch][client_id], client_id, ch);
+		client_state[ch][client_id] = CLIENT_DISCONNECTED;
+		// delete the pipe indicating to other clients they can request this name
+		data_fd[ch][client_id]=0;
+		remove(data_path[ch][client_id]);
+		// call disconnect cb if user has set one
+		if(disconnect_cb_func[ch]!=NULL){
+			disconnect_cb_func[ch](ch, client_id, client_names[ch][client_id]);
+		}
+	}
+	return -1;
 }
 
 
@@ -563,7 +603,6 @@ void pipe_server_close_channel(int ch)
 	for(int i=0; i<n_clients[ch]; i++){
 		close(data_fd[ch][i]);
 		data_fd[ch][i] = 0;
-		remove(data_path[ch][i]);
 		free(data_path[ch][i]);
 		data_path[ch][i] = NULL;
 		free(client_names[ch][i]);
@@ -572,7 +611,8 @@ void pipe_server_close_channel(int ch)
 	}
 
 	// free and close the root directory
-	remove(channel_base_dir[ch]);
+	__rmrf(channel_base_dir[ch]);
+	//remove(channel_base_dir[ch]);
 	free(channel_base_dir[ch]);
 	channel_base_dir[ch] = NULL;
 

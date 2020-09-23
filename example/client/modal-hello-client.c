@@ -60,31 +60,28 @@ server on the first channel located at /tmp/voxl-hello\n\
 The new pipe will by default be called 'test' and therefore\n\
 the server will create the new pipe: /tmp/voxl-hello/test\n\
 \n\
-To test multiple clients at once, they must all have unique\n\
-names. You can change the pipe name from default with the\n\
---name argument.\n\
-\n\
 If the hello-server was started with a second channel enabled,\n\
 then you can instruct this client to read both channels with\n\
 the --second_channel argument.\n\
 The second channel lives at /tmp/voxl-hello2/\n\
 \n\
 -h, --help                  print this help message\n\
--n, --name {name}           set the client name\n\
 -s, --second_channel        enable second channel\n\
 \n");
 	return;
 }
 
 
-static void sigint_cb(__attribute__((unused)) int sig){
-	fprintf(stderr, "client received sigint\n");
+static void sig_cb(int sig)
+{
+	fprintf(stderr, "client received signal: %d\n", sig);
 	running = 0;
 	return;
 }
 
 
-static void data_cb(int ch, char* data, int bytes){
+static void data_cb(int ch, char* data, int bytes)
+{
 	fprintf(stderr, "received %d bytes on channel %d: %s\n", bytes, ch, data);
 	return;
 }
@@ -95,14 +92,13 @@ static int parse_opts(int argc, char* argv[])
 	static struct option long_options[] =
 	{
 		{"help",			no_argument,		0,	'h'},
-		{"name",			required_argument,	0,	'n'},
 		{"second_channel",	no_argument,		0,	's'},
 		{0, 0, 0, 0}
 	};
 
 	while(1){
 		int option_index = 0;
-		int c = getopt_long(argc, argv, "hn:s", long_options, &option_index);
+		int c = getopt_long(argc, argv, "hs", long_options, &option_index);
 
 		if(c == -1) break; // Detect the end of the options.
 
@@ -117,11 +113,6 @@ static int parse_opts(int argc, char* argv[])
 			__print_usage();
 			return -1;
 
-		case 'n':
-			printf("using name: %s\n", optarg);
-			strcpy(name,optarg);
-			break;
-
 		case 's':
 			second_ch_en = 1;
 			break;
@@ -135,17 +126,45 @@ static int parse_opts(int argc, char* argv[])
 	return 0;
 }
 
+static void print_error(int ret)
+{
+	if(ret == PIPE_ERROR_SERVER_NOT_AVAILABLE){
+		fprintf(stderr, "Server not available\n");
+	}
+	if(ret == PIPE_ERROR_REACHED_MAX_NAME_INDEX){
+		fprintf(stderr, "ERROR: Reached maximum number of clients with the same name\n");
+	}
+	if(ret == PIPE_ERROR_FILE_IO){
+		fprintf(stderr, "ERROR: File IO\n");
+	}
+	if(ret == PIPE_ERROR_TIMEOUT){
+		fprintf(stderr, "ERROR: timeout waiting for server\n");
+	}
+	return;
+}
+
 int main(int argc, char* argv[])
 {
+	int ret;
+
 	// check for options
 	if(parse_opts(argc, argv)) return -1;
 
 	// set some basic signal handling for safe shutdown.
-	struct sigaction sigint_action = {.sa_handler=sigint_cb};
-	sigaction(SIGINT, &sigint_action, 0);
+	// quitting without cleanup up the pipe can result in the pipe staying
+	// open and overflowing, so always cleanup properly!!!
+	struct sigaction sig_action = {.sa_handler=sig_cb};
+	sigaction(SIGINT,  &sig_action, 0);
+	sigaction(SIGTERM, &sig_action, 0);
+	sigaction(SIGTSTP, &sig_action, 0);
+	sigaction(SIGABRT, &sig_action, 0);
 
 	// request a new pipe from the server and assign callback
-	if(pipe_client_init_channel(0, CHANNEL1_DIR, name, 1, PIPE_READ_BUF_SIZE)) return -1;
+	ret = pipe_client_init_channel(0, CHANNEL1_DIR, name, 1, PIPE_READ_BUF_SIZE);
+	if(ret){
+		print_error(ret);
+		return -1;
+	}
 	pipe_client_set_data_cb(0, data_cb);
 
 	// optionally start second channel

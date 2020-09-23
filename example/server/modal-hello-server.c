@@ -193,19 +193,25 @@ int main(int argc, char* argv[])
 ////////////////////////////////////////////////////////////////////////////////
 
 	main_running=1; // this is an extern variable in start_stop.c
-	char str[]="hello";
+	char str[32];
+	char len;
+	int i = 0;
 
 	printf("Init complete, entering main loop\n");
 	while(main_running){
 
+		// make new string to send
+		len = sprintf(str,"hello%d", i);
+		i++;
+
 		// send to first channel
 		if(debug_en) printf("sending \"%s\" to channel 0\n", str);
-		pipe_server_send_to_channel(0, str, sizeof(str));
+		pipe_server_send_to_channel(0, str, len+1);
 
 		// optionally send to second channel
 		if(second_ch_en){
 			if(debug_en) printf("sending \"%s\" to channel 1\n", str);
-			pipe_server_send_to_channel(1, str, sizeof(str));
+			pipe_server_send_to_channel(1, str, len+1);
 		}
 
 		// run about 1hz
