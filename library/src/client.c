@@ -57,10 +57,11 @@ static char data_path[N_CH][PATH_MAX];	// path to data pipe
 
 // user callback functions
 static void (*data_cb_func[N_CH])(int ch, char* data, int bytes);
+static void (*camera_cb_func[N_CH])(int ch, camera_image_metadata_t meta, char* frame);
 
 // helper threads
-static void*		__read_listener_func(void* context);
-static pthread_t	read_listener_thread[N_CH];	// one request pthread per channel
+static void*		simple_helper_func(void* context);
+static pthread_t	read_helper_thread[N_CH];	// one request pthread per channel
 
 
 
@@ -72,8 +73,8 @@ static void sigusr_cb(__attribute__((unused)) int sig)
 }
 
 
-// helper thread
-static void* __read_listener_func(void* context)
+// function for simple helper thread
+static void* simple_helper_func(void* context)
 {
 	int ch = (long)context;
 	int bytes_read;
@@ -91,13 +92,66 @@ static void* __read_listener_func(void* context)
 		}
 		else if(data_cb_func[ch]) data_cb_func[ch](ch, buf[ch], bytes_read);
 	}
-
-	//printf("client channel %d helper thread exiting cleanly\n", ch);
 	return NULL;
 }
 
 
-static int __exists(char* path){
+// function for camera helper thread
+static void* camera_helper_func(void* context)
+{
+	int ch = (long)context;
+	int bytes_read;
+	camera_image_metadata_t meta;
+
+	// catch the SIGUSR1 signal which we use to quit the blocking read
+	struct sigaction sigusr_action = {.sa_handler=sigusr_cb};
+	sigaction(SIGUSR1, &sigusr_action, 0);
+
+	while(running_flag[ch]){
+		// first read the metadata
+		bytes_read = read(data_fd[ch], &meta, sizeof(camera_image_metadata_t));
+		if(bytes_read != sizeof(camera_image_metadata_t)){
+			if(errno==EINTR) break; // caught the interrupt signal (ctrl-c), exit loop
+			fprintf(stderr, "read returned %d, errno: %d, server likely disconnected\n", bytes_read, errno);
+			return NULL; // TODO more robust error handling
+		}
+
+		// validate the packet
+		if(meta.magic_number != CAMERA_MAGIC_NUMBER){
+			fprintf(stderr, "invalid metadata, magic number=%d, expected %d\n", meta.magic_number, CAMERA_MAGIC_NUMBER);
+			return NULL; // TODO more robust error handling
+		}
+
+		// allocate a buffer for the frame if it's not allocated already
+		if(buf[ch] == NULL){
+			buf_lens[ch] = meta.size_bytes;
+			buf[ch] = malloc(meta.size_bytes);
+		}
+
+		// make sure the size of this frame is consistent (should always be)
+		if(buf[ch]!=NULL && buf_lens[ch]!=meta.size_bytes){
+			fprintf(stderr, "invalid metadata, size_bytes=%d, expected %d\n", meta.size_bytes, buf_lens[ch]);
+			return NULL; // TODO more robust error handling
+		}
+
+		// now read the frame
+		bytes_read = read(data_fd[ch], buf[ch], meta.size_bytes);
+		if(bytes_read != meta.size_bytes){
+			if(errno==EINTR) break; // caught the interrupt signal (ctrl-c), exit loop
+			fprintf(stderr, "read returned %d, errno: %d, server likely disconnected\n", bytes_read, errno);
+			return NULL; // TODO more robust error handling
+		}
+
+		// execute user's callback if enabled
+		if(camera_cb_func[ch]){
+			camera_cb_func[ch](ch, meta, buf[ch]);
+		}
+	}
+	return NULL;
+}
+
+
+static int exists(char* path){
 	// file exists
 	if(access(path, F_OK ) != -1 ) return 1;
 	// file doesn't exist
@@ -105,7 +159,7 @@ static int __exists(char* path){
 }
 
 
-int pipe_client_init_channel(int ch, char* dir, const char* name, int en_helper, int buf_len)
+int pipe_client_init_channel(int ch, char* dir, const char* name, int flags, int buf_len)
 {
 	// sanity checks
 	if(ch<0 || ch>=N_CH){
@@ -116,7 +170,11 @@ int pipe_client_init_channel(int ch, char* dir, const char* name, int en_helper,
 		fprintf(stderr, "ERROR in %s, channel %d already running\n", __FUNCTION__, ch);
 		return -1;
 	}
-	if(buf_len<1){
+	if((flags & EN_PIPE_CLIENT_SIMPLE_HELPER) && (flags & EN_PIPE_CLIENT_SIMPLE_HELPER)){
+		fprintf(stderr, "ERROR in %s, can't enable both simple and camera helpers\n", __FUNCTION__);
+		return -1;
+	}
+	if((flags & EN_PIPE_CLIENT_SIMPLE_HELPER) && (buf_len<1)){
 		fprintf(stderr, "ERROR in %s, buffer length should be >0\n", __FUNCTION__);
 		return -1;
 	}
@@ -146,7 +204,7 @@ int pipe_client_init_channel(int ch, char* dir, const char* name, int en_helper,
 	strcat(control_path,"control");
 
 	// Check server is online by seeing if request pipe exists
-	if(!__exists(request_path)) return PIPE_ERROR_SERVER_NOT_AVAILABLE;
+	if(!exists(request_path)) return PIPE_ERROR_SERVER_NOT_AVAILABLE;
 
 
 	// find next index open for that name. e/g/ client0, client1, client2...
@@ -160,7 +218,7 @@ int pipe_client_init_channel(int ch, char* dir, const char* name, int en_helper,
 		sprintf(newpath,"%s%s%d",dir,name,i);
 		newname_len = sprintf(newname,"%s%d",name,i);
 		// skip this index and move onto the next (i++)
-		if(__exists(newpath)) continue;
+		if(exists(newpath)) continue;
 		// name with this index doesn't exist yet, good, use it!
 		else{
 			strcpy(data_path[ch],newpath);
@@ -214,8 +272,8 @@ int pipe_client_init_channel(int ch, char* dir, const char* name, int en_helper,
 	// all initialized now!
 	running_flag[ch] = 1;
 
-	// start helper thread if requested
-	if(en_helper){
+	// start simple helper thread if requested
+	if((flags & EN_PIPE_CLIENT_SIMPLE_HELPER)){
 		// allocate memory for the read buffer
 		buf[ch] = malloc(buf_len);
 		buf_lens[ch] = buf_len;
@@ -223,7 +281,15 @@ int pipe_client_init_channel(int ch, char* dir, const char* name, int en_helper,
 		pthread_attr_t attr;
 		pthread_attr_init(&attr);
 		pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_JOINABLE);
-		pthread_create(&read_listener_thread[ch], &attr, __read_listener_func, (void*)(long)ch);
+		pthread_create(&read_helper_thread[ch], &attr, simple_helper_func, (void*)(long)ch);
+		pthread_attr_destroy(&attr);
+	}
+	// start camera helper thread if requested
+	else if((flags & EN_PIPE_CLIENT_CAMERA_HELPER)){
+		pthread_attr_t attr;
+		pthread_attr_init(&attr);
+		pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_JOINABLE);
+		pthread_create(&read_helper_thread[ch], &attr, camera_helper_func, (void*)(long)ch);
 		pthread_attr_destroy(&attr);
 	}
 
@@ -238,6 +304,16 @@ int pipe_client_set_data_cb(int ch, void (*func)(int ch, char* data, int bytes))
 		return -1;
 	}
 	data_cb_func[ch]=func;
+	return 0;
+}
+
+int pipe_client_set_camera_cb(int ch, void (*func)(int ch, camera_image_metadata_t meta, char* frame))
+{
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
+		return -1;
+	}
+	camera_cb_func[ch]=func;
 	return 0;
 }
 
@@ -304,22 +380,23 @@ void pipe_client_close_channel(int ch)
 	if(!running_flag[ch]) return;
 
 	// signal to stop running and disable callback
-	running_flag[ch]=0;
-	data_cb_func[ch] = NULL;
+	running_flag[ch]	= 0;
+	data_cb_func[ch]	= NULL;
+	camera_cb_func[ch]	= NULL;
 
 	// if helper thread is running, quit it
-	if(read_listener_thread[ch]){
+	if(read_helper_thread[ch]){
 		// send signal to thread, this is just to make the blocking read quit
-		pthread_kill(read_listener_thread[ch], SIGUSR1);
+		pthread_kill(read_helper_thread[ch], SIGUSR1);
 
 #ifdef __ANDROID__
-		errno = pthread_join(read_listener_thread[ch], NULL);
+		errno = pthread_join(read_helper_thread[ch], NULL);
 #else
 		// do a timed join, 1 second timeout
 		struct timespec thread_timeout;
 		clock_gettime(CLOCK_REALTIME, &thread_timeout);
 		thread_timeout.tv_sec += 1;
-		errno = pthread_timedjoin_np(read_listener_thread[ch], NULL, &thread_timeout);
+		errno = pthread_timedjoin_np(read_helper_thread[ch], NULL, &thread_timeout);
 #endif
 		if(errno==ETIMEDOUT){
 			fprintf(stderr, "WARNING, %s timed out joining read thread\n", __FUNCTION__);
@@ -331,7 +408,7 @@ void pipe_client_close_channel(int ch)
 	}
 
 	// clean everything up
-	read_listener_thread[ch]=0;
+	read_helper_thread[ch]=0;
 	close(data_fd[ch]);
 	data_fd[ch] = 0;
 	close(control_fd[ch]);

@@ -160,7 +160,8 @@ int main(int argc, char* argv[])
 	sigaction(SIGABRT, &sig_action, 0);
 
 	// request a new pipe from the server and assign callback
-	ret = pipe_client_init_channel(0, CHANNEL1_DIR, name, 1, PIPE_READ_BUF_SIZE);
+	ret = pipe_client_init_channel(0, CHANNEL1_DIR, name,
+							EN_PIPE_CLIENT_SIMPLE_HELPER, PIPE_READ_BUF_SIZE);
 	if(ret){
 		print_error(ret);
 		return -1;
@@ -169,7 +170,12 @@ int main(int argc, char* argv[])
 
 	// optionally start second channel
 	if(second_ch_en){
-		if(pipe_client_init_channel(1, CHANNEL2_DIR, name, 1, PIPE_READ_BUF_SIZE)) return -1;
+		ret = pipe_client_init_channel(1, CHANNEL2_DIR, name,
+							EN_PIPE_CLIENT_SIMPLE_HELPER, PIPE_READ_BUF_SIZE);
+		if(ret){
+			print_error(ret);
+			return -1;
+		}
 		pipe_client_set_data_cb(1, data_cb);
 	}
 

@@ -40,11 +40,15 @@ extern "C" {
 #endif
 
 #include <modal_pipe_common.h>
+#include <modal_camera_server_interface.h>
 
 #define PIPE_ERROR_SERVER_NOT_AVAILABLE		-1
 #define PIPE_ERROR_REACHED_MAX_NAME_INDEX	-2
 #define PIPE_ERROR_FILE_IO					-3
 #define PIPE_ERROR_TIMEOUT					-4
+
+#define EN_PIPE_CLIENT_SIMPLE_HELPER		(1<<0)
+#define EN_PIPE_CLIENT_CAMERA_HELPER		(1<<1)
 
 
 /**
@@ -61,24 +65,31 @@ extern "C" {
  *             its file descriptor is saved for reading by the user either
  *             directly or with the helper thread.
  *
- *             The easiest way to get data is to enable the helper read thread.
- *             This thread will be started in the background by this function
- *             and will sit in a blocking read loop until the user calls
- *             pipe_client_close(). Each time data is available to read, the
- *             data will be passed by pointer to a user-defined callback
- *             function set with the pipe_client_set_data_cb() function.
+ *             The easiest way to get data is to enable either a simple or
+ *             camera helper read thread by passing in either
+ *             EN_PIPE_CLIENT_SIMPLE_HELPER or EN_PIPE_CLIENT_CAMERA_HELPER as
+ *             flags. This thread will be started in the background by this
+ *             function and will sit in a blocking read loop until the user
+ *             calls pipe_client_close(). Each time data is available to read,
+ *             the data will be passed by pointer to a user-defined callback
+ *             function set with the pipe_client_set_data_cb() or
+ *             pipe_client_set_camera_cb() function.
  *
- *             You will need to specify the size of the read buffer used by this
- *             helper thread with the buf_len argument. This length will be
- *             heavily dependent on the type and frequency of data you expect to
- *             receive.
+ *             When using the simple data helper, you will need to specify the
+ *             size of the read buffer used by this helper thread with the
+ *             buf_len argument. This length will be heavily dependent on the
+ *             type and frequency of data you expect to receive. The cameras
+ *             helper thread will allocate just enough memory for one camera
+ *             frame abd the buf_len argument is ignored.
  *
- *             Alternatively, the user can disable the helper thread and read
- *             the pipe file descriptor manually. To retrieve this file
- *             descriptor, use the pipe_client_get_fd() function.
+ *             Alternatively, the user can disable the helper thread by not
+ *             passing an any of the helper flags and read the pipe file
+ *             descriptor manually. To retrieve this file descriptor, use the
+ *             pipe_client_get_fd() function.
  *
  *             Additionally, this opens the pipe_DIR/control pipe with the
- *             O_WRONLY flag. Its file descriptor is saved to the control_fd[ch]
+ *             O_WRONLY flag if the server has enabled a control pipe for that
+ *             channel. Its file descriptor is saved to the control_fd[ch]
  *             variable for the user to send control commands to the server. The
  *             client can use the pipe_send_control_cmd() function as a helper
  *             to do this.
@@ -88,20 +99,20 @@ extern "C" {
  *             server channel. It is only a way to index and differentiate
  *             between multiple open pipes.
  *
- * @param[in]  ch         channel to initialize (0-15)
- * @param      dir        base directory for the channel you wish to read from
- * @param      name       desired name of the dedicated pipe to be created
- * @param[in]  en_helper  enable or disable the helper thread thread
- * @param[in]  buf_len    The buffer size (bytes) used by the read helper thread
+ * @param[in]  ch       channel to initialize (0-15)
+ * @param      dir      base directory for the channel you wish to read from
+ * @param      name     desired name of the dedicated pipe to be created
+ * @param[in]  flags    enable or disable the helper thread thread
+ * @param[in]  buf_len  The buffer size (bytes) used by the read helper thread
  *
  * @return     0 on success, -1 on failure
  */
-int pipe_client_init_channel(int ch, char* dir, const char* name, int en_helper, int buf_len);
+int pipe_client_init_channel(int ch, char* dir, const char* name, int flags, int buf_len);
 
 
 /**
  * @brief      assign a callback function to be called when new data is read by
- *             the read helper thread.
+ *             the simple helper thread.
  *
  *             The user-defined callback should return void and take 3
  *             arguments: the channel the data was received on, a pointer to the
@@ -112,8 +123,8 @@ int pipe_client_init_channel(int ch, char* dir, const char* name, int en_helper,
  *             be assigned for all channels and still be able to differentiate
  *             which channel the message was received on.
  *
- *             Note that this callback will only get called if the read helper
- *             thread was enabled when the channel was initialized with
+ *             Note that this callback will only get called if the simple read
+ *             helper thread was enabled when the channel was initialized with
  *             pipe_client_init_channel().
  *
  * @param[in]  ch    channel to assign the callback to (0-15)
@@ -122,6 +133,31 @@ int pipe_client_init_channel(int ch, char* dir, const char* name, int en_helper,
  * @return     0 on success, -1 on failure
  */
 int pipe_client_set_data_cb(int ch, void (*func)(int ch, char* data, int bytes));
+
+
+/**
+ * @brief      assign a callback function to be called when new data is read by
+ *             the camera helper thread.
+ *
+ *             The user-defined callback should return void and take 3
+ *             arguments: the channel the data was received on, a metadata
+ *             struct, and a pointer to the beginning of the frame data.
+ *
+ *             Although callback functions can be assigned individually for each
+ *             channel, having the channel argument allows a single callback to
+ *             be assigned for all channels and still be able to differentiate
+ *             which channel the message was received on.
+ *
+ *             Note that this callback will only get called if the camera helper
+ *             thread was enabled when the channel was initialized with
+ *             pipe_client_init_channel().
+ *
+ * @param[in]  ch    channel to assign the callback to (0-15)
+ * @param[in]  func  The function pointer
+ *
+ * @return     0 on success, -1 on failure
+ */
+int pipe_client_set_camera_cb(int ch, void (*func)(int ch, camera_image_metadata_t meta, char* frame));
 
 
 /**
