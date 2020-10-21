@@ -170,7 +170,7 @@ int pipe_client_init_channel(int ch, char* dir, const char* name, int flags, int
 		fprintf(stderr, "ERROR in %s, channel %d already running\n", __FUNCTION__, ch);
 		return -1;
 	}
-	if((flags & EN_PIPE_CLIENT_SIMPLE_HELPER) && (flags & EN_PIPE_CLIENT_SIMPLE_HELPER)){
+	if((flags & EN_PIPE_CLIENT_SIMPLE_HELPER) && (flags & EN_PIPE_CLIENT_CAMERA_HELPER)){
 		fprintf(stderr, "ERROR in %s, can't enable both simple and camera helpers\n", __FUNCTION__);
 		return -1;
 	}
