@@ -56,6 +56,7 @@ extern "C" {
 #define IMAGE_FORMAT_RAW8	0
 #define IMAGE_FORMAT_RAW10	1
 #define IMAGE_FORMAT_NV21	2
+#define IMAGE_FORMAT_STEREO_SIDE_BY_SIDE_RAW8	3
 
 
 /**
