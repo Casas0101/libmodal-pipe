@@ -51,13 +51,12 @@ extern "C" {
  */
 #define CAMERA_MAGIC_NUMBER (0x564F584C)
 
-// The different frame formats that can be sent
-// by a camera server.
+// The different frame formats that can be sent by a camera server.
 #define IMAGE_FORMAT_RAW8	0
-#define IMAGE_FORMAT_RAW10	1
-#define IMAGE_FORMAT_NV21	2
-#define IMAGE_FORMAT_STEREO_SIDE_BY_SIDE_RAW8	3
-
+#define IMAGE_FORMAT_NV12	1
+#define IMAGE_FORMAT_STEREO_RAW8	2
+#define IMAGE_FORMAT_H264	3
+#define IMAGE_FORMAT_H265	4
 
 /**
  * The metadata for the camera image. One of these is sent before every frame
@@ -69,11 +68,11 @@ typedef struct camera_image_metadata_t
 	int32_t  frame_id;		///< iterator from 0++ starting from first frame when server starts on boot
 	int16_t  width;			///< image width in pixels
 	int16_t  height;		///< image height in bytes
-	int32_t  size_bytes;	///< total bytes in the frame
+	int32_t  size_bytes;	///< size of the image, for stereo this is the size of just left or right
 	int32_t  stride;		///< bytes per row
 	int32_t  exposure_ns;	///< exposure in microseconds
 	int16_t  gain;			///< ISO gain (100, 200, 400, etc..)
-	int16_t  format;		///< raw8, raw10, nv21
+	int16_t  format;		///< raw8, nv12, etc
 	int32_t  reserved;
 } __attribute__((packed)) camera_image_metadata_t;
 

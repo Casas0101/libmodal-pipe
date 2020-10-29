@@ -58,6 +58,7 @@ static char data_path[N_CH][PATH_MAX];	// path to data pipe
 // user callback functions
 static void (*data_cb_func[N_CH])(int ch, char* data, int bytes);
 static void (*camera_cb_func[N_CH])(int ch, camera_image_metadata_t meta, char* frame);
+static void (*stereo_cb_func[N_CH])(int ch, camera_image_metadata_t meta, char* left, char* right);
 
 // helper threads
 static void*		simple_helper_func(void* context);
@@ -150,6 +151,69 @@ static void* camera_helper_func(void* context)
 	return NULL;
 }
 
+// function for stereo helper thread
+static void* stereo_helper_func(void* context)
+{
+	int ch = (long)context;
+	int bytes_read;
+	camera_image_metadata_t meta;
+
+	// catch the SIGUSR1 signal which we use to quit the blocking read
+	struct sigaction sigusr_action = {.sa_handler=sigusr_cb};
+	sigaction(SIGUSR1, &sigusr_action, 0);
+
+	while(running_flag[ch]){
+		// first read the metadata
+		bytes_read = read(data_fd[ch], &meta, sizeof(camera_image_metadata_t));
+		if(bytes_read != sizeof(camera_image_metadata_t)){
+			if(errno==EINTR) break; // caught the interrupt signal (ctrl-c), exit loop
+			fprintf(stderr, "read returned %d, errno: %d, server likely disconnected\n", bytes_read, errno);
+			return NULL; // TODO more robust error handling
+		}
+
+		// validate the packet
+		if(meta.magic_number != CAMERA_MAGIC_NUMBER){
+			fprintf(stderr, "invalid metadata, magic number=%d, expected %d\n", meta.magic_number, CAMERA_MAGIC_NUMBER);
+			return NULL; // TODO more robust error handling
+		}
+
+		// allocate a buffer for the frame if it's not allocated already
+		// time two for stereo frames!!
+		if(buf[ch] == NULL){
+			buf_lens[ch] = meta.size_bytes*2;
+			buf[ch] = malloc(meta.size_bytes*2);
+		}
+
+		// make sure the size of this frame is consistent (should always be)
+		if(buf[ch]!=NULL && buf_lens[ch]!=meta.size_bytes){
+			fprintf(stderr, "invalid metadata, size_bytes=%d, expected %d\n", meta.size_bytes, buf_lens[ch]);
+			return NULL; // TODO more robust error handling
+		}
+
+		// now read the left frame
+		bytes_read = read(data_fd[ch], buf[ch], meta.size_bytes);
+		if(bytes_read != meta.size_bytes){
+			if(errno==EINTR) break; // caught the interrupt signal (ctrl-c), exit loop
+			fprintf(stderr, "read returned %d, errno: %d, server likely disconnected\n", bytes_read, errno);
+			return NULL; // TODO more robust error handling
+		}
+
+		// now read the right frame
+		bytes_read = read(data_fd[ch], buf[ch]+meta.size_bytes, meta.size_bytes);
+		if(bytes_read != meta.size_bytes){
+			if(errno==EINTR) break; // caught the interrupt signal (ctrl-c), exit loop
+			fprintf(stderr, "read returned %d, errno: %d, server likely disconnected\n", bytes_read, errno);
+			return NULL; // TODO more robust error handling
+		}
+
+		// execute user's callback if enabled
+		if(stereo_cb_func[ch]){
+			stereo_cb_func[ch](ch, meta, buf[ch], buf[ch]+meta.size_bytes);
+		}
+	}
+	return NULL;
+}
+
 
 static int exists(char* path){
 	// file exists
@@ -170,8 +234,10 @@ int pipe_client_init_channel(int ch, char* dir, const char* name, int flags, int
 		fprintf(stderr, "ERROR in %s, channel %d already running\n", __FUNCTION__, ch);
 		return -1;
 	}
-	if((flags & EN_PIPE_CLIENT_SIMPLE_HELPER) && (flags & EN_PIPE_CLIENT_CAMERA_HELPER)){
-		fprintf(stderr, "ERROR in %s, can't enable both simple and camera helpers\n", __FUNCTION__);
+	if(    (flags & EN_PIPE_CLIENT_SIMPLE_HELPER) \
+		&& (flags & EN_PIPE_CLIENT_CAMERA_HELPER) \
+		&& (flags & EN_PIPE_CLIENT_STEREO_HELPER)){
+		fprintf(stderr, "ERROR in %s, can't enable multiple helpers\n", __FUNCTION__);
 		return -1;
 	}
 	if((flags & EN_PIPE_CLIENT_SIMPLE_HELPER) && (buf_len<1)){
@@ -272,26 +338,25 @@ int pipe_client_init_channel(int ch, char* dir, const char* name, int flags, int
 	// all initialized now!
 	running_flag[ch] = 1;
 
-	// start simple helper thread if requested
+	// make a pthread attribute for helper threads
+	pthread_attr_t attr;
+	pthread_attr_init(&attr);
+	pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_JOINABLE);
+
+	// start helper threads if requested
 	if((flags & EN_PIPE_CLIENT_SIMPLE_HELPER)){
 		// allocate memory for the read buffer
 		buf[ch] = malloc(buf_len);
 		buf_lens[ch] = buf_len;
-		// start thread
-		pthread_attr_t attr;
-		pthread_attr_init(&attr);
-		pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_JOINABLE);
 		pthread_create(&read_helper_thread[ch], &attr, simple_helper_func, (void*)(long)ch);
-		pthread_attr_destroy(&attr);
 	}
-	// start camera helper thread if requested
 	else if((flags & EN_PIPE_CLIENT_CAMERA_HELPER)){
-		pthread_attr_t attr;
-		pthread_attr_init(&attr);
-		pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_JOINABLE);
 		pthread_create(&read_helper_thread[ch], &attr, camera_helper_func, (void*)(long)ch);
-		pthread_attr_destroy(&attr);
 	}
+	else if((flags & EN_PIPE_CLIENT_STEREO_HELPER)){
+		pthread_create(&read_helper_thread[ch], &attr, stereo_helper_func, (void*)(long)ch);
+	}
+	pthread_attr_destroy(&attr);
 
 	return 0;
 }
@@ -317,6 +382,15 @@ int pipe_client_set_camera_cb(int ch, void (*func)(int ch, camera_image_metadata
 	return 0;
 }
 
+int pipe_client_set_stereo_cb(int ch, void (*func)(int ch, camera_image_metadata_t meta, char* left, char* right))
+{
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
+		return -1;
+	}
+	stereo_cb_func[ch]=func;
+	return 0;
+}
 
 int pipe_client_get_fd(int ch)
 {

@@ -49,6 +49,7 @@ extern "C" {
 
 #define EN_PIPE_CLIENT_SIMPLE_HELPER		(1<<0)
 #define EN_PIPE_CLIENT_CAMERA_HELPER		(1<<1)
+#define EN_PIPE_CLIENT_STEREO_HELPER		(1<<2)
 
 
 /**
@@ -158,6 +159,32 @@ int pipe_client_set_data_cb(int ch, void (*func)(int ch, char* data, int bytes))
  * @return     0 on success, -1 on failure
  */
 int pipe_client_set_camera_cb(int ch, void (*func)(int ch, camera_image_metadata_t meta, char* frame));
+
+
+/**
+ * @brief      assign a callback function to be called when new data is read by
+ *             the stereo camera helper thread.
+ *
+ *             The user-defined callback should return void and take 4
+ *             arguments: the channel the data was received on, a metadata
+ *             struct, and a pointer to the beginning of each left and right
+ *             frames.
+ *
+ *             Although callback functions can be assigned individually for each
+ *             channel, having the channel argument allows a single callback to
+ *             be assigned for all channels and still be able to differentiate
+ *             which channel the message was received on.
+ *
+ *             Note that this callback will only get called if the camera helper
+ *             thread was enabled when the channel was initialized with
+ *             pipe_client_init_channel().
+ *
+ * @param[in]  ch    channel to assign the callback to (0-15)
+ * @param[in]  func  The function pointer
+ *
+ * @return     0 on success, -1 on failure
+ */
+int pipe_client_set_stereo_cb(int ch, void (*func)(int ch, camera_image_metadata_t meta, char* left, char* right));
 
 
 /**
