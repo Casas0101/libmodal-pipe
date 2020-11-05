@@ -44,6 +44,12 @@ extern "C" {
 
 #include <stdint.h>
 
+/**
+ * These are definitions describing the way camera frame data is passed through
+ * the Modal Pipe Architecture. We recommend using the camera helper or stereo
+ * helper features in modal_pipe_client.h
+ */
+
 
 /**
  * Unique 32-bit number used to signal the beginning of a data packet while
@@ -52,11 +58,11 @@ extern "C" {
 #define CAMERA_MAGIC_NUMBER (0x564F584C)
 
 // The different frame formats that can be sent by a camera server.
-#define IMAGE_FORMAT_RAW8	0
-#define IMAGE_FORMAT_NV12	1
+#define IMAGE_FORMAT_RAW8			0
+#define IMAGE_FORMAT_NV12			1
 #define IMAGE_FORMAT_STEREO_RAW8	2
-#define IMAGE_FORMAT_H264	3
-#define IMAGE_FORMAT_H265	4
+#define IMAGE_FORMAT_H264			3
+#define IMAGE_FORMAT_H265			4
 
 /**
  * The metadata for the camera image. One of these is sent before every frame
