@@ -36,14 +36,13 @@
 #include <math.h>
 #include <pthread.h>
 #include <getopt.h>
-#include <signal.h>
 #include <unistd.h>
 #include <stdlib.h>
 
+#include <modal_start_stop.h>
 #include <modal_pipe_server.h>
-#include "start_stop.h"
 
-#define PID_FILE	"/tmp/voxl-hello-server.pid"
+#define PROCESS_NAME	"voxl-hello-server" // name of pid file
 
 // this is the directory used by the voxl-hello-server for named pipes
 #define CHANNEL1_DIR	(MODAL_PIPE_DEFAULT_BASE_DIR "voxl-hello/")
@@ -152,7 +151,7 @@ int main(int argc, char* argv[])
 	// higher privaledges and we couldn't kill it, in which case we should
 	// not continue or there may be hardware conflicts. If it returned -4
 	// then there was an invalid argument that needs to be fixed.
-	if(kill_existing_process(PID_FILE, 2.0)<-2) return -1;
+	if(kill_existing_process(PROCESS_NAME, 2.0)<-2) return -1;
 
 	// start signal handler so we can exit cleanly
 	if(enable_signal_handler()==-1){
@@ -186,7 +185,7 @@ int main(int argc, char* argv[])
 	// due to the check made on the call to rc_kill_existing_process() above
 	// we can be fairly confident there is no PID file already and we can
 	// make our own safely.
-	make_pid_file(PID_FILE);
+	make_pid_file(PROCESS_NAME);
 
 ////////////////////////////////////////////////////////////////////////////////
 // all threads started, wait for signal handler to stop it
@@ -224,7 +223,7 @@ int main(int argc, char* argv[])
 
 	printf("Starting shutdown sequence\n");
 	pipe_server_close_all_channels();
-	remove_pid_file(PID_FILE);
+	remove_pid_file(PROCESS_NAME);
 	printf("exiting cleanly\n");
 	return 0;
 }

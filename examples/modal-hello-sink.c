@@ -32,11 +32,11 @@
  ******************************************************************************/
 
 #include <stdio.h>
-#include <signal.h>
 #include <getopt.h>
 #include <unistd.h>	// for usleep()
 #include <string.h>
 
+#include <modal_start_stop.h>
 #include <modal_pipe_sink.h>
 
 
@@ -46,16 +46,6 @@
 
 // you may need a larger buffer for your application!
 #define PIPE_READ_BUF_SIZE	1024
-
-static int running = 1;			// set to 0 by signal handler to trigger shutdown
-
-
-
-static void sigint_cb(__attribute__((unused))int sig){
-	fprintf(stderr, "client received sigint\n");
-	running = 0;
-	return;
-}
 
 
 static void data_cb(int ch, char* data, int bytes){
@@ -71,8 +61,7 @@ static void data_cb(int ch, char* data, int bytes){
 int main()
 {
 	// set some basic signal handling for safe shutdown
-	struct sigaction sigint_action = {.sa_handler=sigint_cb};
-	sigaction(SIGINT, &sigint_action, 0);
+	enable_signal_handler();
 
 	// start both sinks
 	if(pipe_sink_init_channel(0, CHANNEL1_PATH, 1, PIPE_READ_BUF_SIZE)) return -1;
@@ -87,7 +76,8 @@ int main()
 	printf("echo hello > %s\n", CHANNEL2_PATH);
 
 	// keep going until signal handler sets the running flag to 0
-	while(running) usleep(500000);
+	main_running = 1;
+	while(main_running) usleep(500000);
 
 	// all done, signal pipe read threads to stop
 	pipe_sink_close_all();

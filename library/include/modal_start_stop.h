@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright 2020 ModalAI Inc.
+ * Copyright 2019 ModalAI Inc.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are met:
@@ -32,36 +32,47 @@
  ******************************************************************************/
 
 
-#ifndef START_STOP_H
-#define START_STOP_H
+#ifndef MODAL_START_STOP_H
+#define MODAL_START_STOP_H
 
+#ifdef __cplusplus
+extern "C" {
+#endif
 
-
-extern int main_running; // main() while loop should check this for shutdown
+// This is set to 0 by the signal handler, you should set it to 1 when you are
+// done initializing then so your main() while loop can check this for shutdown.
+extern int main_running;
 
 /**
- * @brief      Makes a PID file PID_FILE containing the current PID of your
- *             process
+ * @brief      Makes a PID file PID_FILE (/run/name.pid) containing the current
+ *             PID of your process
+ *
+ * @param[in]  name  The desired name, usually name of the executable
  *
  * @return     Returns 0 if successful. If that file already exists then it is
  *             not touched and this function returns 1 at which point we suggest
- *             you run kill_exising_process() to kill that process. Returns -1
- *             if there is some other problem writing to the file.
+ *             you run kill_exising_process() to kill that process if you only
+ *             want one instance running at a time. Returns -1 if there is some
+ *             other problem writing to the file.
  */
-int make_pid_file(const char* path);
+int make_pid_file(const char* name);
 
 
 /**
  * @brief      This function is used to make sure any existing program using the
- *             PID file is stopped.
+ *             PID file (/run/name.pid) is stopped.
  *
  *             The user doesn't need to integrate this in their own program
- *             However, the user may call the kill example program from the
- *             command line to close whatever program is running in the
- *             background.
+ *             However, it's nice if you only want one instance of a process
+ *             ever to run at the same time. For example, voxl-vision-px4 starts
+ *             as a background process via systemd but users may want to run it
+ *             in interactive mode for debugging. voxl-vision-px4 will use this
+ *             function to kill the background process before starting itself
+ *             again.
  *
+ * @param[in]  name       process name to stop, usually your own
  * @param[in]  timeout_s  timeout period to wait for process to close cleanly,
- *                        must be >=0.1
+ *                        must be >=0.1, 2.0 seconds is usually good.
  *
  * @return     return values:
  * - -4: invalid argument or other error
@@ -71,36 +82,37 @@ int make_pid_file(const char* path);
  * -  0: No existing process was running
  * -  1: An existing process was running but it shut down cleanly.
  */
-int kill_existing_process(const char* path, float timeout_s);
+int kill_existing_process(const char* name, float timeout_s);
 
 
 /**
- * @brief      Removes the PID file created by make_pid_file().
+ * @brief      Removes the PID file (/run/name.pid) created by make_pid_file().
  *
- *             This should be called before your program closes to make sure
- *             it's not left behind.
+ *             This should be called before your program closes to make sure its
+ *             PID file isn't left in the file system.
+ *
+ * @param[in]  name  The name of the process to remove the associated file
+ *                   (/run/name.pid)
  *
  * @return     Returns 0 whether or not the file was actually there. Returns -1
  *             if there was a file system error.
  */
-int remove_pid_file(const char* path);
+int remove_pid_file(const char* name);
 
 
 /**
  * @brief      Enables a generic signal handler. Optional but recommended.
  *
- *             This catches SIGINT, SIGTERM, SIGHUP, and SIGSEGV and does the
- *             following:
+ *             This catches SIGINT, SIGTERM, SIGTSTP, SIGABRT, SIGHUP, and
+ *             SIGSEGV and does the following:
  *
- * - SIGINT (ctrl-c) Sets process state to EXITING indicating to the user
- *   threads to shut down cleanly. All user threads should check get_state to
- *   catch this.
- * - SITERM: Same as SIGINT above
- * - SIGHUP: Ignored to prevent process from stopping due to loose USB network
- *   connection. Also allows robot control programs to keep running after USB
- *   cable in intentionally removed.
+ * - SIGINT (ctrl-c) Sets the global variable main_running to 0 indicating to
+ *   the user that it's time for threads to shut down cleanly.
+ * - SITERM, SIGTSTP, and SIGABRT: Same as SIGINT above
+ * - SIGHUP: Ignored to prevent process from stopping due to bad network
+ *   connection when starting processes over SSH
  * - SIGSEGV:  Segfaults will be caught and print some debugging info to the
- *   screen before setting state to EXITING. Behavior with segfaults is no
+ *   screen before setting main_running to 0. Behavior with segfaults is not
  *   guaranteed to be predictable.
  *
  * @return     Returns 0 on success or -1 on error
@@ -108,7 +120,17 @@ int remove_pid_file(const char* path);
 int enable_signal_handler(void);
 
 
+/**
+ * @brief      Disables the signal handlers enabled by enable_signal_handler
+ *
+ * @return     { description_of_the_return_value }
+ */
+int disable_signal_handler(void);
 
 
-#endif // START_STOP_H
+#ifdef __cplusplus
+}
+#endif
+
+#endif // MODAL_START_STOP_H
 

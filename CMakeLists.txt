@@ -6,4 +6,4 @@ set(CMAKE_C_FLAGS "-std=gnu99 -Wall -Wextra -Wuninitialized \
 	-Wmissing-declarations -Werror=undef -Wno-unused-function ${CMAKE_C_FLAGS}")
 
 add_subdirectory (library)
-add_subdirectory (example)
+add_subdirectory (examples)

@@ -32,11 +32,11 @@
  ******************************************************************************/
 
 #include <stdio.h>
-#include <signal.h>
 #include <getopt.h>
 #include <unistd.h>	// for usleep()
 #include <string.h>
 
+#include <modal_start_stop.h>
 #include <modal_pipe_client.h>
 
 
@@ -47,7 +47,6 @@
 // you may need a larger buffer for your application!
 #define PIPE_READ_BUF_SIZE	1024
 
-static int running = 1;			// set to 0 by signal handler to trigger shutdown
 static int second_ch_en = 0;	// set with --second_channel argument
 static char name[128] = "test";	// Change with --name argument
 
@@ -68,14 +67,6 @@ The second channel lives at /tmp/voxl-hello2/\n\
 -h, --help                  print this help message\n\
 -s, --second_channel        enable second channel\n\
 \n");
-	return;
-}
-
-
-static void sig_cb(int sig)
-{
-	fprintf(stderr, "client received signal: %d\n", sig);
-	running = 0;
 	return;
 }
 
@@ -153,11 +144,7 @@ int main(int argc, char* argv[])
 	// set some basic signal handling for safe shutdown.
 	// quitting without cleanup up the pipe can result in the pipe staying
 	// open and overflowing, so always cleanup properly!!!
-	struct sigaction sig_action = {.sa_handler=sig_cb};
-	sigaction(SIGINT,  &sig_action, 0);
-	sigaction(SIGTERM, &sig_action, 0);
-	sigaction(SIGTSTP, &sig_action, 0);
-	sigaction(SIGABRT, &sig_action, 0);
+	enable_signal_handler();
 
 	// request a new pipe from the server and assign callback
 	ret = pipe_client_init_channel(0, CHANNEL1_DIR, name,
@@ -183,8 +170,9 @@ int main(int argc, char* argv[])
 	pipe_client_send_control_cmd(0, "hello from client!");
 	if(second_ch_en) pipe_client_send_control_cmd(0, "hello from client!");
 
-	// keep going until signal handler sets the running flag to 0
-	while(running) usleep(500000);
+	// keep going until signal handler sets the main_running flag to 0
+	main_running = 1;
+	while(main_running) usleep(500000);
 
 	// all done, signal pipe read threads to stop
 	pipe_client_close_all();
