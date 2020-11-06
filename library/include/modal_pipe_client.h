@@ -133,7 +133,7 @@ int pipe_client_init_channel(int ch, char* dir, const char* name, int flags, int
  *
  * @return     0 on success, -1 on failure
  */
-int pipe_client_set_data_cb(int ch, void (*func)(int ch, char* data, int bytes));
+int pipe_client_set_simple_helper_cb(int ch, void (*func)(int ch, char* data, int bytes));
 
 
 /**
@@ -158,7 +158,7 @@ int pipe_client_set_data_cb(int ch, void (*func)(int ch, char* data, int bytes))
  *
  * @return     0 on success, -1 on failure
  */
-int pipe_client_set_camera_cb(int ch, void (*func)(int ch, camera_image_metadata_t meta, char* frame));
+int pipe_client_set_camera_helper_cb(int ch, void (*func)(int ch, camera_image_metadata_t meta, char* frame));
 
 
 /**
@@ -184,7 +184,7 @@ int pipe_client_set_camera_cb(int ch, void (*func)(int ch, camera_image_metadata
  *
  * @return     0 on success, -1 on failure
  */
-int pipe_client_set_stereo_cb(int ch, void (*func)(int ch, camera_image_metadata_t meta, char* left, char* right));
+int pipe_client_set_stereo_helper_cb(int ch, void (*func)(int ch, camera_image_metadata_t meta, char* left, char* right));
 
 
 /**
@@ -260,6 +260,16 @@ void pipe_client_close_channel(int ch);
  * @brief      closes all open channels
  */
 void pipe_client_close_all(void);
+
+
+
+
+
+
+/**
+ * DEPRECATED, please used pipe_client_set_simple_helper_cb() instead
+ */
+int pipe_client_set_data_cb(int ch, void (*func)(int ch, char* data, int bytes)) __attribute__ ((deprecated));
 
 
 

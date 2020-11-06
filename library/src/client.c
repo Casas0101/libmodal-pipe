@@ -56,12 +56,11 @@ static int buf_lens[N_CH];		// length of read buffers
 static char data_path[N_CH][PATH_MAX];	// path to data pipe
 
 // user callback functions
-static void (*data_cb_func[N_CH])(int ch, char* data, int bytes);
+static void (*simple_cb_func[N_CH])(int ch, char* data, int bytes);
 static void (*camera_cb_func[N_CH])(int ch, camera_image_metadata_t meta, char* frame);
 static void (*stereo_cb_func[N_CH])(int ch, camera_image_metadata_t meta, char* left, char* right);
 
 // helper threads
-static void*		simple_helper_func(void* context);
 static pthread_t	read_helper_thread[N_CH];	// one request pthread per channel
 
 
@@ -85,13 +84,18 @@ static void* simple_helper_func(void* context)
 	sigaction(SIGUSR1, &sigusr_action, 0);
 
 	while(running_flag[ch]){
+		// read from pipe and immediately pass to user callback
 		bytes_read = read(data_fd[ch], buf[ch], buf_lens[ch]);
+		if(simple_cb_func[ch]) simple_cb_func[ch](ch, buf[ch], bytes_read);
+		// do a little error handling so the user doesn't have to.
 		if(bytes_read<=0){
-			if(errno==EINTR) break; // caught the interrupt signal (ctrl-c), exit loop
-			fprintf(stderr, "read returned %d, errno: %d, server likely disconnected\n", bytes_read, errno);
-			usleep(500000); // sleep and try again
+			// fprintf(stderr, "read returned %d, errno: %d, server likely disconnected\n", bytes_read, errno);
+			// caught an interrupt signal, exit thread
+			if(errno==EINTR) return NULL;
+			// server disconnected or some other unexpected error
+			// sleep before trying again so we don't spin
+			usleep(500000);
 		}
-		else if(data_cb_func[ch]) data_cb_func[ch](ch, buf[ch], bytes_read);
 	}
 	return NULL;
 }
@@ -368,11 +372,23 @@ int pipe_client_set_data_cb(int ch, void (*func)(int ch, char* data, int bytes))
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return -1;
 	}
-	data_cb_func[ch]=func;
+	simple_cb_func[ch]=func;
 	return 0;
 }
 
-int pipe_client_set_camera_cb(int ch, void (*func)(int ch, camera_image_metadata_t meta, char* frame))
+
+int pipe_client_set_simple_helper_cb(int ch, void (*func)(int ch, char* data, int bytes))
+{
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
+		return -1;
+	}
+	simple_cb_func[ch]=func;
+	return 0;
+}
+
+
+int pipe_client_set_camera_helper_cb(int ch, void (*func)(int ch, camera_image_metadata_t meta, char* frame))
 {
 	if(ch<0 || ch>=N_CH){
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
@@ -382,7 +398,8 @@ int pipe_client_set_camera_cb(int ch, void (*func)(int ch, camera_image_metadata
 	return 0;
 }
 
-int pipe_client_set_stereo_cb(int ch, void (*func)(int ch, camera_image_metadata_t meta, char* left, char* right))
+
+int pipe_client_set_stereo_helper_cb(int ch, void (*func)(int ch, camera_image_metadata_t meta, char* left, char* right))
 {
 	if(ch<0 || ch>=N_CH){
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
@@ -391,6 +408,7 @@ int pipe_client_set_stereo_cb(int ch, void (*func)(int ch, camera_image_metadata
 	stereo_cb_func[ch]=func;
 	return 0;
 }
+
 
 int pipe_client_get_fd(int ch)
 {
@@ -455,8 +473,9 @@ void pipe_client_close_channel(int ch)
 
 	// signal to stop running and disable callback
 	running_flag[ch]	= 0;
-	data_cb_func[ch]	= NULL;
+	simple_cb_func[ch]	= NULL;
 	camera_cb_func[ch]	= NULL;
+	stereo_cb_func[ch]	= NULL;
 
 	// if helper thread is running, quit it
 	if(read_helper_thread[ch]){

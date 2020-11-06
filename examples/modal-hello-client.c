@@ -73,7 +73,19 @@ The second channel lives at /tmp/voxl-hello2/\n\
 
 static void data_cb(int ch, char* data, int bytes)
 {
-	fprintf(stderr, "received %d bytes on channel %d: %s\n", bytes, ch, data);
+	// reading from a pipe will return 0 if the other end (server) closes
+	// check for this (and negative  numbers indicating error) and quit.
+	// your program doesn't need to quit, you can handle the server quitting
+	// however you like to suite your needs. We just quit for this example.
+	if(bytes<=0){
+		fprintf(stderr, "Server Disconnected from channel %d\n", ch);
+		fprintf(stderr, "quitting\n");
+		main_running = 0;
+		return;
+	}
+
+	// normal read with >0 bytes, print to the screen the result!
+	printf("received %d bytes on channel %d: %s\n", bytes, ch, data);
 	return;
 }
 
@@ -153,7 +165,7 @@ int main(int argc, char* argv[])
 		print_error(ret);
 		return -1;
 	}
-	pipe_client_set_data_cb(0, data_cb);
+	pipe_client_set_simple_helper_cb(0, data_cb);
 
 	// optionally start second channel
 	if(second_ch_en){
@@ -163,7 +175,7 @@ int main(int argc, char* argv[])
 			print_error(ret);
 			return -1;
 		}
-		pipe_client_set_data_cb(1, data_cb);
+		pipe_client_set_simple_helper_cb(1, data_cb);
 	}
 
 	// send a hello message back to server for fun

@@ -1,3 +1,8 @@
+1.4.1
+    * add imu and vio interface headers
+    * clients simple helper callbacks are now called when server disconnects
+    * pipe_client_set_data_cb() now deprecated
+    * new function pipe_client_set_simple_helper_cb()
 1.4.0
     * add helper specifically for camera frames
     * new header modal_camera_server_interface.h
