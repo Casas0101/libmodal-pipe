@@ -129,22 +129,6 @@ static int parse_opts(int argc, char* argv[])
 	return 0;
 }
 
-static void print_error(int ret)
-{
-	if(ret == PIPE_ERROR_SERVER_NOT_AVAILABLE){
-		fprintf(stderr, "Server not available\n");
-	}
-	if(ret == PIPE_ERROR_REACHED_MAX_NAME_INDEX){
-		fprintf(stderr, "ERROR: Reached maximum number of clients with the same name\n");
-	}
-	if(ret == PIPE_ERROR_FILE_IO){
-		fprintf(stderr, "ERROR: File IO\n");
-	}
-	if(ret == PIPE_ERROR_TIMEOUT){
-		fprintf(stderr, "ERROR: timeout waiting for server\n");
-	}
-	return;
-}
 
 int main(int argc, char* argv[])
 {
@@ -162,7 +146,7 @@ int main(int argc, char* argv[])
 	ret = pipe_client_init_channel(0, CHANNEL1_DIR, name,
 							EN_PIPE_CLIENT_SIMPLE_HELPER, PIPE_READ_BUF_SIZE);
 	if(ret){
-		print_error(ret);
+		pipe_client_print_error(ret);
 		return -1;
 	}
 	pipe_client_set_simple_helper_cb(0, data_cb);
@@ -172,7 +156,7 @@ int main(int argc, char* argv[])
 		ret = pipe_client_init_channel(1, CHANNEL2_DIR, name,
 							EN_PIPE_CLIENT_SIMPLE_HELPER, PIPE_READ_BUF_SIZE);
 		if(ret){
-			print_error(ret);
+			pipe_client_print_error(ret);
 			return -1;
 		}
 		pipe_client_set_simple_helper_cb(1, data_cb);

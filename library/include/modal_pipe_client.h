@@ -112,6 +112,21 @@ int pipe_client_init_channel(int ch, char* dir, const char* name, int flags, int
 
 
 /**
+ * @brief      print a human readable error returned by pipe_client_init_channel
+ *
+ *             pipe_client_init_channel fails silently so that clients can keep
+ *             trying to init waiting for a server to come online or for a
+ *             channel to free up without cluttering up the screen with error
+ *             messages. If the user wants to print which error occured anyway
+ *             then they can use this function. See the example
+ *             modal-hello-client
+ *
+ * @param[in]  e     error returned from pipe_client_init_channel
+ */
+void pipe_client_print_error(int e);
+
+
+/**
  * @brief      assign a callback function to be called when new data is read by
  *             the simple helper thread.
  *

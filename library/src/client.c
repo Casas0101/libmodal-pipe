@@ -332,7 +332,7 @@ int pipe_client_init_channel(int ch, char* dir, const char* name, int flags, int
 		data_fd[ch] = open(data_path[ch], O_RDONLY);
 		if(data_fd[ch]>0) break;
 		if(open_ctr>5){
-			fprintf(stderr, "ERROR in pipe_client_init_channel timeout waiting for server\n");
+			//fprintf(stderr, "ERROR in pipe_client_init_channel timeout waiting for server\n");
 			return PIPE_ERROR_TIMEOUT;
 		}
 		open_ctr++;
@@ -363,6 +363,24 @@ int pipe_client_init_channel(int ch, char* dir, const char* name, int flags, int
 	pthread_attr_destroy(&attr);
 
 	return 0;
+}
+
+
+void pipe_client_print_error(int e)
+{
+	if(e == PIPE_ERROR_SERVER_NOT_AVAILABLE){
+		fprintf(stderr, "Server not available\n");
+	}
+	else if(e == PIPE_ERROR_REACHED_MAX_NAME_INDEX){
+		fprintf(stderr, "ERROR: Reached maximum number of clients with the same name\n");
+	}
+	else if(e == PIPE_ERROR_FILE_IO){
+		fprintf(stderr, "ERROR: File IO\n");
+	}
+	else if(e == PIPE_ERROR_TIMEOUT){
+		fprintf(stderr, "ERROR: timeout waiting for server\n");
+	}
+	return;
 }
 
 
