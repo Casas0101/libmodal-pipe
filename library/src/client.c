@@ -59,6 +59,7 @@ static char data_path[N_CH][PATH_MAX];	// path to data pipe
 static void (*simple_cb_func[N_CH])(int ch, char* data, int bytes);
 static void (*camera_cb_func[N_CH])(int ch, camera_image_metadata_t meta, char* frame);
 static void (*stereo_cb_func[N_CH])(int ch, camera_image_metadata_t meta, char* left, char* right);
+static void (*point_cloud_cb_func[N_CH])(int ch, point_cloud_metadata_t meta, float* data);
 
 // helper threads
 static pthread_t	read_helper_thread[N_CH];	// one request pthread per channel
@@ -219,6 +220,49 @@ static void* stereo_helper_func(void* context)
 }
 
 
+// function for point_cloud helper thread
+static void* point_cloud_helper_func(void* context)
+{
+	int ch = (long)context;
+	int bytes_read;
+	point_cloud_metadata_t meta;
+
+	// catch the SIGUSR1 signal which we use to quit the blocking read
+	struct sigaction sigusr_action = {.sa_handler=sigusr_cb};
+	sigaction(SIGUSR1, &sigusr_action, 0);
+
+	while(running_flag[ch]){
+		// first read the metadata
+		bytes_read = read(data_fd[ch], &meta, sizeof(point_cloud_metadata_t));
+		if(bytes_read != sizeof(point_cloud_metadata_t)){
+			if(errno==EINTR) break; // caught the interrupt signal (ctrl-c), exit loop
+			fprintf(stderr, "read returned %d, errno: %d, server likely disconnected\n", bytes_read, errno);
+			return NULL; // TODO more robust error handling
+		}
+
+		// validate the packet
+		if(meta.magic_number != POINT_CLOUD_MAGIC_NUMBER){
+			fprintf(stderr, "invalid metadata, magic number=%d, expected %d\n", meta.magic_number, POINT_CLOUD_MAGIC_NUMBER);
+			return NULL; // TODO more robust error handling
+		}
+
+		// now read the data
+		bytes_read = read(data_fd[ch], buf[ch], meta.n_points*12);
+		if(bytes_read != (int)meta.n_points*12){
+			if(errno==EINTR) break; // caught the interrupt signal (ctrl-c), exit loop
+			fprintf(stderr, "read returned %d, errno: %d, server likely disconnected\n", bytes_read, errno);
+			return NULL; // TODO more robust error handling
+		}
+
+		// execute user's callback if enabled
+		if(point_cloud_cb_func[ch]){
+			point_cloud_cb_func[ch](ch, meta, (float*)buf[ch]);
+		}
+	}
+	return NULL;
+}
+
+
 static int exists(char* path){
 	// file exists
 	if(access(path, F_OK ) != -1 ) return 1;
@@ -240,11 +284,17 @@ int pipe_client_init_channel(int ch, char* dir, const char* name, int flags, int
 	}
 	if(    (flags & EN_PIPE_CLIENT_SIMPLE_HELPER) \
 		&& (flags & EN_PIPE_CLIENT_CAMERA_HELPER) \
-		&& (flags & EN_PIPE_CLIENT_STEREO_HELPER)){
+		&& (flags & EN_PIPE_CLIENT_STEREO_HELPER) \
+		&& (flags & EN_PIPE_CLIENT_POINT_CLOUD_HELPER)){
 		fprintf(stderr, "ERROR in %s, can't enable multiple helpers\n", __FUNCTION__);
 		return -1;
 	}
+	// helper specific sanity checks
 	if((flags & EN_PIPE_CLIENT_SIMPLE_HELPER) && (buf_len<1)){
+		fprintf(stderr, "ERROR in %s, buffer length should be >0\n", __FUNCTION__);
+		return -1;
+	}
+	if((flags & EN_PIPE_CLIENT_POINT_CLOUD_HELPER) && (buf_len<1)){
 		fprintf(stderr, "ERROR in %s, buffer length should be >0\n", __FUNCTION__);
 		return -1;
 	}
@@ -347,9 +397,8 @@ int pipe_client_init_channel(int ch, char* dir, const char* name, int flags, int
 	pthread_attr_init(&attr);
 	pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_JOINABLE);
 
-	// start helper threads if requested
+	// start helper threads if requested and allocate buffers where necessary
 	if((flags & EN_PIPE_CLIENT_SIMPLE_HELPER)){
-		// allocate memory for the read buffer
 		buf[ch] = malloc(buf_len);
 		buf_lens[ch] = buf_len;
 		pthread_create(&read_helper_thread[ch], &attr, simple_helper_func, (void*)(long)ch);
@@ -359,6 +408,11 @@ int pipe_client_init_channel(int ch, char* dir, const char* name, int flags, int
 	}
 	else if((flags & EN_PIPE_CLIENT_STEREO_HELPER)){
 		pthread_create(&read_helper_thread[ch], &attr, stereo_helper_func, (void*)(long)ch);
+	}
+	else if((flags & EN_PIPE_CLIENT_POINT_CLOUD_HELPER)){
+		buf[ch] = malloc(buf_len);
+		buf_lens[ch] = buf_len;
+		pthread_create(&read_helper_thread[ch], &attr, point_cloud_helper_func, (void*)(long)ch);
 	}
 	pthread_attr_destroy(&attr);
 

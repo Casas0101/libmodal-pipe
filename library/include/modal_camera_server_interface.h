@@ -63,6 +63,7 @@ extern "C" {
 #define IMAGE_FORMAT_STEREO_RAW8	2
 #define IMAGE_FORMAT_H264			3
 #define IMAGE_FORMAT_H265			4
+#define IMAGE_FORMAT_DEPTH16		5	// depth image where each pixel is 16 bits and represents a Z distance in mm
 
 /**
  * The metadata for the camera image. One of these is sent before every frame

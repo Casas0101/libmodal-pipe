@@ -41,15 +41,17 @@ extern "C" {
 
 #include <modal_pipe_common.h>
 #include <modal_camera_server_interface.h>
+#include <modal_point_cloud_server_interface.h>
 
 #define PIPE_ERROR_SERVER_NOT_AVAILABLE		-1
 #define PIPE_ERROR_REACHED_MAX_NAME_INDEX	-2
 #define PIPE_ERROR_FILE_IO					-3
 #define PIPE_ERROR_TIMEOUT					-4
 
-#define EN_PIPE_CLIENT_SIMPLE_HELPER		(1<<0)
-#define EN_PIPE_CLIENT_CAMERA_HELPER		(1<<1)
-#define EN_PIPE_CLIENT_STEREO_HELPER		(1<<2)
+#define EN_PIPE_CLIENT_SIMPLE_HELPER		(1<<0) // must provide a buffer length on init
+#define EN_PIPE_CLIENT_CAMERA_HELPER		(1<<1) // no need to choose a buffer length
+#define EN_PIPE_CLIENT_STEREO_HELPER		(1<<2) // no need to choose a buffer length
+#define EN_PIPE_CLIENT_POINT_CLOUD_HELPER	(1<<3) // must provide a buffer length on init
 
 
 /**
@@ -200,6 +202,36 @@ int pipe_client_set_camera_helper_cb(int ch, void (*func)(int ch, camera_image_m
  * @return     0 on success, -1 on failure
  */
 int pipe_client_set_stereo_helper_cb(int ch, void (*func)(int ch, camera_image_metadata_t meta, char* left, char* right));
+
+
+/**
+ * @brief      assign a callback function to be called when new data is read by
+ *             the point cloud helper thread.
+ *
+ *             The data provided is in the format XYZXYZXYZ... where each point
+ *             consists of 3 floats. The metadata struct will indicate the
+ *             number of points, a timestamp, and which reference frame the data
+ *             is in.
+ *
+ *             The user-defined callback should return void and take 3
+ *             arguments: the channel the data was received on, a metadata
+ *             struct, and a pointer to the beginning of the frame data.
+ *
+ *             Although callback functions can be assigned individually for each
+ *             channel, having the channel argument allows a single callback to
+ *             be assigned for all channels and still be able to differentiate
+ *             which channel the message was received on.
+ *
+ *             Note that this callback will only get called if the point cloud
+ *             helper thread was enabled when the channel was initialized with
+ *             pipe_client_init_channel().
+ *
+ * @param[in]  ch    channel to assign the callback to (0-15)
+ * @param[in]  func  The function pointer
+ *
+ * @return     0 on success, -1 on failure
+ */
+int pipe_client_set_point_cloud_helper_cb(int ch, void (*func)(int ch, point_cloud_metadata_t meta, float* data));
 
 
 /**
