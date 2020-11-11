@@ -63,10 +63,10 @@ typedef struct apriltag_data_t{
  * @brief      Use this to simultaneously validate that the bytes from a pipe
  *             contains valid data, find the number of valid packets
  *             contained in a single read from the pipe, and cast the raw data
- *             buffer as a qvio_data_t* for easy access.
+ *             buffer as an apriltag_data_t* for easy access.
  *
  *             This does NOT copy any data and the user does not need to
- *             allocate a qvio_data_t array separate from the pipe read buffer.
+ *             allocate anapriltag_data_t array separate from the pipe read buffer.
  *             The data can be read straight out of the pipe read buffer, much
  *             like reading data directly out of a mavlink_message_t message.
  *
@@ -79,7 +79,7 @@ typedef struct apriltag_data_t{
  * @param[out] n_packets  number of valid packets received
  *
  * @return     Returns the same data pointer provided by the first argument, but
- *             cast to an qvio_data_t* struct for convenience. If there was an
+ *             cast to an apriltag_data_t* struct for convenience. If there was an
  *             error then NULL is returned and n_packets is set to 0
  */
 static inline qvio_data_t* modal_apriltag_validate_pipe_data(char* data, int bytes, int* n_packets)
