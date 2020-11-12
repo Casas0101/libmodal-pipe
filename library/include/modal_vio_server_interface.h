@@ -159,6 +159,8 @@ extern "C" {
 /**
  * This is the data structure that vio servers should make available to clients
  * on the data pipe.
+ *
+ * totals 156 bytes
  */
 typedef struct vio_data_t{
 	uint32_t magic_number;      ///< Unique 32-bit number used to signal the beginning of a VIO packet while parsing a data stream.

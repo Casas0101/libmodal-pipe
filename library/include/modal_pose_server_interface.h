@@ -31,13 +31,6 @@
  * POSSIBILITY OF SUCH DAMAGE.
  ******************************************************************************/
 
-/**
- * @file voxl_vision_px4.h
- *
- * This file contains definitions for interfacing with voxl-vision-px4
- * programmatically through the Modal Pipe Architecture (MPA).
- */
-
 #ifndef MODAL_POSE_SERVER_INTERFACE_H
 #define MODAL_POSE_SERVER_INTERFACE_H
 
@@ -71,9 +64,10 @@
  * body to the right about the Z axis. Yaw should be in +-PI
  */
 typedef struct pose_4dof_t{
-	int64_t timestamp_ns; // timestamp in apps-proc clock-monotonic
-	double p[3];	// meters
-	double yaw;		// radians, between +- PI
+	uint32_t magic_number;	///< Unique 32-bit number used to signal the beginning of a packet while parsing a data stream.
+	int64_t timestamp_ns;	///< timestamp in apps-proc clock-monotonic
+	double p[3];			///< meters
+	double yaw;				///< radians, between +- PI
 } __attribute__((packed)) pose_4dof_t;
 
 
@@ -118,7 +112,7 @@ static inline pose_4dof_t* modal_pose_4dof_validate_pipe_data(char* data, int by
 	}
 	if(bytes%sizeof(pose_4dof_t)){
 		fprintf(stderr, "ERROR validating pose_4dof data received through pipe: read partial packet\n");
-		fprintf(stderr, "read %d bytes, but it should be a multiple of %d\n", bytes, sizeof(vio_data_t));
+		fprintf(stderr, "read %d bytes, but it should be a multiple of %d\n", bytes, sizeof(pose_4dof_t));
 		return NULL;
 	}
 
@@ -217,7 +211,7 @@ static inline pose_vel_6dof_t* modal_pose_vel_6dof_validate_pipe_data(char* data
 	}
 	if(bytes%sizeof(pose_vel_6dof_t)){
 		fprintf(stderr, "ERROR validating pose_vel_6dof_t data received through pipe: read partial packet\n");
-		fprintf(stderr, "read %d bytes, but it should be a multiple of %d\n", bytes, sizeof(vio_data_t));
+		fprintf(stderr, "read %d bytes, but it should be a multiple of %d\n", bytes, sizeof(pose_vel_6dof_t));
 		return NULL;
 	}
 

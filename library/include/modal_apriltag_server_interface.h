@@ -80,7 +80,7 @@ typedef struct apriltag_data_t{
  *             cast to an apriltag_data_t* struct for convenience. If there was an
  *             error then NULL is returned and n_packets is set to 0
  */
-static inline qvio_data_t* modal_apriltag_validate_pipe_data(char* data, int bytes, int* n_packets)
+static inline apriltag_data_t* modal_apriltag_validate_pipe_data(char* data, int bytes, int* n_packets)
 {
 	// cast raw data from buffer to an vio_data_t array so we can read data
 	// without memcpy. Also write out packets read as 0 until we validate data.
@@ -98,7 +98,7 @@ static inline qvio_data_t* modal_apriltag_validate_pipe_data(char* data, int byt
 	}
 	if(bytes%sizeof(apriltag_data_t)){
 		fprintf(stderr, "ERROR validating apriltag data received through pipe: read partial packet\n");
-		fprintf(stderr, "read %d bytes, but it should be a multiple of %d\n", bytes, sizeof(vio_data_t));
+		fprintf(stderr, "read %d bytes, but it should be a multiple of %d\n", bytes, sizeof(apriltag_data_t));
 		return NULL;
 	}
 

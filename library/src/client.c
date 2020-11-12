@@ -482,6 +482,17 @@ int pipe_client_set_stereo_helper_cb(int ch, void (*func)(int ch, camera_image_m
 }
 
 
+int pipe_client_set_point_cloud_helper_cb(int ch, void (*func)(int ch, point_cloud_metadata_t meta, float* data))
+{
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
+		return -1;
+	}
+	point_cloud_cb_func[ch]=func;
+	return 0;
+}
+
+
 int pipe_client_get_fd(int ch)
 {
 	if(ch<0 || ch>=N_CH){
