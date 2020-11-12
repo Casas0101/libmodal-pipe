@@ -63,7 +63,6 @@
 typedef struct point_cloud_metadata_t{
 	uint32_t magic_number;		///< Unique 32-bit number used to signal the beginning of a VIO packet while parsing a data stream.
 	int64_t  timestamp_ns;		///< timestamp at the middle of the frame exposure in monotonic time
-	char reference_frame[16];	///< name of the tag as specified in apriltags config file
 	uint32_t n_points;			///< number of points following the metadata struct
 	uint32_t reserved;			///< reserved for future use
 } __attribute__((packed)) point_cloud_metadata_t;

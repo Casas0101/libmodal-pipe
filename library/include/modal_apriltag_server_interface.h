@@ -52,8 +52,6 @@ typedef struct apriltag_data_t{
 	uint32_t magic_number;		///< Unique 32-bit number used to signal the beginning of a VIO packet while parsing a data stream.
 	int32_t  tag_id;			///< id number of the tag
 	int64_t  timestamp_ns;		///< timestamp at the middle of the frame exposure in monotonic time
-	char tag_name[16];			///< name of the tag as specified in apriltags config file
-	char cam_name[16];			///< name of the camera pipe the tag was detected on
 	float T_tag_wrt_cam[3];		///< Translation of the IMU with respect to VIO frame in meters.
 	float R_tag_to_cam[3][3];	///< Rotation matrix from IMU to VIO frame.
 } __attribute__((packed)) apriltag_data_t;
