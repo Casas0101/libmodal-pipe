@@ -1,6 +1,7 @@
 #!/bin/bash
 
-
+TOOLCHAIN32="/opt/cross_toolchain/arm-gnueabi-4.9.toolchain.cmake"
+TOOLCHAIN64="/opt/cross_toolchain/aarch64-gnu-4.9.toolchain.cmake"
 
 print_usage(){
 	echo "                                                                                "
@@ -40,7 +41,7 @@ case "$1" in
 	32)
 		mkdir -p build32
 		cd build32
-		cmake -DCMAKE_TOOLCHAIN_FILE=../toolchains/arm-gnueabi.toolchain.cmake ../
+		cmake -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN32} ../
 		make -j4
 		cd ../
 		;;
@@ -48,7 +49,7 @@ case "$1" in
 	64)
 		mkdir -p build64
 		cd build64
-		cmake -DCMAKE_TOOLCHAIN_FILE=../toolchains/aarch64-gnu.toolchain.cmake ../
+		cmake -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN64} ../
 		make -j4
 		cd ../
 		;;
@@ -56,12 +57,12 @@ case "$1" in
 	both)
 		mkdir -p build32
 		cd build32
-		cmake -DCMAKE_TOOLCHAIN_FILE=../toolchains/arm-gnueabi.toolchain.cmake ../
+		cmake -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN32} ../
 		make -j4
 		cd ../
 		mkdir -p build64
 		cd build64
-		cmake -DCMAKE_TOOLCHAIN_FILE=../toolchains/aarch64-gnu.toolchain.cmake ../
+		cmake -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN64} ../
 		make -j4
 		cd ../
 		;;

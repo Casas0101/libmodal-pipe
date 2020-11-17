@@ -1,3 +1,5 @@
+1.5.0
+    * now builds in voxl-cross and makes multi-arch package
 1.4.2
     * add pipe_client_print_error()
 1.4.1
