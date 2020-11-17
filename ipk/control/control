@@ -2,7 +2,7 @@ Package: libmodal_pipe
 Version: 1.5.0
 Section: base
 Priority: optional
-Architecture: armv7a
+Architecture: all
 Depends:
 Conflicts: libvoxl_pipe modal_pipe_interfaces
 Maintainer: james@modalai.com
