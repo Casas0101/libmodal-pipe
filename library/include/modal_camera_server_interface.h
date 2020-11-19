@@ -58,12 +58,14 @@ extern "C" {
 #define CAMERA_MAGIC_NUMBER (0x564F584C)
 
 // The different frame formats that can be sent by a camera server.
-#define IMAGE_FORMAT_RAW8			0
-#define IMAGE_FORMAT_NV12			1
-#define IMAGE_FORMAT_STEREO_RAW8	2
-#define IMAGE_FORMAT_H264			3
-#define IMAGE_FORMAT_H265			4
-#define IMAGE_FORMAT_DEPTH16		5	// depth image where each pixel is 16 bits and represents a Z distance in mm
+#define IMAGE_FORMAT_RAW8           0
+#define IMAGE_FORMAT_NV12           1
+#define IMAGE_FORMAT_STEREO_RAW8    2
+#define IMAGE_FORMAT_H264           3
+#define IMAGE_FORMAT_H265           4
+#define IMAGE_FORMAT_DEPTH16        5    // depth image where each pixel is 16 bits and represents a Z distance in mm
+#define IMAGE_FORMAT_NV21           6
+#define IMAGE_FORMAT_JPG            7
 
 /**
  * The metadata for the camera image. One of these is sent before every frame
