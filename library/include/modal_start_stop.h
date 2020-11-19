@@ -103,12 +103,12 @@ int remove_pid_file(const char* name);
 /**
  * @brief      Enables a generic signal handler. Optional but recommended.
  *
- *             This catches SIGINT, SIGTERM, SIGTSTP, SIGABRT, SIGHUP, and
- *             SIGSEGV and does the following:
+ *             This catches SIGINT, SIGTERM, SIGABRT, SIGHUP, and SIGSEGV and
+ *             does the following:
  *
  * - SIGINT (ctrl-c) Sets the global variable main_running to 0 indicating to
  *   the user that it's time for threads to shut down cleanly.
- * - SITERM, SIGTSTP, and SIGABRT: Same as SIGINT above
+ * - SITERM, and SIGABRT: Same as SIGINT above
  * - SIGHUP: Ignored to prevent process from stopping due to bad network
  *   connection when starting processes over SSH
  * - SIGSEGV:  Segfaults will be caught and print some debugging info to the

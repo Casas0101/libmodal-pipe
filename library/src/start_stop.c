@@ -247,10 +247,6 @@ static void shutdown_signal_handler(int signo)
 		main_running=0;
 		printf("\nreceived SIGTERM\n");
 		break;
-	case SIGTSTP:
-		main_running=0;
-		printf("\nreceived SIGTSTP\n");
-		break;
 	case SIGABRT:
 		main_running=0;
 		printf("\nreceived SIGABRT\n");
@@ -281,10 +277,6 @@ int enable_signal_handler(void)
 		fprintf(stderr, "ERROR: failed to set sigaction\n");
 		return -1;
 	}
-	if(sigaction(SIGTSTP, &action, NULL) < 0){
-		fprintf(stderr, "ERROR: failed to set sigaction\n");
-		return -1;
-	}
 	if(sigaction(SIGABRT, &action, NULL) < 0){
 		fprintf(stderr, "ERROR: failed to set sigaction\n");
 		return -1;
@@ -297,10 +289,11 @@ int enable_signal_handler(void)
 	// different handler for segfaults
 	// here we want SIGINFO too so we use sigaction intead of handler
 	// also use RESETHAND to stop infinite loops (doesn't work on all platforms)
-	action.sa_handler = NULL;
-	action.sa_sigaction = segfault_handler;
-	action.sa_flags = SA_SIGINFO | SA_RESETHAND;
-	if(sigaction(SIGSEGV, &action, NULL) < 0){
+	struct sigaction seg_action;
+	seg_action.sa_handler = NULL;
+	seg_action.sa_sigaction = segfault_handler;
+	seg_action.sa_flags = SA_SIGINFO | SA_RESETHAND;
+	if(sigaction(SIGSEGV, &seg_action, NULL) < 0){
 		fprintf(stderr, "ERROR: failed to set sigaction\n");
 		return -1;
 	}
@@ -319,10 +312,6 @@ int disable_signal_handler(void)
 		return -1;
 	}
 	if(sigaction(SIGTERM, &action, NULL)<0){
-		fprintf(stderr, "ERROR: failed to set sigaction\n");
-		return -1;
-	}
-	if(sigaction(SIGTSTP, &action, NULL) < 0){
 		fprintf(stderr, "ERROR: failed to set sigaction\n");
 		return -1;
 	}

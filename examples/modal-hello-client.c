@@ -171,6 +171,8 @@ int main(int argc, char* argv[])
 	while(main_running) usleep(500000);
 
 	// all done, signal pipe read threads to stop
+	printf("attempting to close pipes\n");
+	fflush(stdout);
 	pipe_client_close_all();
 
 	printf("exiting cleanly\n");

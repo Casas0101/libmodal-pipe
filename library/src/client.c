@@ -45,6 +45,8 @@
 #include <modal_pipe_client.h>
 #include "misc.h"
 
+// #define DEBUG // uncomment to enable debug prints
+
 #define N_CH		16	// arbitrary sensible limit
 #define MAX_NAMES	8	// arbitrary limit on number of duplicate names
 
@@ -62,14 +64,16 @@ static void (*stereo_cb_func[N_CH])(int ch, camera_image_metadata_t meta, char* 
 static void (*point_cloud_cb_func[N_CH])(int ch, point_cloud_metadata_t meta, float* data);
 
 // helper threads
-static pthread_t	read_helper_thread[N_CH];	// one request pthread per channel
-
+static pthread_t	helper_thread_id[N_CH];	// one helper pthread per channel
+static int			helper_enabled[N_CH];	// flag to indicate if we started a helper thread
 
 
 // dummy function to catch the USR1 signal
 static void sigusr_cb(__attribute__((unused)) int sig)
 {
-	//fprintf(stderr, "sink thread received sigusr %d\n", sig);
+	#ifdef DEBUG
+		fprintf(stderr, "client received sigusr %d\n", sig);
+	#endif
 	return;
 }
 
@@ -98,6 +102,11 @@ static void* simple_helper_func(void* context)
 			usleep(500000);
 		}
 	}
+
+	#ifdef DEBUG
+	fprintf(stderr, "Exiting simple helper thread for channel %d cleanly\n", ch);
+	#endif
+
 	return NULL;
 }
 
@@ -259,6 +268,7 @@ static void* point_cloud_helper_func(void* context)
 			point_cloud_cb_func[ch](ch, meta, (float*)buf[ch]);
 		}
 	}
+
 	return NULL;
 }
 
@@ -401,18 +411,26 @@ int pipe_client_init_channel(int ch, char* dir, const char* name, int flags, int
 	if((flags & EN_PIPE_CLIENT_SIMPLE_HELPER)){
 		buf[ch] = malloc(buf_len);
 		buf_lens[ch] = buf_len;
-		pthread_create(&read_helper_thread[ch], &attr, simple_helper_func, (void*)(long)ch);
+		pthread_create(&helper_thread_id[ch], &attr, simple_helper_func, (void*)(long)ch);
+		helper_enabled[ch] = 1;
 	}
 	else if((flags & EN_PIPE_CLIENT_CAMERA_HELPER)){
-		pthread_create(&read_helper_thread[ch], &attr, camera_helper_func, (void*)(long)ch);
+		pthread_create(&helper_thread_id[ch], &attr, camera_helper_func, (void*)(long)ch);
+		helper_enabled[ch] = 1;
 	}
 	else if((flags & EN_PIPE_CLIENT_STEREO_HELPER)){
-		pthread_create(&read_helper_thread[ch], &attr, stereo_helper_func, (void*)(long)ch);
+		pthread_create(&helper_thread_id[ch], &attr, stereo_helper_func, (void*)(long)ch);
+		helper_enabled[ch] = 1;
 	}
 	else if((flags & EN_PIPE_CLIENT_POINT_CLOUD_HELPER)){
 		buf[ch] = malloc(buf_len);
 		buf_lens[ch] = buf_len;
-		pthread_create(&read_helper_thread[ch], &attr, point_cloud_helper_func, (void*)(long)ch);
+		pthread_create(&helper_thread_id[ch], &attr, point_cloud_helper_func, (void*)(long)ch);
+		helper_enabled[ch] = 1;
+	}
+	else{
+		// no helper enabled!!
+		helper_enabled[ch] = 0;
 	}
 	pthread_attr_destroy(&attr);
 
@@ -561,30 +579,52 @@ void pipe_client_close_channel(int ch)
 	stereo_cb_func[ch]	= NULL;
 
 	// if helper thread is running, quit it
-	if(read_helper_thread[ch]){
+	if(helper_enabled[ch]){
 		// send signal to thread, this is just to make the blocking read quit
-		pthread_kill(read_helper_thread[ch], SIGUSR1);
+		#ifdef DEBUG
+			fprintf(stderr, "sending SIGUSR1 to stop blocking reads in helper%d\n", ch);
+		#endif
+		pthread_kill(helper_thread_id[ch], SIGUSR1);
+
+
+
+		#ifdef DEBUG
+			fprintf(stderr, "trying to join helper thread for client channel %d\n", ch);
+		#endif
 
 #ifdef __ANDROID__
-		errno = pthread_join(read_helper_thread[ch], NULL);
+		errno = pthread_join(helper_thread_id[ch], NULL);
 #else
 		// do a timed join, 1 second timeout
 		struct timespec thread_timeout;
 		clock_gettime(CLOCK_REALTIME, &thread_timeout);
 		thread_timeout.tv_sec += 1;
-		errno = pthread_timedjoin_np(read_helper_thread[ch], NULL, &thread_timeout);
+		errno = pthread_timedjoin_np(helper_thread_id[ch], NULL, &thread_timeout);
 #endif
 		if(errno==ETIMEDOUT){
 			fprintf(stderr, "WARNING, %s timed out joining read thread\n", __FUNCTION__);
 		}
 
-		// free its read buffer
+		// thread joined, turn off the flag
+		helper_enabled[ch] = 0;
+	}
+
+
+	// free read buffer if allocated
+	if(buf[ch] != NULL){
+		#ifdef DEBUG
+			fprintf(stderr, "freeing buffer for client channel %d\n", ch);
+		#endif
 		free(buf[ch]);
 		buf[ch] = NULL;
+		buf_lens[ch] = 0;
 	}
 
 	// clean everything up
-	read_helper_thread[ch]=0;
+	#ifdef DEBUG
+		fprintf(stderr, "closing FDs for client channel %d\n", ch);
+	#endif
+	helper_thread_id[ch]=0;
 	close(data_fd[ch]);
 	data_fd[ch] = 0;
 	close(control_fd[ch]);
