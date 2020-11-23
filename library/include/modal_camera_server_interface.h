@@ -63,7 +63,7 @@ extern "C" {
 #define IMAGE_FORMAT_STEREO_RAW8    2
 #define IMAGE_FORMAT_H264           3
 #define IMAGE_FORMAT_H265           4
-#define IMAGE_FORMAT_DEPTH16        5    // depth image where each pixel is 16 bits and represents a Z distance in mm
+#define IMAGE_FORMAT_DISP16         5    // for stereo disparity map
 #define IMAGE_FORMAT_NV21           6
 #define IMAGE_FORMAT_JPG            7
 

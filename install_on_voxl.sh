@@ -1,6 +1,6 @@
-#!/bin/bash
+20#!/bin/bash
 ################################################################################
-# Copyright (c) 2019 ModalAI, Inc. All rights reserved.
+# Copyright (c) 2020 ModalAI, Inc. All rights reserved.
 #
 # Installs the ipk package on target.
 # Requires the ipk to be built and an adb connection.
