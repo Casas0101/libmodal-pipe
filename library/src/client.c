@@ -286,43 +286,43 @@ int pipe_client_init_channel(int ch, char* dir, const char* name, int flags, int
 	// sanity checks
 	if(ch<0 || ch>=N_CH){
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
-		return -1;
+		return PIPE_ERROR_INVALID_ARG;
 	}
 	if(running_flag[ch]){
 		fprintf(stderr, "ERROR in %s, channel %d already running\n", __FUNCTION__, ch);
-		return -1;
+		return PIPE_ERROR_INVALID_ARG;
 	}
 	if(    (flags & EN_PIPE_CLIENT_SIMPLE_HELPER) \
 		&& (flags & EN_PIPE_CLIENT_CAMERA_HELPER) \
 		&& (flags & EN_PIPE_CLIENT_STEREO_HELPER) \
 		&& (flags & EN_PIPE_CLIENT_POINT_CLOUD_HELPER)){
 		fprintf(stderr, "ERROR in %s, can't enable multiple helpers\n", __FUNCTION__);
-		return -1;
+		return PIPE_ERROR_INVALID_ARG;
 	}
 	// helper specific sanity checks
 	if((flags & EN_PIPE_CLIENT_SIMPLE_HELPER) && (buf_len<1)){
 		fprintf(stderr, "ERROR in %s, buffer length should be >0\n", __FUNCTION__);
-		return -1;
+		return PIPE_ERROR_INVALID_ARG;
 	}
 	if((flags & EN_PIPE_CLIENT_POINT_CLOUD_HELPER) && (buf_len<1)){
 		fprintf(stderr, "ERROR in %s, buffer length should be >0\n", __FUNCTION__);
-		return -1;
+		return PIPE_ERROR_INVALID_ARG;
 	}
 
 	// validity checking
 	int dirlen = strlen(dir);
 	if(dirlen<1){
 		fprintf(stderr, "ERROR in %s, empty directory string provided\n", __FUNCTION__);
-		return -1;
+		return PIPE_ERROR_INVALID_ARG;
 	}
 	if(dir[dirlen-1]!='/'){
 		fprintf(stderr, "ERROR in %s, directory string should end in '/'\n", __FUNCTION__);
-		return -1;
+		return PIPE_ERROR_INVALID_ARG;
 	}
 	int namelen = strlen(name);
 	if(namelen<1){
 		fprintf(stderr, "ERROR in %s, empty name string provided\n", __FUNCTION__);
-		return -1;
+		return PIPE_ERROR_INVALID_ARG;
 	}
 
 	// construct request and control paths
@@ -451,6 +451,12 @@ void pipe_client_print_error(int e)
 	}
 	else if(e == PIPE_ERROR_TIMEOUT){
 		fprintf(stderr, "ERROR: timeout waiting for server\n");
+	}
+	else if(e == PIPE_ERROR_OTHER){
+		fprintf(stderr, "ERROR: other\n");
+	}
+	else if(e == PIPE_ERROR_INVALID_ARG){
+		fprintf(stderr, "ERROR: Invalid Argument\n");
 	}
 	return;
 }

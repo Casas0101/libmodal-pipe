@@ -47,6 +47,8 @@ extern "C" {
 #define PIPE_ERROR_REACHED_MAX_NAME_INDEX	-2
 #define PIPE_ERROR_FILE_IO					-3
 #define PIPE_ERROR_TIMEOUT					-4
+#define PIPE_ERROR_OTHER					-5
+#define PIPE_ERROR_INVALID_ARG				-6
 
 #define EN_PIPE_CLIENT_SIMPLE_HELPER		(1<<0) // must provide a buffer length on init
 #define EN_PIPE_CLIENT_CAMERA_HELPER		(1<<1) // no need to choose a buffer length
