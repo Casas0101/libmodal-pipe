@@ -43,7 +43,7 @@
 #include <modal_start_stop.h>
 
 // this is an extern variable!!
-int main_running=0; // main() while loop should check this for shutdown
+volatile int main_running=0; // main() while loop should check this for shutdown
 
 static int name_to_pid_file(const char* name, char* path)
 {
@@ -221,12 +221,13 @@ static void segfault_handler(__attribute__ ((unused)) int signum, __attribute__ 
 	}
 	main_running=0;
 
-	// reset the signal handler to prevent infinite loop,
-	// this shouldn't be necessary with the SA_RESETHAND flag but is on some platforms
+	// reset the signal handler to prevent infinite loop, this shouldn't be,
+	// necessary with the SA_RESETHAND flag but is on some platforms
 	struct sigaction action;
 	action.sa_sigaction = NULL;
-	action.sa_handler = NULL;
+	sigemptyset(&action.sa_mask);
 	action.sa_flags = SA_SIGINFO | SA_RESETHAND;
+	action.sa_handler = NULL;
 	if(sigaction(SIGSEGV, &action, NULL) < 0){
 		fprintf(stderr, "ERROR: failed to set sigaction\n");
 		return;
@@ -241,21 +242,18 @@ static void shutdown_signal_handler(int signo)
 	switch(signo){
 	case SIGINT: // normal ctrl-c shutdown interrupt
 		main_running=0;
-		printf("\nreceived SIGINT Ctrl-C\n");
+		fprintf(stderr, "\nreceived SIGINT Ctrl-C\n");
 		break;
 	case SIGTERM: // catchable terminate signal
 		main_running=0;
-		printf("\nreceived SIGTERM\n");
-		break;
-	case SIGABRT:
-		main_running=0;
-		printf("\nreceived SIGABRT\n");
+		fprintf(stderr, "\nreceived SIGTERM\n");
 		break;
 	case SIGHUP:
 		// terminal closed or disconnected, carry on anyway
-		printf("\nreceived SIGHUP\n");
+		fprintf(stderr, "\nreceived SIGHUP, continuing anyway\n");
 		break;
 	default:
+		fprintf(stderr, "\nreceived signal %d\n", signo);
 		break;
 	}
 	return;
@@ -265,9 +263,12 @@ static void shutdown_signal_handler(int signo)
 int enable_signal_handler(void)
 {
 	// make the sigaction struct for shutdown signals
+	// sa_handler and sa_sigaction is a union, only set one
 	struct sigaction action;
-	action.sa_sigaction = NULL;
 	action.sa_handler = shutdown_signal_handler;
+	sigemptyset(&action.sa_mask);
+	action.sa_flags = 0;
+
 	// set actions
 	if(sigaction(SIGINT, &action, NULL) < 0){
 		fprintf(stderr, "ERROR: failed to set sigaction\n");
@@ -277,22 +278,20 @@ int enable_signal_handler(void)
 		fprintf(stderr, "ERROR: failed to set sigaction\n");
 		return -1;
 	}
-	if(sigaction(SIGABRT, &action, NULL) < 0){
-		fprintf(stderr, "ERROR: failed to set sigaction\n");
-		return -1;
-	}
 	if(sigaction(SIGHUP, &action, NULL) < 0){
 		fprintf(stderr, "ERROR: failed to set sigaction\n");
 		return -1;
 	}
 
 	// different handler for segfaults
-	// here we want SIGINFO too so we use sigaction intead of handler
+	// here we want SIGINFO too so we use sa_sigaction intead of sa_handler
 	// also use RESETHAND to stop infinite loops (doesn't work on all platforms)
 	struct sigaction seg_action;
-	seg_action.sa_handler = NULL;
-	seg_action.sa_sigaction = segfault_handler;
+	sigemptyset(&seg_action.sa_mask);
 	seg_action.sa_flags = SA_SIGINFO | SA_RESETHAND;
+	seg_action.sa_sigaction = segfault_handler;
+
+	// set action
 	if(sigaction(SIGSEGV, &seg_action, NULL) < 0){
 		fprintf(stderr, "ERROR: failed to set sigaction\n");
 		return -1;

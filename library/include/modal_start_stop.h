@@ -41,7 +41,7 @@ extern "C" {
 
 // This is set to 0 by the signal handler, you should set it to 1 when you are
 // done initializing then so your main() while loop can check this for shutdown.
-extern int main_running;
+extern volatile int main_running;
 
 /**
  * @brief      Makes a PID file PID_FILE (/run/name.pid) containing the current
@@ -103,17 +103,16 @@ int remove_pid_file(const char* name);
 /**
  * @brief      Enables a generic signal handler. Optional but recommended.
  *
- *             This catches SIGINT, SIGTERM, SIGABRT, SIGHUP, and SIGSEGV and
- *             does the following:
+ *             This catches SIGINT, SIGTERM, SIGHUP, and SIGSEGV with the
+ *             following behavior:
  *
- * - SIGINT (ctrl-c) Sets the global variable main_running to 0 indicating to
- *   the user that it's time for threads to shut down cleanly.
- * - SITERM, and SIGABRT: Same as SIGINT above
+ * - SIGINT (ctrl-c) and SIGTERM: Sets the global variable main_running to 0
+ *     indicating to the process that it's time for threads to shut down cleanly
  * - SIGHUP: Ignored to prevent process from stopping due to bad network
- *   connection when starting processes over SSH
- * - SIGSEGV:  Segfaults will be caught and print some debugging info to the
- *   screen before setting main_running to 0. Behavior with segfaults is not
- *   guaranteed to be predictable.
+ *     connection when starting processes over SSH
+ * - SIGSEGV:  Segfaults will be caught and print some debugging info to stderr
+ *     before setting main_running to 0. Behavior with segfaults is not
+ *     guaranteed to be predictable.
  *
  * @return     Returns 0 on success or -1 on error
  */
