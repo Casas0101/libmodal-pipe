@@ -1,3 +1,6 @@
+1.5.3
+    * update camera/stereo helpers
+    * update camera metadata documentation for stereo
 1.5.2
     * fix bug in signal handler
     * fix server not cleaning up clients that disconnected before first read

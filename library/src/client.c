@@ -94,16 +94,19 @@ static void* simple_helper_func(void* context)
 		// read from pipe and immediately pass to user callback
 		bytes_read = read(data_fd[ch], buf[ch], buf_lens[ch]);
 		if(!running_flag[ch]) return NULL;
-		if(simple_cb_func[ch]) simple_cb_func[ch](ch, buf[ch], bytes_read);
 		// do a little error handling so the user doesn't have to.
 		if(bytes_read<=0){
-			// fprintf(stderr, "read returned %d, errno: %d, server likely disconnected\n", bytes_read, errno);
+			#ifdef DEBUG
+				fprintf(stderr, "read returned %d, errno: %d, server likely disconnected\n", bytes_read, errno);
+			#endif
 			// caught an interrupt signal, exit thread
 			if(errno==EINTR) return NULL;
 			// server disconnected or some other unexpected error
 			// sleep before trying again so we don't spin
 			usleep(500000);
 		}
+		// call user callback if set
+		if(simple_cb_func[ch]) simple_cb_func[ch](ch, buf[ch], bytes_read);
 	}
 
 	#ifdef DEBUG
@@ -133,8 +136,10 @@ static void* camera_helper_func(void* context)
 		bytes_read = read(data_fd[ch], &meta, sizeof(camera_image_metadata_t));
 		if(!running_flag[ch]) return NULL;
 		if(bytes_read != sizeof(camera_image_metadata_t)){
-			if(errno==EINTR) break; // caught the interrupt signal (ctrl-c), exit loop
-			fprintf(stderr, "read returned %d, errno: %d, server likely disconnected\n", bytes_read, errno);
+			if(errno==EINTR) return NULL; // caught the interrupt signal (ctrl-c), exit loop
+			#ifdef DEBUG
+				fprintf(stderr, "read returned %d, errno: %d, server likely disconnected\n", bytes_read, errno);
+			#endif
 			return NULL; // TODO more robust error handling
 		}
 
@@ -148,19 +153,27 @@ static void* camera_helper_func(void* context)
 		if(buf[ch] == NULL){
 			buf_lens[ch] = meta.size_bytes;
 			buf[ch] = malloc(meta.size_bytes);
+			if(buf[ch]==NULL){
+				perror("ERROR allocating memory for image buffer");
+				return NULL;
+			}
 		}
 
 		// make sure the size of this frame is consistent (should always be)
-		if(buf[ch]!=NULL && buf_lens[ch]!=meta.size_bytes){
+		// maybe realloc in the future to support varying frame sizes??
+		if(buf_lens[ch]!=meta.size_bytes){
 			fprintf(stderr, "invalid metadata, size_bytes=%d, expected %d\n", meta.size_bytes, buf_lens[ch]);
 			return NULL; // TODO more robust error handling
 		}
 
 		// now read the frame
 		bytes_read = read(data_fd[ch], buf[ch], meta.size_bytes);
+		if(!running_flag[ch]) return NULL;
 		if(bytes_read != meta.size_bytes){
-			if(errno==EINTR) break; // caught the interrupt signal (ctrl-c), exit loop
-			fprintf(stderr, "read returned %d, errno: %d, server likely disconnected\n", bytes_read, errno);
+			if(errno==EINTR) return NULL; // caught the interrupt signal (ctrl-c), exit loop
+			#ifdef DEBUG
+				fprintf(stderr, "read returned %d, errno: %d, server likely disconnected\n", bytes_read, errno);
+			#endif
 			return NULL; // TODO more robust error handling
 		}
 
@@ -205,35 +218,45 @@ static void* stereo_helper_func(void* context)
 		// allocate a buffer for the frame if it's not allocated already
 		// time two for stereo frames!!
 		if(buf[ch] == NULL){
-			buf_lens[ch] = meta.size_bytes*2;
-			buf[ch] = malloc(meta.size_bytes*2);
+			buf_lens[ch] = meta.size_bytes;
+			buf[ch] = malloc(meta.size_bytes);
+			if(buf[ch]==NULL){
+				perror("ERROR allocating memory for image buffer");
+				return NULL;
+			}
 		}
 
 		// make sure the size of this frame is consistent (should always be)
-		if(buf[ch]!=NULL && buf_lens[ch]!=meta.size_bytes){
+		if(buf_lens[ch]!=meta.size_bytes){
 			fprintf(stderr, "invalid metadata, size_bytes=%d, expected %d\n", meta.size_bytes, buf_lens[ch]);
 			return NULL; // TODO more robust error handling
 		}
 
 		// now read the left frame
-		bytes_read = read(data_fd[ch], buf[ch], meta.size_bytes);
-		if(bytes_read != meta.size_bytes){
-			if(errno==EINTR) break; // caught the interrupt signal (ctrl-c), exit loop
-			fprintf(stderr, "read returned %d, errno: %d, server likely disconnected\n", bytes_read, errno);
+		bytes_read = read(data_fd[ch], buf[ch], buf_lens[ch]/2);
+		if(!running_flag[ch]) return NULL;
+		if(bytes_read != buf_lens[ch]/2){
+			if(errno==EINTR) return NULL; // caught the interrupt signal (ctrl-c), exit loop
+			#ifdef DEBUG
+				fprintf(stderr, "read returned %d, errno: %d, server likely disconnected\n", bytes_read, errno);
+			#endif
 			return NULL; // TODO more robust error handling
 		}
 
 		// now read the right frame
-		bytes_read = read(data_fd[ch], buf[ch]+meta.size_bytes, meta.size_bytes);
-		if(bytes_read != meta.size_bytes){
-			if(errno==EINTR) break; // caught the interrupt signal (ctrl-c), exit loop
-			fprintf(stderr, "read returned %d, errno: %d, server likely disconnected\n", bytes_read, errno);
+		bytes_read = read(data_fd[ch], buf[ch]+(buf_lens[ch]/2), buf_lens[ch]/2);
+		if(!running_flag[ch]) return NULL;
+		if(bytes_read != buf_lens[ch]/2){
+			if(errno==EINTR) return NULL; // caught the interrupt signal (ctrl-c), exit loop
+			#ifdef DEBUG
+				fprintf(stderr, "read returned %d, errno: %d, server likely disconnected\n", bytes_read, errno);
+			#endif
 			return NULL; // TODO more robust error handling
 		}
 
 		// execute user's callback if enabled
 		if(stereo_cb_func[ch]){
-			stereo_cb_func[ch](ch, meta, buf[ch], buf[ch]+meta.size_bytes);
+			stereo_cb_func[ch](ch, meta, buf[ch], buf[ch]+(buf_lens[ch]/2));
 		}
 	}
 	return NULL;

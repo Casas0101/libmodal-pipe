@@ -77,7 +77,7 @@ typedef struct camera_image_metadata_t
 	int32_t  frame_id;		///< iterator from 0++ starting from first frame when server starts on boot
 	int16_t  width;			///< image width in pixels
 	int16_t  height;		///< image height in bytes
-	int32_t  size_bytes;	///< size of the image, for stereo this is the size of just left or right
+	int32_t  size_bytes;	///< size of the image, for stereo this is the size of both L&R together
 	int32_t  stride;		///< bytes per row
 	int32_t  exposure_ns;	///< exposure in microseconds
 	int16_t  gain;			///< ISO gain (100, 200, 400, etc..)

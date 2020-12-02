@@ -60,7 +60,7 @@ extern "C" {
  * pipes exist on startup after improper shutdown. It can also be mounted inside
  * of docker images to share pipe data in/out of dockers.
  */
-#define MODAL_PIPE_DEFAULT_BASE_DIR	"/run/modal_pipes/"
+#define MODAL_PIPE_DEFAULT_BASE_DIR	"/run/mpa/"
 
 
 
