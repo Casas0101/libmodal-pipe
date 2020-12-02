@@ -45,13 +45,11 @@ extern "C" {
 #define SERVER_FLAG_EN_CONTROL_PIPE		(1<<0)
 
 
-// enum used to describe to the server the state of individual clients.
-typedef enum pipe_client_state_t{
-	CLIENT_UNINITIALIZED	= 0, // client doesnt exist yet, no request has been made.
-	CLIENT_INITIALIZED		= 1, // new pipe has been made for the client, but no data has been transfered yet
-	CLIENT_CONNECTED		= 2, // client has connected and has opened the pipe for reading
-	CLIENT_DISCONNECTED		= 3  // Server tried to write to the client but client didn't have the pipe open for reading
-} pipe_client_state_t;
+#define	CLIENT_UNINITIALIZED	0	// client doesnt exist yet, no request has been made.
+#define	CLIENT_INITIALIZED		1	// new pipe has been made for the client, but no data has been transfered yet
+#define	CLIENT_CONNECTED		2	// client has connected and has opened the pipe for reading
+#define	CLIENT_DISCONNECTED		3	// Server tried to write to the client but client didn't have the pipe open for reading
+
 
 
 /**
@@ -225,9 +223,9 @@ int pipe_server_send_to_client(int ch, int client_id, char* data, int bytes);
  * @param[in]  ch         The channel to check
  * @param[in]  client_id  The client id to check
  *
- * @return     The pipe client state, see pipe_client_state_t
+ * @return     The pipe client state, see CLIENT_CONNECTED etc
  */
-pipe_client_state_t pipe_server_get_client_state(int ch, int client_id);
+int pipe_server_get_client_state(int ch, int client_id);
 
 
 /**

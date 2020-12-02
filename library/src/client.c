@@ -30,6 +30,7 @@
  * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
  * POSSIBILITY OF SUCH DAMAGE.
  ******************************************************************************/
+//#define DEBUG // uncomment to enable debug prints
 
 #define _GNU_SOURCE
 #include <stdio.h>	// for fprintf
@@ -44,8 +45,6 @@
 
 #include <modal_pipe_client.h>
 #include "misc.h"
-
-// #define DEBUG // uncomment to enable debug prints
 
 #define N_CH		16	// arbitrary sensible limit
 #define MAX_NAMES	8	// arbitrary limit on number of duplicate names
@@ -85,12 +84,16 @@ static void* simple_helper_func(void* context)
 	int bytes_read;
 
 	// catch the SIGUSR1 signal which we use to quit the blocking read
-	struct sigaction sigusr_action = {.sa_handler=sigusr_cb};
-	sigaction(SIGUSR1, &sigusr_action, 0);
+	struct sigaction action;
+	action.sa_handler = sigusr_cb;
+	sigemptyset(&action.sa_mask);
+	action.sa_flags = 0;
+	sigaction(SIGUSR1, &action, NULL);
 
 	while(running_flag[ch]){
 		// read from pipe and immediately pass to user callback
 		bytes_read = read(data_fd[ch], buf[ch], buf_lens[ch]);
+		if(!running_flag[ch]) return NULL;
 		if(simple_cb_func[ch]) simple_cb_func[ch](ch, buf[ch], bytes_read);
 		// do a little error handling so the user doesn't have to.
 		if(bytes_read<=0){
@@ -119,12 +122,16 @@ static void* camera_helper_func(void* context)
 	camera_image_metadata_t meta;
 
 	// catch the SIGUSR1 signal which we use to quit the blocking read
-	struct sigaction sigusr_action = {.sa_handler=sigusr_cb};
-	sigaction(SIGUSR1, &sigusr_action, 0);
+	struct sigaction action;
+	action.sa_handler = sigusr_cb;
+	sigemptyset(&action.sa_mask);
+	action.sa_flags = 0;
+	sigaction(SIGUSR1, &action, NULL);
 
 	while(running_flag[ch]){
 		// first read the metadata
 		bytes_read = read(data_fd[ch], &meta, sizeof(camera_image_metadata_t));
+		if(!running_flag[ch]) return NULL;
 		if(bytes_read != sizeof(camera_image_metadata_t)){
 			if(errno==EINTR) break; // caught the interrupt signal (ctrl-c), exit loop
 			fprintf(stderr, "read returned %d, errno: %d, server likely disconnected\n", bytes_read, errno);
@@ -173,12 +180,16 @@ static void* stereo_helper_func(void* context)
 	camera_image_metadata_t meta;
 
 	// catch the SIGUSR1 signal which we use to quit the blocking read
-	struct sigaction sigusr_action = {.sa_handler=sigusr_cb};
-	sigaction(SIGUSR1, &sigusr_action, 0);
+	struct sigaction action;
+	action.sa_handler = sigusr_cb;
+	sigemptyset(&action.sa_mask);
+	action.sa_flags = 0;
+	sigaction(SIGUSR1, &action, NULL);
 
 	while(running_flag[ch]){
 		// first read the metadata
 		bytes_read = read(data_fd[ch], &meta, sizeof(camera_image_metadata_t));
+		if(!running_flag[ch]) return NULL;
 		if(bytes_read != sizeof(camera_image_metadata_t)){
 			if(errno==EINTR) break; // caught the interrupt signal (ctrl-c), exit loop
 			fprintf(stderr, "read returned %d, errno: %d, server likely disconnected\n", bytes_read, errno);
@@ -237,12 +248,16 @@ static void* point_cloud_helper_func(void* context)
 	point_cloud_metadata_t meta;
 
 	// catch the SIGUSR1 signal which we use to quit the blocking read
-	struct sigaction sigusr_action = {.sa_handler=sigusr_cb};
-	sigaction(SIGUSR1, &sigusr_action, 0);
+	struct sigaction action;
+	action.sa_handler = sigusr_cb;
+	sigemptyset(&action.sa_mask);
+	action.sa_flags = 0;
+	sigaction(SIGUSR1, &action, NULL);
 
 	while(running_flag[ch]){
 		// first read the metadata
 		bytes_read = read(data_fd[ch], &meta, sizeof(point_cloud_metadata_t));
+		if(!running_flag[ch]) return NULL;
 		if(bytes_read != sizeof(point_cloud_metadata_t)){
 			if(errno==EINTR) break; // caught the interrupt signal (ctrl-c), exit loop
 			fprintf(stderr, "read returned %d, errno: %d, server likely disconnected\n", bytes_read, errno);
@@ -386,18 +401,26 @@ int pipe_client_init_channel(int ch, char* dir, const char* name, int flags, int
 	}
 
 	// wait for new pipe to be created by the server
-	// timeout after 5 tries
+	// timeout after 1 second
+	const int attempts = 100;
 	int open_ctr=0;
 	while(1){
 		data_fd[ch] = open(data_path[ch], O_RDONLY);
 		if(data_fd[ch]>0) break;
-		if(open_ctr>5){
-			//fprintf(stderr, "ERROR in pipe_client_init_channel timeout waiting for server\n");
+		if(open_ctr>attempts){
+			if(control_fd[ch]){
+				close(control_fd[ch]);
+				control_fd[ch] = 0;
+			}
 			return PIPE_ERROR_TIMEOUT;
 		}
 		open_ctr++;
-		usleep(200000);
-	};
+		usleep(1000000/attempts);
+	}
+
+	#ifdef DEBUG
+	printf("connected after %d attempt(s)\n", open_ctr+1);
+	#endif
 
 	// all initialized now!
 	running_flag[ch] = 1;

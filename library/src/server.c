@@ -31,6 +31,8 @@
  * POSSIBILITY OF SUCH DAMAGE.
  ******************************************************************************/
 
+// #define DEBUG
+
 #define _GNU_SOURCE
 #include <stdio.h>		// for fprintf
 #include <stdlib.h>		// for malloc
@@ -62,7 +64,7 @@ static int		n_clients[N_CH];			// counter of data pipes in each channel
 static int		data_fd[N_CH][N_CLIENT];	// 2D array of all file descriptors for data pipes
 static char*	data_path[N_CH][N_CLIENT];	// store path of each data pipe to check for duplicates
 static char*	client_names[N_CH][N_CLIENT];	// store name of each client
-static pipe_client_state_t client_state[N_CH][N_CLIENT]; // keep track as clients connect and disconnect
+static int		client_state[N_CH][N_CLIENT]; // keep track as clients connect and disconnect
 
 // callback function pointers
 static void (*control_cb_func[N_CH])(int ch, char* string, int bytes);
@@ -436,8 +438,11 @@ int pipe_server_send_to_client(int ch, int client_id, char* data, int bytes)
 	// try a write
 	int result = write(data_fd[ch][client_id], data, bytes);
 
-	// debug print
-	//fprintf(stderr, "ch: %d id: %d result: %d errno: %d\n", ch, client_id, result, errno);
+	#ifdef DEBUG
+	fprintf(stderr, "write to ch: %d id: %d result: %d errno: %d\n", ch, client_id, result, errno);
+	if(result!=bytes) perror("write error");
+	fprintf(stderr, "client state is %d\n", client_state[ch][client_id]);
+	#endif
 
 	// decide the state of the client from the write value
 	if(result==bytes){
@@ -453,13 +458,14 @@ int pipe_server_send_to_client(int ch, int client_id, char* data, int bytes)
 		return -1;
 	}
 
-	// debug print, client disconnecting gives errno = EPIPE
-	//perror("write error:");
-
 	// if we got here, write threw a real error, most likely client disconnected
-	if(client_state[ch][client_id] == CLIENT_CONNECTED){
-		// debug print
-		//fprintf(stderr,"Client %s (id %d) disconnected from channel %d\n", client_names[ch][client_id], client_id, ch);
+	// TODO it's possible the CLIENT_INITIALIZED check should be replaced by a time
+	// since initialization since the client may just still be opening the pipe for read
+	if(client_state[ch][client_id] == CLIENT_CONNECTED ||
+		client_state[ch][client_id] == CLIENT_INITIALIZED){
+		#ifdef DEBUG
+		fprintf(stderr,"Client %s (id %d) disconnected from channel %d\n", client_names[ch][client_id], client_id, ch);
+		#endif
 		client_state[ch][client_id] = CLIENT_DISCONNECTED;
 		// delete the pipe indicating to other clients they can request this name
 		data_fd[ch][client_id]=0;
@@ -473,7 +479,7 @@ int pipe_server_send_to_client(int ch, int client_id, char* data, int bytes)
 }
 
 
-pipe_client_state_t pipe_server_get_client_state(int ch, int client_id)
+int pipe_server_get_client_state(int ch, int client_id)
 {
 	if(ch<0 || ch>=N_CH){
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);

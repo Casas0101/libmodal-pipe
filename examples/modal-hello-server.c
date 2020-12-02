@@ -42,11 +42,11 @@
 #include <modal_start_stop.h>
 #include <modal_pipe_server.h>
 
-#define PROCESS_NAME	"voxl-hello-server" // name of pid file
+#define PROCESS_NAME	"modal-hello-server" // name of pid file
 
 // this is the directory used by the voxl-hello-server for named pipes
-#define CHANNEL1_DIR	(MODAL_PIPE_DEFAULT_BASE_DIR "voxl-hello/")
-#define CHANNEL2_DIR	(MODAL_PIPE_DEFAULT_BASE_DIR "voxl-hello2/")
+#define CHANNEL1_DIR	(MODAL_PIPE_DEFAULT_BASE_DIR "hello/")
+#define CHANNEL2_DIR	(MODAL_PIPE_DEFAULT_BASE_DIR "hello2/")
 
 // local vars
 static int debug_en;
@@ -57,9 +57,9 @@ static int second_ch_en;
 static void __print_usage(void)
 {
 	printf("\n\
-voxl-hello-server usually runs as a systemd background service. However, for debug\n\
+modal-hello-server usually runs as a systemd background service. However, for debug\n\
 purposes it can be started from the command line manually with any of the following\n\
-debug options. When started from the command line, voxl-hello-server will automatically\n\
+debug options. When started from the command line, modal-hello-server will automatically\n\
 stop the background service so you don't have to stop it manually\n\
 \n\
 -d, --debug                 print debug info\n\

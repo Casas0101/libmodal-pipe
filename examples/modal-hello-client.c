@@ -41,14 +41,14 @@
 
 
 // this is the directory used by the voxl-hello-server for named pipes
-#define CHANNEL1_DIR	(MODAL_PIPE_DEFAULT_BASE_DIR "voxl-hello/")
-#define CHANNEL2_DIR	(MODAL_PIPE_DEFAULT_BASE_DIR "voxl-hello2/")
+#define CHANNEL1_DIR	(MODAL_PIPE_DEFAULT_BASE_DIR "hello/")
+#define CHANNEL2_DIR	(MODAL_PIPE_DEFAULT_BASE_DIR "hello2/")
 
 // you may need a larger buffer for your application!
 #define PIPE_READ_BUF_SIZE	1024
 
 static int second_ch_en = 0;	// set with --second_channel argument
-static char name[128] = "test";	// Change with --name argument
+#define CLIENT_NAME	"modal-hello-client"
 
 
 static void __print_usage(void)
@@ -141,33 +141,42 @@ int main(int argc, char* argv[])
 	// quitting without cleanup up the pipe can result in the pipe staying
 	// open and overflowing, so always cleanup properly!!!
 	enable_signal_handler();
+	main_running = 1;
 
 	// request a new pipe from the server and assign callback
-	ret = pipe_client_init_channel(0, CHANNEL1_DIR, name,
+	ret = pipe_client_init_channel(0, CHANNEL1_DIR, CLIENT_NAME,
 							EN_PIPE_CLIENT_SIMPLE_HELPER, PIPE_READ_BUF_SIZE);
 	if(ret){
+		fprintf(stderr, "ERROR opening primary channel:\n");
 		pipe_client_print_error(ret);
+		if(ret==PIPE_ERROR_SERVER_NOT_AVAILABLE){
+			fprintf(stderr, "make sure to start modal-hello-server first!\n");
+		}
 		return -1;
 	}
 	pipe_client_set_simple_helper_cb(0, data_cb);
 
 	// optionally start second channel
 	if(second_ch_en){
-		ret = pipe_client_init_channel(1, CHANNEL2_DIR, name,
+		ret = pipe_client_init_channel(1, CHANNEL2_DIR, CLIENT_NAME,
 							EN_PIPE_CLIENT_SIMPLE_HELPER, PIPE_READ_BUF_SIZE);
 		if(ret){
+			fprintf(stderr, "ERROR opening second channel:\n");
 			pipe_client_print_error(ret);
+			if(ret==PIPE_ERROR_SERVER_NOT_AVAILABLE){
+				fprintf(stderr, "make sure to start modal-hello-server with the -s argument\n");
+			}
 			return -1;
 		}
 		pipe_client_set_simple_helper_cb(1, data_cb);
 	}
 
 	// send a hello message back to server for fun
+	printf("sending hello to server control pipe\n");
 	pipe_client_send_control_cmd(0, "hello from client!");
 	if(second_ch_en) pipe_client_send_control_cmd(0, "hello from client!");
 
 	// keep going until signal handler sets the main_running flag to 0
-	main_running = 1;
 	while(main_running) usleep(500000);
 
 	// all done, signal pipe read threads to stop

@@ -41,8 +41,8 @@
 
 
 // this is the directory used by the voxl-hello-server for named pipes
-#define CHANNEL1_PATH	(MODAL_PIPE_DEFAULT_BASE_DIR "voxl-hello-sink")
-#define CHANNEL2_PATH	(MODAL_PIPE_DEFAULT_BASE_DIR "voxl-hello-sink2")
+#define CHANNEL1_PATH	(MODAL_PIPE_DEFAULT_BASE_DIR "hello-sink")
+#define CHANNEL2_PATH	(MODAL_PIPE_DEFAULT_BASE_DIR "hello-sink2")
 
 // you may need a larger buffer for your application!
 #define PIPE_READ_BUF_SIZE	1024
@@ -71,7 +71,7 @@ int main()
 	pipe_sink_set_data_cb(1, data_cb);
 
 
-	printf("done initializing try the following commands:\n");
+	printf("done initializing, try the following commands:\n");
 	printf("echo hello > %s\n", CHANNEL1_PATH);
 	printf("echo hello > %s\n", CHANNEL2_PATH);
 
