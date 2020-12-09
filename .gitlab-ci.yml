@@ -1,12 +1,12 @@
 before_script:
-  - git clone -q --depth 1 https://gitlab.com/voxl-public/ci-tools.git
+  - git clone -q --depth 1 https://gitlab.com/voxl-public/utilities/ci-tools
 
 include:
-  - project: 'voxl-public/ci-tools' 
+  - project: 'voxl-public/utilities/ci-tools'
     file: '/pipeline-configs/.build-voxl-emulator.yml'
-  - project: 'voxl-public/ci-tools' 
+  - project: 'voxl-public/utilities/ci-tools'
     file: '/pipeline-configs/.deploy-dev.yml'
-  - project: 'voxl-public/ci-tools' 
+  - project: 'voxl-public/utilities/ci-tools'
     file: '/pipeline-configs/.deploy-stable.yml'
 
 variables:
