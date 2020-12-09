@@ -131,6 +131,74 @@ void pipe_client_print_error(int e);
 
 
 /**
+ * @brief      Fetch the number of bytes available to read from the pipe.
+ *
+ *
+ *             This is useful to check to see if a client is falling behind and
+ *             needs to dump data to catch up. E.g. when doing heavy processing
+ *             on camera frames.
+ *
+ *             There is an equivalent function pipe_server_bytes_in_pipe() to
+ *             allow servers to check this information too.
+ *
+ * @param[in]  ch    channel to check
+ *
+ * @return     # bytes available to read or -1 on error
+ */
+int pipe_client_bytes_in_pipe(int ch);
+
+
+/**
+ * @brief      Fetch the current size (capacity) of the pipe for a given
+ *             channel.
+ *
+ *             Pipes usually default to 64k depending on your platform. This may
+ *             be too small for some applications, particularly camera frames.
+ *
+ *             There is an equivalent function pipe_server_get_pipe_size() to
+ *             allow servers to check this information too.
+ *
+ * @param[in]  ch    channel to check
+ *
+ * @return     size of pipe in bytes, or -1 on error
+ */
+int pipe_client_get_pipe_size(int ch);
+
+/**
+ * @brief      Set the size of a pipe for a given channel.
+ *
+ *             A client can (and should!) increase the pipe size in cases where
+ *             they need more buffering. Servers may also increase the pipe size
+ *             if they see fit.
+ *
+ *             Pipes behave like FIFO buffers and can store data until ready to
+ *             be read by the client. Root can set the pipe size up to 256MiB on
+ *             most Linux systems. Normal users can usually set the pipe size up
+ *             to 1MiB, but processes usually run as root on VOXL
+ *
+ *             This function returns the new size of the pipe after attempting
+ *             to set it to a new desired size. Usually the kernel will
+ *             "round up" to the next exponent of 2 so you may get a pipe size
+ *             that's larger than requested. If you request a size that's too
+ *             large and the kernel rejects the request, then the pipe size will
+ *             remain the same and that existing size will be returned. You
+ *             should therefore error-check by seeing if the return value is <
+ *             the desired size.
+ *
+ *             Since the kernel will round-up anyway, you might as well just
+ *             request a nice even size, e.g. 1,2,4,8,16,32,64,128, or 256Mib.
+ *
+ *             e.g. to set the pipe size to 16MiB use size_bytes = 16*1024*1024;
+ *
+ * @param[in]  ch          channel to set
+ * @param[in]  size_bytes  The desired pipe size in bytes
+ *
+ * @return     new size of the pipe or -1 on error.
+ */
+int pipe_client_set_pipe_size(int ch, int size_bytes);
+
+
+/**
  * @brief      assign a callback function to be called when new data is read by
  *             the simple helper thread.
  *

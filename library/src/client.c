@@ -32,10 +32,11 @@
  ******************************************************************************/
 //#define DEBUG // uncomment to enable debug prints
 
-#define _GNU_SOURCE
+#define _GNU_SOURCE // for pthread_timed_join, F_GETPIPE_SZ, and F_SETPIPE_SZ
 #include <stdio.h>	// for fprintf
 #include <unistd.h>	// for read() & write()
 #include <errno.h>	// to check error in read() and write()
+#include <sys/ioctl.h>
 #include <fcntl.h>	// for O_WRONLY & O_RDONLY
 #include <string.h>	// for strlen()
 #include <stdlib.h>	// for malloc
@@ -505,6 +506,67 @@ void pipe_client_print_error(int e)
 		fprintf(stderr, "ERROR: Invalid Argument\n");
 	}
 	return;
+}
+
+
+int pipe_client_bytes_in_pipe(int ch)
+{
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
+		return -1;
+	}
+	if(!data_fd[ch]){
+		fprintf(stderr, "ERROR in %s, channel %d not initialized yet\n", __FUNCTION__, ch);
+		return -1;
+	}
+
+	int n_bytes;
+	if(ioctl(data_fd[ch], FIONREAD, &n_bytes)){
+		perror("ERROR in pipe_client_bytes_in_pipe");
+		return -1;
+	}
+	return n_bytes;
+}
+
+
+int pipe_client_get_pipe_size(int ch)
+{
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
+		return -1;
+	}
+	if(!data_fd[ch]){
+		fprintf(stderr, "ERROR in %s, channel %d not initialized yet\n", __FUNCTION__, ch);
+		return -1;
+	}
+	return fcntl(data_fd[ch], F_GETPIPE_SZ);
+}
+
+
+int pipe_client_set_pipe_size(int ch, int size_bytes)
+{
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
+		return -1;
+	}
+	if(!data_fd[ch]){
+		fprintf(stderr, "ERROR in %s, channel %d not initialized yet\n", __FUNCTION__, ch);
+		return -1;
+	}
+
+	errno = 0;
+	int new_size = fcntl(data_fd[ch], F_SETPIPE_SZ, size_bytes);
+	if(new_size<size_bytes){
+		perror("ERROR failed to set pipe size");
+		if(errno == EPERM){
+			fprintf(stderr, "You may need to be root to make a pipe that big\n");
+		}
+		// if fcntl fails, it may return 0 instead of the actual size, so fetch
+		// the new size and return that instead.
+		return pipe_client_get_pipe_size(ch);
+	}
+	// if fcntl was successful it returned the new size in bytes, so return it
+	return new_size;
 }
 
 
