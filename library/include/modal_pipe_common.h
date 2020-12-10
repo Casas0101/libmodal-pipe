@@ -45,15 +45,15 @@ extern "C" {
  * for consistency. For example, the imu server would make two channels with two
  * directories in this base dir, one for each imu0 and imu1
  *
- * - /run/modal_pipes/imu0/
- * - /run/modal_pipes/imu1/
+ * - /run/mpa/imu0/
+ * - /run/mpa/imu1/
  *
  * The camera server would then share the base dir, making a new dir for each of
  * the cameras:
  *
- * - /run/modal_pipes/tracking0/
- * - /run/modal_pipes/stereo0/
- * - /run/modal_pipes/hires0/
+ * - /run/mpa/tracking/
+ * - /run/mpa/stereo/
+ * - /run/mpa/hires/
  *
  * This base directory is chosen because it only exists in memory, not on the
  * disk. It is also NOT preserved between reboots, ensuring no remnants of old

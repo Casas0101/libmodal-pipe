@@ -131,6 +131,44 @@ void pipe_client_print_error(int e);
 
 
 /**
+ * @brief      take a partial (or full) pipe directory string, and write out the
+ *             full and correct version
+ *
+ *             pipe_client_init_channel expects a full directory path ending in
+ *             '/' containing the pipe channel it should subscribe to. For
+ *             example, the path to the imu0 channel the voxl-imu-server
+ *             publishes is: /run/mpa/imu0/
+ *
+ *             However, a user may just want to provide the short name "imu0" or
+ *             "imu0/" as a command line argument to a program such as
+ *             voxl-test-imu. In this case, it's up to voxl-test-imu to parse
+ *             that command line argument and construct the full path. A user
+ *             might also want to specify a full path to somewhere other than
+ *             /run/mpa/. This helper function provides this function and can be
+ *             used while parsing arguments as follows:
+ *
+ *             char pipe_path[128] pipe_client_contruct_full_path(optarg,
+ *             pipe_path);
+ *
+ *             Examples of input > output behavior
+ *
+ *             imu0     > /run/mpa/imu0/ imu0/    > /run/mpa/imu0/ /foo/bar >
+ *             /foo/bar/ /foo     > /foo/
+ *
+ *             This does not guarantee the path exists, it only formats the
+ *             string. Try to init the channel with pipe_client_init_channel to
+ *             see if it's active. This function may fail if the string pointers
+ *             are NULL or an empty string is provided
+ *
+ * @param      in    input string
+ * @param      out   pointer to pre-allocated memory to write the result to
+ *
+ * @return     0 on success, -1 on failure
+ */
+int pipe_client_construct_full_path(char* in, char* out);
+
+
+/**
  * @brief      Fetch the number of bytes available to read from the pipe.
  *
  *

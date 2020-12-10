@@ -509,6 +509,43 @@ void pipe_client_print_error(int e)
 }
 
 
+int pipe_client_construct_full_path(char* in, char* out)
+{
+	if(in==NULL || out==NULL){
+		fprintf(stderr, "ERROR in %s, received NULL pointer\n", __FUNCTION__);
+		return -1;
+	}
+
+	int len = strlen(in);
+
+	// TODO test for more edge cases
+	if(len<1){
+		fprintf(stderr, "ERROR in %s, recevied empty string\n", __FUNCTION__);
+		return -1;
+	}
+	if(len==1 && in[0]=='/'){
+		fprintf(stderr, "ERROR in %s, pipe path can't just be root '/'\n", __FUNCTION__);
+		return -1;
+	}
+
+	// if user didn't provide a full path starting with '/' then prepend the
+	// default path and write out, recording the new length.
+	if(in[0]!='/'){
+		len = sprintf(out,"%s%s", MODAL_PIPE_DEFAULT_BASE_DIR, in);
+	}
+	// otherwise just write out the full path provided
+	else len = sprintf(out,"%s", in);
+
+	// make sure the path ends in '/' since it should be a directory
+	if(out[len-1]!='/'){
+		out[len]='/';
+		out[len+1]=0;
+	}
+
+	return 0;
+}
+
+
 int pipe_client_bytes_in_pipe(int ch)
 {
 	if(ch<0 || ch>=N_CH){

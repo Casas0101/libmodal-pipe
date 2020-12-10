@@ -106,6 +106,117 @@ int pipe_server_add_client(int ch, const char* name);
 
 
 /**
+ * @brief      set the default pipe size that will be created when a new client
+ *             connects to the specified channel.
+ *
+ *             The linux kernel makes pipes 64k long by default which is too
+ *             small for high-data applications such as sending cameras frames.
+ *             Servers which send large data packets should create pipes for
+ *             clients with a more reasonable size settable by this function.
+ *             Pipes can be resized later on a per-client basis with
+ *             pipe_server_set_pipe_size(int ch, int client_id);
+ *
+ *             Pipes usually default to 64k depending on your platform. This may
+ *             be too small for some applications, particularly camera frames.
+ *
+ *             There is an equivalent function pipe_client_get_pipe_size() to
+ *             allow clients to check this information too.
+ *
+ *             Usually the kernel will "round up" to the next exponent of 2 so
+ *             you may get a pipe size that's larger than requested. If you
+ *             request a size that's too large and the kernel rejects the
+ *             request, then the pipe size will remain the same. The linux
+ *             kernel seems to set a limit at 256MiB but you shouldn't need a
+ *             pipe that big. 4MiB is reasonable for sending VGA image streams,
+ *             16MiB is reasonable for sending 4k images.
+ *
+ *             Since the kernel will round-up anyway, you might as well just
+ *             request a nice even size, e.g. 1,2,4,8,16,32,64,128, or 256Mib.
+ *
+ *             e.g. to set the pipe size to 16MiB use size_bytes = 16*1024*1024;
+ *
+ *             Set size_bytes=0 to disable setting the pipe size and let the
+ *             kernel make pipes with the kernel default (usually 64k).
+ *
+ * @param[in]  ch    channel to set the default for.
+ *
+ * @return     0 on success, -1 on failure. Note that this function will succeed
+ *             in setting the default to an unreasonable value, but this doens't
+ *             mean the kernel will respect that number and let the pipes be
+ *             resized as expected.
+ */
+int pipe_server_set_default_pipe_size(int ch, int size_bytes);
+
+
+/**
+ * @brief      Fetch the number of bytes already in the pipe waiting to be read
+ *             by the client.
+ *
+ *
+ *             This is useful to check to see if a client is falling behind and
+ *             needs to dump data to catch up. E.g. when doing heavy processing
+ *             on camera frames.
+ *
+ *             There is an equivalent function pipe_client_bytes_in_pipe() to
+ *             allow clients to check this information too.
+ *
+ * @param[in]  ch         channel to check
+ * @param[in]  client_id  The client id
+ *
+ * @return     # bytes available to read or -1 on error
+ */
+int pipe_server_bytes_in_pipe(int ch, int client_id);
+
+
+/**
+ * @brief      Fetch the current size (capacity) of the pipe for a given channel
+ *             and client.
+ *
+ * @param[in]  ch         channel to check
+ * @param[in]  client_id  The client id
+ *
+ * @return     size of pipe in bytes, or -1 on error
+ */
+int pipe_server_get_pipe_size(int ch, int client_id);
+
+
+/**
+ * @brief      Set the size of a pipe for a given channel and client.
+ *
+ *             A client can (and should!) increase the pipe size in cases where
+ *             they need more buffering. Servers may also increase the pipe size
+ *             if they see fit. Generally servers should do this through the
+ *             pipe_server_set_default_pipe_size(int ch) function instead.
+ *
+ *             Pipes behave like FIFO buffers and can store data until ready to
+ *             be read by the client. Root can set the pipe size up to 256MiB on
+ *             most Linux systems. Normal users can usually set the pipe size up
+ *             to 1MiB, but processes usually run as root on VOXL
+ *
+ *             This function returns the new size of the pipe after attempting
+ *             to set it to a new desired size. Usually the kernel will
+ *             "round up" to the next exponent of 2 so you may get a pipe size
+ *             that's larger than requested. If you request a size that's too
+ *             large and the kernel rejects the request, then the pipe size will
+ *             remain the same and that existing size will be returned. You
+ *             should therefore error-check by seeing if the return value is <
+ *             the desired size.
+ *
+ *             Since the kernel will round-up anyway, you might as well just
+ *             request a nice even size, e.g. 1,2,4,8,16,32,64,128, or 256Mib.
+ *
+ *             e.g. to set the pipe size to 16MiB use size_bytes = 16*1024*1024;
+ *
+ * @param[in]  ch         channel to set
+ * @param[in]  client_id  The client id
+ * @param[in]  size_bytes  The desired pipe size in bytes
+ *
+ * @return     new size of the pipe or -1 on error.
+ */
+int pipe_server_set_pipe_size(int ch, int client_id, int size_bytes);
+
+
+/**
  * @brief      assign a callback function to be called when a message is
  *             received on a control pipe
  *
