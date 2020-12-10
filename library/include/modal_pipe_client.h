@@ -131,6 +131,112 @@ void pipe_client_print_error(int e);
 
 
 /**
+ * @brief      take a partial (or full) pipe directory string, and write out the
+ *             full and correct version
+ *
+ *             pipe_client_init_channel expects a full directory path ending in
+ *             '/' containing the pipe channel it should subscribe to. For
+ *             example, the path to the imu0 channel the voxl-imu-server
+ *             publishes is: /run/mpa/imu0/
+ *
+ *             However, a user may just want to provide the short name "imu0" or
+ *             "imu0/" as a command line argument to a program such as
+ *             voxl-test-imu. In this case, it's up to voxl-test-imu to parse
+ *             that command line argument and construct the full path. A user
+ *             might also want to specify a full path to somewhere other than
+ *             /run/mpa/. This helper function provides this function and can be
+ *             used while parsing arguments as follows:
+ *
+ *             char pipe_path[128] pipe_client_contruct_full_path(optarg,
+ *             pipe_path);
+ *
+ *             Examples of input > output behavior
+ *
+ *             imu0     > /run/mpa/imu0/ imu0/    > /run/mpa/imu0/ /foo/bar >
+ *             /foo/bar/ /foo     > /foo/
+ *
+ *             This does not guarantee the path exists, it only formats the
+ *             string. Try to init the channel with pipe_client_init_channel to
+ *             see if it's active. This function may fail if the string pointers
+ *             are NULL or an empty string is provided
+ *
+ * @param      in    input string
+ * @param      out   pointer to pre-allocated memory to write the result to
+ *
+ * @return     0 on success, -1 on failure
+ */
+int pipe_client_construct_full_path(char* in, char* out);
+
+
+/**
+ * @brief      Fetch the number of bytes available to read from the pipe.
+ *
+ *
+ *             This is useful to check to see if a client is falling behind and
+ *             needs to dump data to catch up. E.g. when doing heavy processing
+ *             on camera frames.
+ *
+ *             There is an equivalent function pipe_server_bytes_in_pipe() to
+ *             allow servers to check this information too.
+ *
+ * @param[in]  ch    channel to check
+ *
+ * @return     # bytes available to read or -1 on error
+ */
+int pipe_client_bytes_in_pipe(int ch);
+
+
+/**
+ * @brief      Fetch the current size (capacity) of the pipe for a given
+ *             channel.
+ *
+ *             Pipes usually default to 64k depending on your platform. This may
+ *             be too small for some applications, particularly camera frames.
+ *
+ *             There is an equivalent function pipe_server_get_pipe_size() to
+ *             allow servers to check this information too.
+ *
+ * @param[in]  ch    channel to check
+ *
+ * @return     size of pipe in bytes, or -1 on error
+ */
+int pipe_client_get_pipe_size(int ch);
+
+/**
+ * @brief      Set the size of a pipe for a given channel.
+ *
+ *             A client can (and should!) increase the pipe size in cases where
+ *             they need more buffering. Servers may also increase the pipe size
+ *             if they see fit.
+ *
+ *             Pipes behave like FIFO buffers and can store data until ready to
+ *             be read by the client. Root can set the pipe size up to 256MiB on
+ *             most Linux systems. Normal users can usually set the pipe size up
+ *             to 1MiB, but processes usually run as root on VOXL
+ *
+ *             This function returns the new size of the pipe after attempting
+ *             to set it to a new desired size. Usually the kernel will
+ *             "round up" to the next exponent of 2 so you may get a pipe size
+ *             that's larger than requested. If you request a size that's too
+ *             large and the kernel rejects the request, then the pipe size will
+ *             remain the same and that existing size will be returned. You
+ *             should therefore error-check by seeing if the return value is <
+ *             the desired size.
+ *
+ *             Since the kernel will round-up anyway, you might as well just
+ *             request a nice even size, e.g. 1,2,4,8,16,32,64,128, or 256Mib.
+ *
+ *             e.g. to set the pipe size to 16MiB use size_bytes = 16*1024*1024;
+ *
+ * @param[in]  ch          channel to set
+ * @param[in]  size_bytes  The desired pipe size in bytes
+ *
+ * @return     new size of the pipe or -1 on error.
+ */
+int pipe_client_set_pipe_size(int ch, int size_bytes);
+
+
+/**
  * @brief      assign a callback function to be called when new data is read by
  *             the simple helper thread.
  *

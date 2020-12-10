@@ -70,7 +70,7 @@ extern "C" {
 
 /**
  * This is the data structure that imu servers should make available to clients
- * on the data pipe.
+ * on the data pipe. (40 bytes long)
  */
 typedef struct imu_data_t{
 	uint32_t magic_number;  ///< Set to IMU_IMAGE_MAGIC_NUMBER for frame syncing
@@ -79,6 +79,29 @@ typedef struct imu_data_t{
 	float temp_c;           ///< temp in C, IMU_INVALID_TEMPERATURE_VALUE if no thermometer present
 	uint64_t timestamp_ns;  ///< timestamp in nanoseconds, uses system clock_monotonic
 } __attribute__((packed)) imu_data_t;
+
+
+
+/**
+ * You don't have to use this read buffer size, but it is HIGHLY
+ * recommended to use a multiple of the packet size so that you never read a
+ * partial packet which would throw the reader out of sync. Here we use a nice
+ * number of 400 packets which is perhaps more than necessary but only takes a
+ * little under 16K of memory which is minimal.
+ *
+ * Note this is NOT the size of the pipe which can hold much more. This is just
+ * the read buffer size allocated on the heap into which data from the pipe is
+ * read.
+ */
+#define IMU_RECOMMENDED_READ_BUF_SIZE	(sizeof(imu_data_t) * 400)
+
+
+/**
+ * We recommend IMU servers use a 128k pipe size. This means every client would
+ * get their own buffer of over 6.5 seconds of IMU data at 500hz. Clients can
+ * increase this buffer if they wish. voxl-imu-server uses this as its default.
+ */
+#define IMU_RECOMMENDED_PIPE_SIZE	(128 * 1024)
 
 
 /**

@@ -37,6 +37,10 @@
 #include <stdint.h>
 
 
+////////////////////////////////////////////////////////////////////////////////
+// 4DOF pose
+////////////////////////////////////////////////////////////////////////////////
+
 /**
  * Unique 32-bit number used to signal the beginning of a data packet while
  * parsing a data stream. If this were to be cast as a float it would have a
@@ -62,6 +66,8 @@
  *
  * Yaw follows the right hand rule, e.g. positive yaw indicates rotation of the
  * body to the right about the Z axis. Yaw should be in +-PI
+ *
+ * This packet is 44 bytes long
  */
 typedef struct pose_4dof_t{
 	uint32_t magic_number;	///< Unique 32-bit number used to signal the beginning of a packet while parsing a data stream.
@@ -69,6 +75,29 @@ typedef struct pose_4dof_t{
 	double p[3];			///< meters
 	double yaw;				///< radians, between +- PI
 } __attribute__((packed)) pose_4dof_t;
+
+
+/**
+ * You don't have to use this read buffer size, but it is HIGHLY recommended to
+ * use a multiple of the packet size so that you never read a partial packet
+ * which would throw the reader out of sync. Here we use 93 packets which is
+ * perhaps more than necessary but only takes a little under 1 page of memory
+ * which is minimal.
+ *
+ * Note this is NOT the size of the pipe which can hold much more. This is just
+ * the read buffer size allocated on the heap into which data from the pipe is
+ * read.
+ */
+#define POSE_4DOF_RECOMMENDED_READ_BUF_SIZE	(sizeof(pose_4dof_t) * 93)
+
+
+/**
+ * We recommend pose servers use a 64k pipe size. This means every client would
+ * get their own buffer of 49 seconds of data at 30hz. Clients can
+ * increase this buffer if they wish.
+ * 64K is also the Linux Kernel default pipe size.
+ */
+#define POSE_4DOF_RECOMMENDED_PIPE_SIZE	(64 * 1024)
 
 
 /**
@@ -138,6 +167,9 @@ static inline pose_4dof_t* modal_pose_4dof_validate_pipe_data(char* data, int by
 
 
 
+////////////////////////////////////////////////////////////////////////////////
+// 6DOF pose with velocity
+////////////////////////////////////////////////////////////////////////////////
 
 /**
  * Unique 32-bit number used to signal the beginning of a data packet while
@@ -149,13 +181,14 @@ static inline pose_4dof_t* modal_pose_4dof_validate_pipe_data(char* data, int by
  */
 #define POSE_VEL_6DOF_MAGIC_NUMBER (0x564F584C)
 
+
 /**
- * position and velocity in 6DOF
+ * Position and velocity in 6DOF, this is basically a stripped down VIO packet.
  *
  * This is how voxl-vision-px4 publishes the position and velocity of the drone
  * body in both local and fixed frame.
  *
- * This is basically a stripped down VIO packet.
+ * Packet is 84 bytes long.
  */
 typedef struct pose_vel_6dof_t{
 	uint32_t magic_number;         ///< Unique 32-bit number used to signal the beginning of a packet while parsing a data stream.
@@ -167,7 +200,27 @@ typedef struct pose_vel_6dof_t{
 } __attribute__((packed)) pose_vel_6dof_t;
 
 
+/**
+ * You don't have to use this read buffer size, but it is HIGHLY recommended to
+ * use a multiple of the packet size so that you never read a partial packet
+ * which would throw the reader out of sync. Here we use 48 packets which is
+ * perhaps more than necessary but only takes a little under 1 page of memory
+ * which is minimal.
+ *
+ * Note this is NOT the size of the pipe which can hold much more. This is just
+ * the read buffer size allocated on the heap into which data from the pipe is
+ * read.
+ */
+#define POSE_4DOF_RECOMMENDED_READ_BUF_SIZE	(sizeof(pose_vel_6dof_t) * 48)
 
+
+/**
+ * We recommend pose servers use a 64k pipe size. This means every client would
+ * get their own buffer of 26 seconds of data at 30hz. Clients can
+ * increase this buffer if they wish.
+ * 64K is also the Linux Kernel default pipe size.
+ */
+#define POSE_4DOF_RECOMMENDED_PIPE_SIZE	(64 * 1024)
 
 
 /**

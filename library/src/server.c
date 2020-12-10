@@ -38,6 +38,7 @@
 #include <stdlib.h>		// for malloc
 #include <unistd.h>		// for read() & write()
 #include <errno.h>		// to check error in read() and write()
+#include <sys/ioctl.h>
 #include <fcntl.h>		// for O_WRONLY & O_RDONLY
 #include <string.h>		// for strlen()
 #include <sys/stat.h>	// for mkfifo()
@@ -54,17 +55,18 @@
 #define N_CH		16	// arbitrary sensible limit
 #define N_CLIENT	16	// arbitrary sensible limit
 
-static int		running_flag[N_CH];			// each index set to 1 once a channel is running
-static char*	channel_base_dir[N_CH];		// string containing base directory for each channel
-static char*	request_path[N_CH];			// string containing request pipe path for each channel
-static char*	control_path[N_CH];			// string containing control pipe path for each channel
-static int		request_fd[N_CH];			// one request pipe per channel, store fd here
-static int		control_fd[N_CH];			// one control pipe per channel, store fd here
-static int		n_clients[N_CH];			// counter of data pipes in each channel
-static int		data_fd[N_CH][N_CLIENT];	// 2D array of all file descriptors for data pipes
-static char*	data_path[N_CH][N_CLIENT];	// store path of each data pipe to check for duplicates
+static int		running_flag[N_CH];				// each index set to 1 once a channel is running
+static char*	channel_base_dir[N_CH];			// string containing base directory for each channel
+static char*	request_path[N_CH];				// string containing request pipe path for each channel
+static char*	control_path[N_CH];				// string containing control pipe path for each channel
+static int		request_fd[N_CH];				// one request pipe per channel, store fd here
+static int		control_fd[N_CH];				// one control pipe per channel, store fd here
+static int		n_clients[N_CH];				// counter of data pipes in each channel
+static int		data_fd[N_CH][N_CLIENT];		// 2D array of all file descriptors for data pipes
+static char*	data_path[N_CH][N_CLIENT];		// store path of each data pipe to check for duplicates
 static char*	client_names[N_CH][N_CLIENT];	// store name of each client
-static int		client_state[N_CH][N_CLIENT]; // keep track as clients connect and disconnect
+static int		client_state[N_CH][N_CLIENT];	// keep track as clients connect and disconnect
+static int		default_size[N_CH];				// 0 means use the kernel default, otherwise use this
 
 // callback function pointers
 static void (*control_cb_func[N_CH])(int ch, char* string, int bytes);
@@ -362,9 +364,104 @@ int pipe_server_add_client(int ch, const char* name)
 	data_fd[ch][new_client_id] = fd;
 	client_state[ch][new_client_id] = CLIENT_INITIALIZED;
 
+	// set default pipe size if set
+	if(default_size[ch]>0){
+		pipe_server_set_pipe_size(ch, new_client_id, default_size[ch]);
+	}
+
 	return new_client_id;
 }
 
+
+int pipe_server_set_default_pipe_size(int ch, int size_bytes)
+{
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
+		return -1;
+	}
+	if(size_bytes<0){
+		fprintf(stderr, "ERROR in %s, size_bytes must be >=0\n", __FUNCTION__);
+		return -1;
+	}
+	if(size_bytes>(256*1024*1024)){
+		fprintf(stderr, "WARNING in %s, trying to set default pipe size >256MiB probably won't work\n", __FUNCTION__);
+	}
+	default_size[ch] = size_bytes;
+	return 0;
+}
+
+
+int pipe_server_bytes_in_pipe(int ch, int client_id)
+{
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
+		return -1;
+	}
+	if(client_id<0 || client_id>=N_CLIENT){
+		fprintf(stderr, "ERROR in %s, client_id should be between 0 & %d\n", __FUNCTION__, N_CLIENT-1);
+		return -1;
+	}
+	if(!data_fd[ch][client_id]){
+		fprintf(stderr, "ERROR in %s, channel %d client %d not initialized yet\n", __FUNCTION__, ch, client_id);
+		return -1;
+	}
+
+	int n_bytes;
+	if(ioctl(data_fd[ch][client_id], FIONREAD, &n_bytes)){
+		perror("ERROR in pipe_client_bytes_in_pipe");
+		return -1;
+	}
+	return n_bytes;
+}
+
+
+int pipe_server_get_pipe_size(int ch, int client_id)
+{
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
+		return -1;
+	}
+	if(client_id<0 || client_id>=N_CLIENT){
+		fprintf(stderr, "ERROR in %s, client_id should be between 0 & %d\n", __FUNCTION__, N_CLIENT-1);
+		return -1;
+	}
+	if(!data_fd[ch][client_id]){
+		fprintf(stderr, "ERROR in %s, channel %d client %d not initialized yet\n", __FUNCTION__, ch, client_id);
+		return -1;
+	}
+	return fcntl(data_fd[ch][client_id], F_GETPIPE_SZ);
+}
+
+
+int pipe_server_set_pipe_size(int ch, int client_id, int size_bytes)
+{
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
+		return -1;
+	}
+	if(client_id<0 || client_id>=N_CLIENT){
+		fprintf(stderr, "ERROR in %s, client_id should be between 0 & %d\n", __FUNCTION__, N_CLIENT-1);
+		return -1;
+	}
+	if(!data_fd[ch][client_id]){
+		fprintf(stderr, "ERROR in %s, channel %d client %d not initialized yet\n", __FUNCTION__, ch, client_id);
+		return -1;
+	}
+
+	errno = 0;
+	int new_size = fcntl(data_fd[ch][client_id], F_SETPIPE_SZ, size_bytes);
+	if(new_size<size_bytes){
+		perror("ERROR failed to set pipe size");
+		if(errno == EPERM){
+			fprintf(stderr, "You may need to be root to make a pipe that big\n");
+		}
+		// if fcntl fails, it may return 0 instead of the actual size, so fetch
+		// the new size and return that instead.
+		return pipe_server_get_pipe_size(ch, client_id);
+	}
+	// if fcntl was successful it returned the new size in bytes, so return it
+	return new_size;
+}
 
 
 
