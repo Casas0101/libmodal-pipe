@@ -1,3 +1,7 @@
+1.5.4
+    * add client/server functions for getting and setting pipe sizes
+    * add client/server functions to see how many bytes are in a pipe
+    * add recommended read buffer and pipe sizes for vio/imu/pose
 1.5.3
     * update camera/stereo helpers
     * update camera metadata documentation for stereo

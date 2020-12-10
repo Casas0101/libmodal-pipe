@@ -180,6 +180,29 @@ typedef struct vio_data_t{
 } __attribute__((packed)) vio_data_t;
 
 
+/**
+ * You don't have to use this read buffer size, but it is HIGHLY recommended to
+ * use a multiple of the packet size so that you never read a partial packet
+ * which would throw the reader out of sync. Here we use 26 packets which is
+ * perhaps more than necessary but only takes a little under 1 page of memory
+ * which is minimal.
+ *
+ * Note this is NOT the size of the pipe which can hold much more. This is just
+ * the read buffer size allocated on the heap into which data from the pipe is
+ * read.
+ */
+#define VIO_RECOMMENDED_READ_BUF_SIZE	(sizeof(vio_data_t) * 26)
+
+
+/**
+ * We recommend VIO servers use a 64k pipe size. This means every client would
+ * get their own buffer of 14 seconds of VIO data at 30hz. Clients can
+ * increase this buffer if they wish. voxl-qvio-server uses this as its default.
+ * 64K is also the Linux Kernel default pipe size.
+ */
+#define VIO_RECOMMENDED_PIPE_SIZE	(64 * 1024)
+
+
 
 /**
  * @brief      Use this to simultaneously validate that the bytes from a pipe
