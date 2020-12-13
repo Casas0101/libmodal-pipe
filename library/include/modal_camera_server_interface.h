@@ -66,6 +66,7 @@ extern "C" {
 #define IMAGE_FORMAT_DISP16         5    // for stereo disparity map
 #define IMAGE_FORMAT_NV21           6
 #define IMAGE_FORMAT_JPG            7
+#define IMAGE_FORMAT_YUV422         8
 
 /**
  * The metadata for the camera image. One of these is sent before every frame
