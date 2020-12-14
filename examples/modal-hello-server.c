@@ -54,7 +54,7 @@ static int second_ch_en;
 
 
 // printed if some invalid argument was given
-static void __print_usage(void)
+static void print_usage(void)
 {
 	printf("\n\
 modal-hello-server usually runs as a systemd background service. However, for debug\n\
@@ -70,21 +70,21 @@ stop the background service so you don't have to stop it manually\n\
 }
 
 
-static void __control_pipe_handler(int ch, char* string, int bytes)
+static void control_pipe_handler(int ch, char* string, int bytes, __attribute__((unused)) void* context)
 {
 	printf("received command on channel %d bytes: %d string: \"%s\"\n", ch, bytes, string);
 	return;
 }
 
 
-static void __request_pipe_handler(int ch, char* string, __attribute__((unused)) int bytes, int client_id)
+static void request_pipe_handler(int ch, char* string, __attribute__((unused)) int bytes, int client_id, __attribute__((unused)) void* context)
 {
 	printf("client \"%s\" connected to channel %d  with client id %d\n", string, ch, client_id);
 	return;
 }
 
 
-static void __disconnect_handler(int ch, int client_id, char* name)
+static void disconnect_handler(int ch, int client_id, char* name, __attribute__((unused)) void* context)
 {
 	printf("client \"%s\" with id %d has disconnected from channel %d\n", name, client_id, ch);
 	return;
@@ -119,7 +119,7 @@ static int __parse_opts(int argc, char* argv[])
 			break;
 
 		case 'h':
-			__print_usage();
+			print_usage();
 			return -1;
 
 		case 's':
@@ -127,7 +127,7 @@ static int __parse_opts(int argc, char* argv[])
 			break;
 
 		default:
-			__print_usage();
+			print_usage();
 			return -1;
 		}
 	}
@@ -169,16 +169,16 @@ int main(int argc, char* argv[])
 
 	// start first channel
 	if(pipe_server_init_channel(0, CHANNEL1_DIR, flags)) return -1;
-	pipe_server_set_control_cb(0, __control_pipe_handler);
-	pipe_server_set_request_cb(0, __request_pipe_handler);
-	pipe_server_set_disconnect_cb(0, __disconnect_handler);
+	pipe_server_set_control_cb(0, &control_pipe_handler, NULL);
+	pipe_server_set_request_cb(0, &request_pipe_handler, NULL);
+	pipe_server_set_disconnect_cb(0, &disconnect_handler, NULL);
 
 	// start second channel if enabled
 	if(second_ch_en){
 		if(pipe_server_init_channel(1, CHANNEL2_DIR, flags)) return -1;
-		pipe_server_set_control_cb(1, __control_pipe_handler);
-		pipe_server_set_request_cb(1, __request_pipe_handler);
-		pipe_server_set_disconnect_cb(1, __disconnect_handler);
+		pipe_server_set_control_cb(1, &control_pipe_handler, NULL);
+		pipe_server_set_request_cb(1, &request_pipe_handler, NULL);
+		pipe_server_set_disconnect_cb(1, &disconnect_handler, NULL);
 	}
 
 	// make PID file to indicate your project is running

@@ -69,10 +69,13 @@ static char*	client_names[N_CH][N_CLIENT];	// store name of each client
 static int		client_state[N_CH][N_CLIENT];	// keep track as clients connect and disconnect
 static int		default_size[N_CH];				// 0 means use the kernel default, otherwise use this
 
-// callback function pointers
-static void (*control_cb_func[N_CH])(int ch, char* string, int bytes);
-static void (*request_cb_func[N_CH])(int ch, char* string, int bytes, int client_id);
-static void (*disconnect_cb_func[N_CH])(int ch, int client_id, char* name);
+// callback function and context pointers
+static server_control_cb*		control_cb_func[N_CH];
+static server_request_cb*		request_cb_func[N_CH];
+static server_disconnect_cb*	disconnect_cb_func[N_CH];
+static void*					control_cb_context[N_CH];
+static void*					request_cb_context[N_CH];
+static void*					disconnect_cb_context[N_CH];
 
 // local thread functions and one pthread id per channel
 static void*		__request_listener_func(void* args);
@@ -125,7 +128,7 @@ static void* __request_listener_func(void* context)
 			int client_id = pipe_server_add_client(ch, buf);
 			// also inform the server via callback if it's been set
 			if(client_id>=0 && request_cb_func[ch]) {
-				request_cb_func[ch](ch, buf, bytes_read, client_id);
+				request_cb_func[ch](ch, buf, bytes_read, client_id, request_cb_context[ch]);
 			}
 		}
 		else if(bytes_read==0){
@@ -161,7 +164,7 @@ static void* __control_listener_func(void* context)
 		bytes_read = read(control_fd[ch], buf, sizeof(buf));
 		// if we got a valid read and callback exists, execute it
 		if(bytes_read>0){
-			if(control_cb_func[ch]) control_cb_func[ch](ch, buf, bytes_read);
+			if(control_cb_func[ch]) control_cb_func[ch](ch, buf, bytes_read, control_cb_context[ch]);
 		}
 		else if(bytes_read==0){
 			// return of 0 means nobody is on the other end of the pipe
@@ -466,34 +469,37 @@ int pipe_server_set_pipe_size(int ch, int client_id, int size_bytes)
 
 
 
-int pipe_server_set_control_cb(int ch, void (*func)(int ch, char* string, int bytes))
+int pipe_server_set_control_cb(int ch, server_control_cb* cb, void* context)
 {
 	if(ch<0 || ch>=N_CH){
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return -1;
 	}
-	control_cb_func[ch]=func;
+	control_cb_context[ch] = context;
+	control_cb_func[ch] = cb;
 	return 0;
 }
 
 
-int pipe_server_set_request_cb(int ch, void (*func)(int ch, char* string, int bytes, int client_id))
+int pipe_server_set_request_cb(int ch, server_request_cb* cb, void* context)
 {
 	if(ch<0 || ch>=N_CH){
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return -1;
 	}
-	request_cb_func[ch]=func;
+	request_cb_context[ch] = context;
+	request_cb_func[ch] = cb;
 	return 0;
 }
 
-int pipe_server_set_disconnect_cb(int ch, void (*func)(int ch, int client_id, char* name))
+int pipe_server_set_disconnect_cb(int ch, server_disconnect_cb* cb, void* context)
 {
 	if(ch<0 || ch>=N_CH){
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return -1;
 	}
-	disconnect_cb_func[ch]=func;
+	disconnect_cb_context[ch] = context;
+	disconnect_cb_func[ch] = cb;
 	return 0;
 }
 
@@ -570,7 +576,7 @@ int pipe_server_send_to_client(int ch, int client_id, char* data, int bytes)
 		remove(data_path[ch][client_id]);
 		// call disconnect cb if user has set one
 		if(disconnect_cb_func[ch]!=NULL){
-			disconnect_cb_func[ch](ch, client_id, client_names[ch][client_id]);
+			disconnect_cb_func[ch](ch, client_id, client_names[ch][client_id], disconnect_cb_context[ch]);
 		}
 	}
 	return -1;

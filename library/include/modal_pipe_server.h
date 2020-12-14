@@ -46,9 +46,11 @@ extern "C" {
 // Sensible limit on the number of clients that can connect to a single channel
 #define PIPE_SERVER_MAX_CLIENTS_PER_CH	16
 
+
 // Flags parsed to pipe_server_init_channel() to control behavior.
 // Currently there is only one flag, more may be added later.
 #define SERVER_FLAG_EN_CONTROL_PIPE		(1<<0)
+
 
 // Possible states for a client
 #define	CLIENT_UNINITIALIZED	0	// client doesnt exist yet, no request has been made.
@@ -243,7 +245,8 @@ int pipe_server_set_pipe_size(int ch, int client_id, int size_bytes);
  *
  * @return     0 on success, -1 on failure
  */
-int pipe_server_set_control_cb(int ch, void (*func)(int ch, char* string, int bytes));
+typedef void server_control_cb(int ch, char* string, int bytes, void* context);
+int pipe_server_set_control_cb(int ch, server_control_cb* cb, void* context);
 
 
 /**
@@ -276,7 +279,8 @@ int pipe_server_set_control_cb(int ch, void (*func)(int ch, char* string, int by
  *
  * @return     0 on success, -1 on failure
  */
-int pipe_server_set_request_cb(int ch, void (*func)(int ch, char* string, int bytes, int client_id));
+typedef void server_request_cb(int ch, char* string, int bytes, int client_id, void* context);
+int pipe_server_set_request_cb(int ch, server_request_cb* cb, void* context);
 
 
 /**
@@ -305,7 +309,8 @@ int pipe_server_set_request_cb(int ch, void (*func)(int ch, char* string, int by
  *
  * @return     0 on success, -1 on failure
  */
-int pipe_server_set_disconnect_cb(int ch, void (*func)(int ch, int client_id, char* name));
+typedef void server_disconnect_cb(int ch, int client_id, char* name, void* context);
+int pipe_server_set_disconnect_cb(int ch, server_disconnect_cb* cb, void* context);
 
 
 /**
