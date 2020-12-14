@@ -57,7 +57,8 @@ static char* buf[N_CH];			// read buffers on heap
 static int buf_lens[N_CH];		// length of read buffers
 
 // user callback functions
-static void (*data_cb_func[N_CH])(int ch, char* data, int bytes);
+static sink_simple_cb* simple_cb_func[N_CH];
+static void* simple_cb_context[N_CH];
 
 // helper threads
 static void*		__read_listener_func(void* context);
@@ -86,7 +87,7 @@ static void* __read_listener_func(void* context)
 	// wait until running is set to 0. the read will return when it gets a signal
 	while(running_flag[ch]){
 		bytes_read = read(pipe_fd[ch], buf[ch], buf_lens[ch]);
-		if(data_cb_func[ch]) data_cb_func[ch](ch, buf[ch], bytes_read);
+		if(simple_cb_func[ch]) simple_cb_func[ch](ch, buf[ch], bytes_read, simple_cb_context[ch]);
 	}
 
 	// printf("sink channel %d helper thread exiting cleanly\n", ch);
@@ -94,7 +95,7 @@ static void* __read_listener_func(void* context)
 }
 
 
-int pipe_sink_init_channel(int ch, char* path, int en_helper, int buf_len)
+int pipe_sink_init_channel(int ch, char* path, int flags, int buf_len)
 {
 	// sanity checks
 	if(ch<0 || ch>=N_CH){
@@ -105,8 +106,8 @@ int pipe_sink_init_channel(int ch, char* path, int en_helper, int buf_len)
 		fprintf(stderr, "ERROR in %s, channel %d already running\n", __FUNCTION__, ch);
 		return -1;
 	}
-	if(en_helper && buf_len<1){
-		fprintf(stderr, "ERROR in %s, buffer length should be >0\n", __FUNCTION__);
+	if((flags & EN_PIPE_SINK_SIMPLE_HELPER) && buf_len<1){
+		fprintf(stderr, "ERROR in %s, buffer length should be >0 when enabling simple helper\n", __FUNCTION__);
 		return -1;
 	}
 
@@ -151,7 +152,7 @@ int pipe_sink_init_channel(int ch, char* path, int en_helper, int buf_len)
 	running_flag[ch] = 1;
 
 	// start helper thread if requested
-	if(en_helper){
+	if(flags & EN_PIPE_SINK_SIMPLE_HELPER){
 		// allocate memory for the read buffer
 		buf[ch] = malloc(buf_len);
 		buf_lens[ch] = buf_len;
@@ -167,13 +168,14 @@ int pipe_sink_init_channel(int ch, char* path, int en_helper, int buf_len)
 }
 
 
-int pipe_sink_set_data_cb(int ch, void (*func)(int ch, char* data, int bytes))
+int pipe_sink_set_simple_cb(int ch, sink_simple_cb* cb, void* context)
 {
 	if(ch<0 || ch>=N_CH){
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return -1;
 	}
-	data_cb_func[ch]=func;
+	simple_cb_context[ch] = context;
+	simple_cb_func[ch] = cb;
 	return 0;
 }
 
@@ -204,7 +206,7 @@ void pipe_sink_close_channel(int ch)
 
 	// signal to stop running and disable callback
 	running_flag[ch] = 0;
-	data_cb_func[ch] = NULL;
+	simple_cb_func[ch] = NULL;
 
 	// if helper thread is running, quit it
 	if(read_listener_thread[ch]){

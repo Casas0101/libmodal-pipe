@@ -48,7 +48,7 @@
 #define PIPE_READ_BUF_SIZE	1024
 
 
-static void data_cb(int ch, char* data, int bytes){
+static void data_cb(int ch, char* data, int bytes, __attribute__((unused)) void* context){
 	// for this tester we expect users to echo to the sink
 	// echo does not write a null-terminated string, it's newline terminated,
 	// so specify the number of bytes for printf to print or it will print
@@ -64,11 +64,11 @@ int main()
 	enable_signal_handler();
 
 	// start both sinks
-	if(pipe_sink_init_channel(0, CHANNEL1_PATH, 1, PIPE_READ_BUF_SIZE)) return -1;
-	pipe_sink_set_data_cb(0, data_cb);
+	if(pipe_sink_init_channel(0, CHANNEL1_PATH, EN_PIPE_SINK_SIMPLE_HELPER, PIPE_READ_BUF_SIZE)) return -1;
+	pipe_sink_set_simple_cb(0, data_cb, NULL);
 
-	if(pipe_sink_init_channel(1, CHANNEL2_PATH, 1, PIPE_READ_BUF_SIZE)) return -1;
-	pipe_sink_set_data_cb(1, data_cb);
+	if(pipe_sink_init_channel(1, CHANNEL2_PATH, EN_PIPE_SINK_SIMPLE_HELPER, PIPE_READ_BUF_SIZE)) return -1;
+	pipe_sink_set_simple_cb(1, data_cb, NULL);
 
 
 	printf("done initializing, try the following commands:\n");
