@@ -62,7 +62,6 @@ static char data_path[N_CH][PATH_MAX];	// path to data pipe
 // user callback functions
 static void (*simple_cb_func[N_CH])(int ch, char* data, int bytes);
 static void (*camera_cb_func[N_CH])(int ch, camera_image_metadata_t meta, char* frame);
-static void (*stereo_cb_func[N_CH])(int ch, camera_image_metadata_t meta, char* left, char* right);
 static void (*point_cloud_cb_func[N_CH])(int ch, point_cloud_metadata_t meta, float* data);
 
 // helper threads
@@ -124,8 +123,8 @@ static void* simple_helper_func(void* context)
 static void* camera_helper_func(void* context)
 {
 	int ch = (long)context;
-	int bytes_read;
 	camera_image_metadata_t meta;
+	int bytes_read;
 
 	// catch the SIGUSR1 signal which we use to quit the blocking read
 	struct sigaction action;
@@ -134,6 +133,7 @@ static void* camera_helper_func(void* context)
 	action.sa_flags = 0;
 	sigaction(SIGUSR1, &action, NULL);
 
+	// keep reading the pipe untill running flag tells us to stop
 	while(running_flag[ch]){
 		// first read the metadata
 		bytes_read = read(data_fd[ch], &meta, sizeof(camera_image_metadata_t));
@@ -162,104 +162,44 @@ static void* camera_helper_func(void* context)
 			}
 		}
 
-		// make sure the size of this frame is consistent (should always be)
-		// maybe realloc in the future to support varying frame sizes??
-		if(buf_lens[ch]!=meta.size_bytes){
-			fprintf(stderr, "invalid metadata, size_bytes=%d, expected %d\n", meta.size_bytes, buf_lens[ch]);
-			return NULL; // TODO more robust error handling
+		// Realloc more memory if the frame size grew
+		if(buf_lens[ch]<meta.size_bytes){
+			buf[ch] = realloc(buf[ch], meta.size_bytes);
+			if(buf[ch]==NULL){
+				perror("ERROR reallocating memory for image buffer");
+				printf("requested frame buffer was %d bytes\n", meta.size_bytes);
+				return NULL;
+			}
 		}
 
-		// now read the frame
-		bytes_read = read(data_fd[ch], buf[ch], meta.size_bytes);
-		if(!running_flag[ch]) return NULL;
-		if(bytes_read != meta.size_bytes){
-			if(errno==EINTR) return NULL; // caught the interrupt signal (ctrl-c), exit loop
-			#ifdef DEBUG
-				fprintf(stderr, "read returned %d, errno: %d, server likely disconnected\n", bytes_read, errno);
-			#endif
+		// now read the frame, this may take multiple reads, for example stereo
+		// frames may come in left, then right. YUV color images may come in as
+		// Y first, followed by the UV bytes. This should only take 1 or 2 reads
+		// if ther server makes 1 or 2 writes. Try 10 times to be sure.
+		int total_read = 0;
+		for(int i=0;i<10;i++){
+			bytes_read = read(data_fd[ch], buf[ch]+total_read, meta.size_bytes-total_read);
+			if(!running_flag[ch]) return NULL;
+			if(bytes_read <= 0){
+				if(errno==EINTR) return NULL; // caught the interrupt signal (ctrl-c), exit loop
+				#ifdef DEBUG
+					fprintf(stderr, "read returned %d, errno: %d, server likely disconnected\n", bytes_read, errno);
+				#endif
+				return NULL; // TODO more robust error handling
+			}
+			total_read += bytes_read;
+			if(total_read == meta.size_bytes) break;
+		}
+
+		// check if we failed to read enough bytes after 10 attempts
+		if(total_read != meta.size_bytes){
+			fprintf(stderr, "ERROR: only read %d bytes in camera frame, expected %d\n", meta.size_bytes, total_read);
 			return NULL; // TODO more robust error handling
 		}
 
 		// execute user's callback if enabled
 		if(camera_cb_func[ch]){
 			camera_cb_func[ch](ch, meta, buf[ch]);
-		}
-	}
-	return NULL;
-}
-
-// function for stereo helper thread
-static void* stereo_helper_func(void* context)
-{
-	int ch = (long)context;
-	int bytes_read;
-	camera_image_metadata_t meta;
-
-	// catch the SIGUSR1 signal which we use to quit the blocking read
-	struct sigaction action;
-	action.sa_handler = sigusr_cb;
-	sigemptyset(&action.sa_mask);
-	action.sa_flags = 0;
-	sigaction(SIGUSR1, &action, NULL);
-
-	while(running_flag[ch]){
-		// first read the metadata
-		bytes_read = read(data_fd[ch], &meta, sizeof(camera_image_metadata_t));
-		if(!running_flag[ch]) return NULL;
-		if(bytes_read != sizeof(camera_image_metadata_t)){
-			if(errno==EINTR) break; // caught the interrupt signal (ctrl-c), exit loop
-			fprintf(stderr, "read returned %d, errno: %d, server likely disconnected\n", bytes_read, errno);
-			return NULL; // TODO more robust error handling
-		}
-
-		// validate the packet
-		if(meta.magic_number != CAMERA_MAGIC_NUMBER){
-			fprintf(stderr, "invalid metadata, magic number=%d, expected %d\n", meta.magic_number, CAMERA_MAGIC_NUMBER);
-			return NULL; // TODO more robust error handling
-		}
-
-		// allocate a buffer for the frame if it's not allocated already
-		// time two for stereo frames!!
-		if(buf[ch] == NULL){
-			buf_lens[ch] = meta.size_bytes;
-			buf[ch] = malloc(meta.size_bytes);
-			if(buf[ch]==NULL){
-				perror("ERROR allocating memory for image buffer");
-				return NULL;
-			}
-		}
-
-		// make sure the size of this frame is consistent (should always be)
-		if(buf_lens[ch]!=meta.size_bytes){
-			fprintf(stderr, "invalid metadata, size_bytes=%d, expected %d\n", meta.size_bytes, buf_lens[ch]);
-			return NULL; // TODO more robust error handling
-		}
-
-		// now read the left frame
-		bytes_read = read(data_fd[ch], buf[ch], buf_lens[ch]/2);
-		if(!running_flag[ch]) return NULL;
-		if(bytes_read != buf_lens[ch]/2){
-			if(errno==EINTR) return NULL; // caught the interrupt signal (ctrl-c), exit loop
-			#ifdef DEBUG
-				fprintf(stderr, "read returned %d, errno: %d, server likely disconnected\n", bytes_read, errno);
-			#endif
-			return NULL; // TODO more robust error handling
-		}
-
-		// now read the right frame
-		bytes_read = read(data_fd[ch], buf[ch]+(buf_lens[ch]/2), buf_lens[ch]/2);
-		if(!running_flag[ch]) return NULL;
-		if(bytes_read != buf_lens[ch]/2){
-			if(errno==EINTR) return NULL; // caught the interrupt signal (ctrl-c), exit loop
-			#ifdef DEBUG
-				fprintf(stderr, "read returned %d, errno: %d, server likely disconnected\n", bytes_read, errno);
-			#endif
-			return NULL; // TODO more robust error handling
-		}
-
-		// execute user's callback if enabled
-		if(stereo_cb_func[ch]){
-			stereo_cb_func[ch](ch, meta, buf[ch], buf[ch]+(buf_lens[ch]/2));
 		}
 	}
 	return NULL;
@@ -335,7 +275,6 @@ int pipe_client_init_channel(int ch, char* dir, const char* name, int flags, int
 	}
 	if(    (flags & EN_PIPE_CLIENT_SIMPLE_HELPER) \
 		&& (flags & EN_PIPE_CLIENT_CAMERA_HELPER) \
-		&& (flags & EN_PIPE_CLIENT_STEREO_HELPER) \
 		&& (flags & EN_PIPE_CLIENT_POINT_CLOUD_HELPER)){
 		fprintf(stderr, "ERROR in %s, can't enable multiple helpers\n", __FUNCTION__);
 		return PIPE_ERROR_INVALID_ARG;
@@ -465,10 +404,6 @@ int pipe_client_init_channel(int ch, char* dir, const char* name, int flags, int
 	}
 	else if((flags & EN_PIPE_CLIENT_CAMERA_HELPER)){
 		pthread_create(&helper_thread_id[ch], &attr, camera_helper_func, (void*)(long)ch);
-		helper_enabled[ch] = 1;
-	}
-	else if((flags & EN_PIPE_CLIENT_STEREO_HELPER)){
-		pthread_create(&helper_thread_id[ch], &attr, stereo_helper_func, (void*)(long)ch);
 		helper_enabled[ch] = 1;
 	}
 	else if((flags & EN_PIPE_CLIENT_POINT_CLOUD_HELPER)){
@@ -631,17 +566,6 @@ int pipe_client_set_camera_helper_cb(int ch, void (*func)(int ch, camera_image_m
 }
 
 
-int pipe_client_set_stereo_helper_cb(int ch, void (*func)(int ch, camera_image_metadata_t meta, char* left, char* right))
-{
-	if(ch<0 || ch>=N_CH){
-		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
-		return -1;
-	}
-	stereo_cb_func[ch]=func;
-	return 0;
-}
-
-
 int pipe_client_set_point_cloud_helper_cb(int ch, void (*func)(int ch, point_cloud_metadata_t meta, float* data))
 {
 	if(ch<0 || ch>=N_CH){
@@ -718,7 +642,6 @@ void pipe_client_close_channel(int ch)
 	running_flag[ch]	= 0;
 	simple_cb_func[ch]	= NULL;
 	camera_cb_func[ch]	= NULL;
-	stereo_cb_func[ch]	= NULL;
 
 	// if helper thread is running, quit it
 	if(helper_enabled[ch]){

@@ -57,8 +57,7 @@ extern "C" {
 // Flags that can be passed to pipe_client_init_channel()
 #define EN_PIPE_CLIENT_SIMPLE_HELPER		(1<<0) // must provide a buffer length on init
 #define EN_PIPE_CLIENT_CAMERA_HELPER		(1<<1) // no need to choose a buffer length
-#define EN_PIPE_CLIENT_STEREO_HELPER		(1<<2) // no need to choose a buffer length
-#define EN_PIPE_CLIENT_POINT_CLOUD_HELPER	(1<<3) // must provide a buffer length on init
+#define EN_PIPE_CLIENT_POINT_CLOUD_HELPER	(1<<2) // must provide a buffer length on init
 
 
 /**
@@ -112,7 +111,7 @@ extern "C" {
  * @param[in]  ch       channel to initialize (0-15)
  * @param      dir      base directory for the channel you wish to read from
  * @param      name     desired name of the dedicated pipe to be created
- * @param[in]  flags    enable or disable the helper thread thread
+ * @param[in]  flags    flags to configure optional features
  * @param[in]  buf_len  The buffer size (bytes) used by the read helper thread
  *
  * @return     0 on success, -1 on failure
@@ -289,32 +288,6 @@ int pipe_client_set_simple_helper_cb(int ch, void (*func)(int ch, char* data, in
  * @return     0 on success, -1 on failure
  */
 int pipe_client_set_camera_helper_cb(int ch, void (*func)(int ch, camera_image_metadata_t meta, char* frame));
-
-
-/**
- * @brief      assign a callback function to be called when new data is read by
- *             the stereo camera helper thread.
- *
- *             The user-defined callback should return void and take 4
- *             arguments: the channel the data was received on, a metadata
- *             struct, and a pointer to the beginning of each left and right
- *             frames.
- *
- *             Although callback functions can be assigned individually for each
- *             channel, having the channel argument allows a single callback to
- *             be assigned for all channels and still be able to differentiate
- *             which channel the message was received on.
- *
- *             Note that this callback will only get called if the camera helper
- *             thread was enabled when the channel was initialized with
- *             pipe_client_init_channel().
- *
- * @param[in]  ch    channel to assign the callback to (0-15)
- * @param[in]  func  The function pointer
- *
- * @return     0 on success, -1 on failure
- */
-int pipe_client_set_stereo_helper_cb(int ch, void (*func)(int ch, camera_image_metadata_t meta, char* left, char* right));
 
 
 /**
