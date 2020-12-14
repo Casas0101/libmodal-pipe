@@ -43,6 +43,10 @@ extern "C" {
 #include <modal_camera_server_interface.h>
 #include <modal_point_cloud_server_interface.h>
 
+// Sensible limit on the number of servers a client can connect to
+#define PIPE_CLIENT_MAX_CHANNELS	16
+
+// error codes returned by pipe_client_init_channel()
 #define PIPE_ERROR_SERVER_NOT_AVAILABLE		-1
 #define PIPE_ERROR_REACHED_MAX_NAME_INDEX	-2
 #define PIPE_ERROR_FILE_IO					-3
@@ -50,6 +54,7 @@ extern "C" {
 #define PIPE_ERROR_OTHER					-5
 #define PIPE_ERROR_INVALID_ARG				-6
 
+// Flags that can be passed to pipe_client_init_channel()
 #define EN_PIPE_CLIENT_SIMPLE_HELPER		(1<<0) // must provide a buffer length on init
 #define EN_PIPE_CLIENT_CAMERA_HELPER		(1<<1) // no need to choose a buffer length
 #define EN_PIPE_CLIENT_STEREO_HELPER		(1<<2) // no need to choose a buffer length
@@ -415,16 +420,6 @@ void pipe_client_close_channel(int ch);
  * @brief      closes all open channels
  */
 void pipe_client_close_all(void);
-
-
-
-
-
-
-/**
- * DEPRECATED, please used pipe_client_set_simple_helper_cb() instead
- */
-int pipe_client_set_data_cb(int ch, void (*func)(int ch, char* data, int bytes)) __attribute__ ((deprecated));
 
 
 

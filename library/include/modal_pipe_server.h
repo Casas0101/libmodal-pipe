@@ -40,11 +40,17 @@ extern "C" {
 
 #include <modal_pipe_common.h>
 
+
+// Sensible limit on the number of channels a server can advertize
+#define PIPE_SERVER_MAX_CHANNELS		16
+// Sensible limit on the number of clients that can connect to a single channel
+#define PIPE_SERVER_MAX_CLIENTS_PER_CH	16
+
 // Flags parsed to pipe_server_init_channel() to control behavior.
 // Currently there is only one flag, more may be added later.
 #define SERVER_FLAG_EN_CONTROL_PIPE		(1<<0)
 
-
+// Possible states for a client
 #define	CLIENT_UNINITIALIZED	0	// client doesnt exist yet, no request has been made.
 #define	CLIENT_INITIALIZED		1	// new pipe has been made for the client, but no data has been transfered yet
 #define	CLIENT_CONNECTED		2	// client has connected and has opened the pipe for reading
@@ -302,7 +308,6 @@ int pipe_server_set_request_cb(int ch, void (*func)(int ch, char* string, int by
 int pipe_server_set_disconnect_cb(int ch, void (*func)(int ch, int client_id, char* name));
 
 
-
 /**
  * @brief      send data to all clients in one channel
  *
@@ -316,7 +321,7 @@ int pipe_server_send_to_channel(int ch, char* data, int bytes);
 
 
 /**
- * @brief      send data to all clients in one channel
+ * @brief      send data to just one specified client in one channel
  *
  * @param[in]  ch         channel to send to (0-15)
  * @param[in]  client_id  client to send to (0-15)

@@ -47,8 +47,10 @@
 #include <modal_pipe_client.h>
 #include "misc.h"
 
-#define N_CH		16	// arbitrary sensible limit
-#define MAX_NAMES	8	// arbitrary limit on number of duplicate names
+// shorten the name of PIPE_CLIENT_MAX_CHANNELS to improve code readability
+#define N_CH		PIPE_CLIENT_MAX_CHANNELS
+// sensible limit on number of duplicate names per client
+#define MAX_NAMES	8
 
 static int running_flag[N_CH];	// each index set to 1 once a channel is running
 static int data_fd[N_CH];		// this is the file descriptor to read data from
@@ -604,17 +606,6 @@ int pipe_client_set_pipe_size(int ch, int size_bytes)
 	}
 	// if fcntl was successful it returned the new size in bytes, so return it
 	return new_size;
-}
-
-
-int pipe_client_set_data_cb(int ch, void (*func)(int ch, char* data, int bytes))
-{
-	if(ch<0 || ch>=N_CH){
-		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
-		return -1;
-	}
-	simple_cb_func[ch]=func;
-	return 0;
 }
 
 

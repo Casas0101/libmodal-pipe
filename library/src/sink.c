@@ -46,20 +46,22 @@
 #include <modal_pipe_sink.h>
 #include "misc.h"
 
-#define MAX_CH	16	// arbitrary sensible limit
 
-static int running_flag[MAX_CH];	// each index set to 1 once a channel is running
-static int pipe_fd[MAX_CH];			// this is the file descriptor to read data from
-static char* paths[MAX_CH];			// paths of pipes so we can remove later
-static char* buf[MAX_CH];			// read buffers on heap
-static int buf_lens[MAX_CH];		// length of read buffers
+// shorten the name of PIPE_SINK_MAX_CHANNELS to improve code readability
+#define N_CH		PIPE_SINK_MAX_CHANNELS
+
+static int running_flag[N_CH];	// each index set to 1 once a channel is running
+static int pipe_fd[N_CH];			// this is the file descriptor to read data from
+static char* paths[N_CH];			// paths of pipes so we can remove later
+static char* buf[N_CH];			// read buffers on heap
+static int buf_lens[N_CH];		// length of read buffers
 
 // user callback functions
-static void (*data_cb_func[MAX_CH])(int ch, char* data, int bytes);
+static void (*data_cb_func[N_CH])(int ch, char* data, int bytes);
 
 // helper threads
 static void*		__read_listener_func(void* context);
-static pthread_t	read_listener_thread[MAX_CH];	// one request pthread per channel
+static pthread_t	read_listener_thread[N_CH];	// one request pthread per channel
 
 
 
@@ -95,8 +97,8 @@ static void* __read_listener_func(void* context)
 int pipe_sink_init_channel(int ch, char* path, int en_helper, int buf_len)
 {
 	// sanity checks
-	if(ch<0 || ch>=MAX_CH){
-		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, MAX_CH-1);
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return -1;
 	}
 	if(running_flag[ch]){
@@ -167,8 +169,8 @@ int pipe_sink_init_channel(int ch, char* path, int en_helper, int buf_len)
 
 int pipe_sink_set_data_cb(int ch, void (*func)(int ch, char* data, int bytes))
 {
-	if(ch<0 || ch>=MAX_CH){
-		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, MAX_CH-1);
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return -1;
 	}
 	data_cb_func[ch]=func;
@@ -178,8 +180,8 @@ int pipe_sink_set_data_cb(int ch, void (*func)(int ch, char* data, int bytes))
 
 int pipe_sink_get_fd(int ch)
 {
-	if(ch<0 || ch>=MAX_CH){
-		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, MAX_CH-1);
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return -1;
 	}
 	if(pipe_fd[ch]<=0){
@@ -192,8 +194,8 @@ int pipe_sink_get_fd(int ch)
 
 void pipe_sink_close_channel(int ch)
 {
-	if(ch<0 || ch>=MAX_CH){
-		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, MAX_CH-1);
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return;
 	}
 
@@ -241,7 +243,7 @@ void pipe_sink_close_channel(int ch)
 
 void pipe_sink_close_all(void)
 {
-	for(int i=0; i<MAX_CH; i++) pipe_sink_close_channel(i);
+	for(int i=0; i<N_CH; i++) pipe_sink_close_channel(i);
 	return;
 }
 

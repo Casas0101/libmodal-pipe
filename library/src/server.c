@@ -52,8 +52,9 @@
 #include <modal_pipe_server.h>
 #include "misc.h"
 
-#define N_CH		16	// arbitrary sensible limit
-#define N_CLIENT	16	// arbitrary sensible limit
+// shorten these names to improve code readability
+#define N_CH		PIPE_SERVER_MAX_CHANNELS
+#define N_CLIENT	PIPE_SERVER_MAX_CLIENTS_PER_CH
 
 static int		running_flag[N_CH];				// each index set to 1 once a channel is running
 static char*	channel_base_dir[N_CH];			// string containing base directory for each channel

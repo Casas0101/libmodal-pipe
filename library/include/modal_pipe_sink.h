@@ -40,6 +40,11 @@ extern "C" {
 
 #include <modal_pipe_common.h>
 
+
+// Sensible limit on the number sinks a process can create
+#define PIPE_SINK_MAX_CHANNELS	16
+
+
 /**
  * @brief      Creates a new named pipe at the specified path to act as a sink
  *             for other processes to send data into.
