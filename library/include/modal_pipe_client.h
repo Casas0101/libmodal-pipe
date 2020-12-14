@@ -262,7 +262,8 @@ int pipe_client_set_pipe_size(int ch, int size_bytes);
  *
  * @return     0 on success, -1 on failure
  */
-int pipe_client_set_simple_helper_cb(int ch, void (*func)(int ch, char* data, int bytes));
+typedef void client_simple_cb(int ch, char* data, int bytes, void* context);
+int pipe_client_set_simple_helper_cb(int ch, client_simple_cb* cb, void* context);
 
 
 /**
@@ -287,7 +288,8 @@ int pipe_client_set_simple_helper_cb(int ch, void (*func)(int ch, char* data, in
  *
  * @return     0 on success, -1 on failure
  */
-int pipe_client_set_camera_helper_cb(int ch, void (*func)(int ch, camera_image_metadata_t meta, char* frame));
+typedef void client_camera_cb(int ch, camera_image_metadata_t meta, char* frame, void* context);
+int pipe_client_set_camera_helper_cb(int ch, client_camera_cb* cb, void* context);
 
 
 /**
@@ -317,7 +319,8 @@ int pipe_client_set_camera_helper_cb(int ch, void (*func)(int ch, camera_image_m
  *
  * @return     0 on success, -1 on failure
  */
-int pipe_client_set_point_cloud_helper_cb(int ch, void (*func)(int ch, point_cloud_metadata_t meta, float* data));
+typedef void client_pc_cb(int ch, point_cloud_metadata_t meta, float* data, void* context);
+int pipe_client_set_point_cloud_helper_cb(int ch, client_pc_cb* cb, void* context);
 
 
 /**

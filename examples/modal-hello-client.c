@@ -71,7 +71,7 @@ The second channel lives at /tmp/voxl-hello2/\n\
 }
 
 
-static void data_cb(int ch, char* data, int bytes)
+static void simple_cb(int ch, char* data, int bytes, __attribute__((unused)) void* context)
 {
 	// reading from a pipe will return 0 if the other end (server) closes
 	// check for this (and negative  numbers indicating error) and quit.
@@ -154,7 +154,7 @@ int main(int argc, char* argv[])
 		}
 		return -1;
 	}
-	pipe_client_set_simple_helper_cb(0, data_cb);
+	pipe_client_set_simple_helper_cb(0, &simple_cb, NULL);
 
 	// optionally start second channel
 	if(second_ch_en){
@@ -168,7 +168,7 @@ int main(int argc, char* argv[])
 			}
 			return -1;
 		}
-		pipe_client_set_simple_helper_cb(1, data_cb);
+		pipe_client_set_simple_helper_cb(1, &simple_cb, NULL);
 	}
 
 	// send a hello message back to server for fun

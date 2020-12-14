@@ -59,10 +59,11 @@ static char* buf[N_CH];			// read buffers on heap
 static int buf_lens[N_CH];		// length of read buffers
 static char data_path[N_CH][PATH_MAX];	// path to data pipe
 
-// user callback functions
-static void (*simple_cb_func[N_CH])(int ch, char* data, int bytes);
-static void (*camera_cb_func[N_CH])(int ch, camera_image_metadata_t meta, char* frame);
-static void (*point_cloud_cb_func[N_CH])(int ch, point_cloud_metadata_t meta, float* data);
+// user callback functions and the context pointers to be passed back
+static client_simple_cb*	simple_cb_func[N_CH];
+static client_camera_cb*	camera_cb_func[N_CH];
+static client_pc_cb*		pc_cb_func[N_CH];
+static void*				helper_cb_context[N_CH];
 
 // helper threads
 static pthread_t	helper_thread_id[N_CH];	// one helper pthread per channel
@@ -108,7 +109,7 @@ static void* simple_helper_func(void* context)
 			usleep(500000);
 		}
 		// call user callback if set
-		if(simple_cb_func[ch]) simple_cb_func[ch](ch, buf[ch], bytes_read);
+		if(simple_cb_func[ch]) simple_cb_func[ch](ch, buf[ch], bytes_read, helper_cb_context[ch]);
 	}
 
 	#ifdef DEBUG
@@ -170,6 +171,7 @@ static void* camera_helper_func(void* context)
 				printf("requested frame buffer was %d bytes\n", meta.size_bytes);
 				return NULL;
 			}
+			buf_lens[ch] = meta.size_bytes;
 		}
 
 		// now read the frame, this may take multiple reads, for example stereo
@@ -199,7 +201,7 @@ static void* camera_helper_func(void* context)
 
 		// execute user's callback if enabled
 		if(camera_cb_func[ch]){
-			camera_cb_func[ch](ch, meta, buf[ch]);
+			camera_cb_func[ch](ch, meta, buf[ch], helper_cb_context[ch]);
 		}
 	}
 	return NULL;
@@ -245,8 +247,8 @@ static void* point_cloud_helper_func(void* context)
 		}
 
 		// execute user's callback if enabled
-		if(point_cloud_cb_func[ch]){
-			point_cloud_cb_func[ch](ch, meta, (float*)buf[ch]);
+		if(pc_cb_func[ch]){
+			pc_cb_func[ch](ch, meta, (float*)buf[ch], helper_cb_context[ch]);
 		}
 	}
 
@@ -544,35 +546,38 @@ int pipe_client_set_pipe_size(int ch, int size_bytes)
 }
 
 
-int pipe_client_set_simple_helper_cb(int ch, void (*func)(int ch, char* data, int bytes))
+int pipe_client_set_simple_helper_cb(int ch, client_simple_cb* cb, void* context)
 {
 	if(ch<0 || ch>=N_CH){
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return -1;
 	}
-	simple_cb_func[ch]=func;
+	helper_cb_context[ch] = context;
+	simple_cb_func[ch] = cb;
 	return 0;
 }
 
 
-int pipe_client_set_camera_helper_cb(int ch, void (*func)(int ch, camera_image_metadata_t meta, char* frame))
+int pipe_client_set_camera_helper_cb(int ch, client_camera_cb* cb, void* context)
 {
 	if(ch<0 || ch>=N_CH){
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return -1;
 	}
-	camera_cb_func[ch]=func;
+	helper_cb_context[ch] = context;
+	camera_cb_func[ch] = cb;
 	return 0;
 }
 
 
-int pipe_client_set_point_cloud_helper_cb(int ch, void (*func)(int ch, point_cloud_metadata_t meta, float* data))
+int pipe_client_set_point_cloud_helper_cb(int ch, client_pc_cb* cb, void* context)
 {
 	if(ch<0 || ch>=N_CH){
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return -1;
 	}
-	point_cloud_cb_func[ch]=func;
+	helper_cb_context[ch] = context;
+	pc_cb_func[ch] = cb;
 	return 0;
 }
 
@@ -639,9 +644,11 @@ void pipe_client_close_channel(int ch)
 	if(!running_flag[ch]) return;
 
 	// signal to stop running and disable callback
-	running_flag[ch]	= 0;
-	simple_cb_func[ch]	= NULL;
-	camera_cb_func[ch]	= NULL;
+	running_flag[ch]		= 0;
+	simple_cb_func[ch]		= NULL;
+	camera_cb_func[ch]		= NULL;
+	pc_cb_func[ch]			= NULL;
+	helper_cb_context[ch]	= NULL;
 
 	// if helper thread is running, quit it
 	if(helper_enabled[ch]){
@@ -650,8 +657,6 @@ void pipe_client_close_channel(int ch)
 			fprintf(stderr, "sending SIGUSR1 to stop blocking reads in helper%d\n", ch);
 		#endif
 		pthread_kill(helper_thread_id[ch], SIGUSR1);
-
-
 
 		#ifdef DEBUG
 			fprintf(stderr, "trying to join helper thread for client channel %d\n", ch);
@@ -674,8 +679,7 @@ void pipe_client_close_channel(int ch)
 		helper_enabled[ch] = 0;
 	}
 
-
-	// free read buffer if allocated
+	// free the read buffer if allocated
 	if(buf[ch] != NULL){
 		#ifdef DEBUG
 			fprintf(stderr, "freeing buffer for client channel %d\n", ch);

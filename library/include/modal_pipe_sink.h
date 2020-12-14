@@ -107,7 +107,7 @@ int pipe_sink_init_channel(int ch, char* path, int flags, int buf_len);
  * @return     0 on success, -1 on failure
  */
 typedef void sink_simple_cb(int ch, char* data, int bytes, void* context);
-int pipe_sink_set_simple_cb(int ch, sink_simple_cb cb, void* context);
+int pipe_sink_set_simple_cb(int ch, sink_simple_cb* cb, void* context);
 
 
 /**
