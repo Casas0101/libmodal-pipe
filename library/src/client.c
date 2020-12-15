@@ -30,7 +30,6 @@
  * ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
  * POSSIBILITY OF SUCH DAMAGE.
  ******************************************************************************/
-//#define DEBUG // uncomment to enable debug prints
 
 #define _GNU_SOURCE // for pthread_timed_join, F_GETPIPE_SZ, and F_SETPIPE_SZ
 #include <stdio.h>	// for fprintf
@@ -58,6 +57,7 @@ static int control_fd[N_CH];	// one control pipe per channel, store fd here
 static char* buf[N_CH];			// read buffers on heap
 static int buf_lens[N_CH];		// length of read buffers
 static char data_path[N_CH][PATH_MAX];	// path to data pipe
+static int en_debug;			// set to 1 to enable debug prints
 
 // user callback functions and the context pointers to be passed back
 static client_simple_cb*	simple_cb_func[N_CH];
@@ -73,9 +73,7 @@ static int			helper_enabled[N_CH];	// flag to indicate if we started a helper th
 // dummy function to catch the USR1 signal
 static void sigusr_cb(__attribute__((unused)) int sig)
 {
-	#ifdef DEBUG
-		fprintf(stderr, "client received sigusr %d\n", sig);
-	#endif
+	if(en_debug) printf("helper thread received sigusr %d\n", sig);
 	return;
 }
 
@@ -99,9 +97,9 @@ static void* simple_helper_func(void* context)
 		if(!running_flag[ch]) return NULL;
 		// do a little error handling so the user doesn't have to.
 		if(bytes_read<=0){
-			#ifdef DEBUG
-				fprintf(stderr, "read returned %d, errno: %d, server likely disconnected\n", bytes_read, errno);
-			#endif
+			if(en_debug){
+				printf("read returned %d, errno: %d, server likely disconnected\n", bytes_read, errno);
+			}
 			// caught an interrupt signal, exit thread
 			if(errno==EINTR) return NULL;
 			// server disconnected or some other unexpected error
@@ -112,9 +110,9 @@ static void* simple_helper_func(void* context)
 		if(simple_cb_func[ch]) simple_cb_func[ch](ch, buf[ch], bytes_read, helper_cb_context[ch]);
 	}
 
-	#ifdef DEBUG
-	fprintf(stderr, "Exiting simple helper thread for channel %d cleanly\n", ch);
-	#endif
+	if(en_debug){
+		printf("Exiting simple helper thread for channel %d cleanly\n", ch);
+	}
 
 	return NULL;
 }
@@ -141,16 +139,23 @@ static void* camera_helper_func(void* context)
 		if(!running_flag[ch]) return NULL;
 		if(bytes_read != sizeof(camera_image_metadata_t)){
 			if(errno==EINTR) return NULL; // caught the interrupt signal (ctrl-c), exit loop
-			#ifdef DEBUG
-				fprintf(stderr, "read returned %d, errno: %d, server likely disconnected\n", bytes_read, errno);
-			#endif
-			return NULL; // TODO more robust error handling
+			if(en_debug){
+				printf("read returned %d, errno: %d, server likely disconnected\n", bytes_read, errno);
+			}
+			return NULL;
 		}
 
-		// validate the packet
+		// validate the packet magic number
 		if(meta.magic_number != CAMERA_MAGIC_NUMBER){
-			fprintf(stderr, "invalid metadata, magic number=%d, expected %d\n", meta.magic_number, CAMERA_MAGIC_NUMBER);
-			return NULL; // TODO more robust error handling
+			fprintf(stderr, "ERROR: invalid metadata, magic number=%d, expected %d, aborting\n", meta.magic_number, CAMERA_MAGIC_NUMBER);
+			return NULL;
+		}
+
+		// also check that the size makes sense since we are about to allocate
+		// size_bytes on the heap and this could go wrong
+		if(meta.size_bytes > (meta.width*meta.height*10)){
+			fprintf(stderr, "ERROR: received unreasonably large camera frame size, aborting\n");
+			return NULL;
 		}
 
 		// allocate a buffer for the frame if it's not allocated already
@@ -184,10 +189,10 @@ static void* camera_helper_func(void* context)
 			if(!running_flag[ch]) return NULL;
 			if(bytes_read <= 0){
 				if(errno==EINTR) return NULL; // caught the interrupt signal (ctrl-c), exit loop
-				#ifdef DEBUG
-					fprintf(stderr, "read returned %d, errno: %d, server likely disconnected\n", bytes_read, errno);
-				#endif
-				return NULL; // TODO more robust error handling
+				if(en_debug){
+					printf("read returned %d, errno: %d, server likely disconnected\n", bytes_read, errno);
+				}
+				return NULL;
 			}
 			total_read += bytes_read;
 			if(total_read == meta.size_bytes) break;
@@ -196,7 +201,7 @@ static void* camera_helper_func(void* context)
 		// check if we failed to read enough bytes after 10 attempts
 		if(total_read != meta.size_bytes){
 			fprintf(stderr, "ERROR: only read %d bytes in camera frame, expected %d\n", meta.size_bytes, total_read);
-			return NULL; // TODO more robust error handling
+			return NULL;
 		}
 
 		// execute user's callback if enabled
@@ -291,6 +296,9 @@ int pipe_client_init_channel(int ch, char* dir, const char* name, int flags, int
 		return PIPE_ERROR_INVALID_ARG;
 	}
 
+	// turn on debugging if requested
+	if(flags & EN_PIPE_CLIENT_DEBUG_PRINTS) en_debug = 1;
+
 	// validity checking
 	int dirlen = strlen(dir);
 	if(dirlen<1){
@@ -318,7 +326,6 @@ int pipe_client_init_channel(int ch, char* dir, const char* name, int flags, int
 	// Check server is online by seeing if request pipe exists
 	if(!exists(request_path)) return PIPE_ERROR_SERVER_NOT_AVAILABLE;
 
-
 	// find next index open for that name. e/g/ client0, client1, client2...
 	// up to MAX_NAMES
 	int i;
@@ -326,7 +333,6 @@ int pipe_client_init_channel(int ch, char* dir, const char* name, int flags, int
 	char newname[PATH_MAX];
 	int  newname_len=0;
 	for(i=0;i<MAX_NAMES;i++){
-
 		sprintf(newpath,"%s%s%d",dir,name,i);
 		newname_len = sprintf(newname,"%s%d",name,i);
 		// skip this index and move onto the next (i++)
@@ -340,7 +346,6 @@ int pipe_client_init_channel(int ch, char* dir, const char* name, int flags, int
 
 	// error if we quit the for loop without finding an open name
 	if(i>=MAX_NAMES) return PIPE_ERROR_REACHED_MAX_NAME_INDEX;
-
 
 	// first send request with desired name
 	int request_pipe_fd = open(request_path, O_WRONLY);
@@ -384,10 +389,7 @@ int pipe_client_init_channel(int ch, char* dir, const char* name, int flags, int
 		open_ctr++;
 		usleep(1000000/attempts);
 	}
-
-	#ifdef DEBUG
-	printf("connected after %d attempt(s)\n", open_ctr+1);
-	#endif
+	if(en_debug) printf("connected after %d attempt(s)\n", open_ctr+1);
 
 	// all initialized now!
 	running_flag[ch] = 1;
@@ -405,6 +407,8 @@ int pipe_client_init_channel(int ch, char* dir, const char* name, int flags, int
 		helper_enabled[ch] = 1;
 	}
 	else if((flags & EN_PIPE_CLIENT_CAMERA_HELPER)){
+		// no need to allocate a buffer for camera, helper, it will do that
+		// itself based on the camera metadata it receives.
 		pthread_create(&helper_thread_id[ch], &attr, camera_helper_func, (void*)(long)ch);
 		helper_enabled[ch] = 1;
 	}
@@ -444,6 +448,8 @@ void pipe_client_print_error(int e)
 	else if(e == PIPE_ERROR_INVALID_ARG){
 		fprintf(stderr, "ERROR: Invalid Argument\n");
 	}
+	// note, there is no final else here so that the client can call this
+	// function even when there is no error and nothing will print out.
 	return;
 }
 
@@ -653,14 +659,10 @@ void pipe_client_close_channel(int ch)
 	// if helper thread is running, quit it
 	if(helper_enabled[ch]){
 		// send signal to thread, this is just to make the blocking read quit
-		#ifdef DEBUG
-			fprintf(stderr, "sending SIGUSR1 to stop blocking reads in helper%d\n", ch);
-		#endif
+		if(en_debug) printf("sending SIGUSR1 to stop blocking reads in helper%d\n", ch);
 		pthread_kill(helper_thread_id[ch], SIGUSR1);
 
-		#ifdef DEBUG
-			fprintf(stderr, "trying to join helper thread for client channel %d\n", ch);
-		#endif
+		if(en_debug) printf("trying to join helper thread channel %d\n", ch);
 
 #ifdef __ANDROID__
 		errno = pthread_join(helper_thread_id[ch], NULL);
@@ -681,18 +683,14 @@ void pipe_client_close_channel(int ch)
 
 	// free the read buffer if allocated
 	if(buf[ch] != NULL){
-		#ifdef DEBUG
-			fprintf(stderr, "freeing buffer for client channel %d\n", ch);
-		#endif
+		if(en_debug) printf("freeing buffer for client channel %d\n", ch);
 		free(buf[ch]);
 		buf[ch] = NULL;
 		buf_lens[ch] = 0;
 	}
 
 	// clean everything up
-	#ifdef DEBUG
-		fprintf(stderr, "closing FDs for client channel %d\n", ch);
-	#endif
+	if(en_debug) printf("closing FDs for client channel %d\n", ch);
 	helper_thread_id[ch]=0;
 	close(data_fd[ch]);
 	data_fd[ch] = 0;

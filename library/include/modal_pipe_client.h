@@ -58,7 +58,7 @@ extern "C" {
 #define EN_PIPE_CLIENT_SIMPLE_HELPER		(1<<0) // must provide a buffer length on init
 #define EN_PIPE_CLIENT_CAMERA_HELPER		(1<<1) // no need to choose a buffer length
 #define EN_PIPE_CLIENT_POINT_CLOUD_HELPER	(1<<2) // must provide a buffer length on init
-
+#define EN_PIPE_CLIENT_DEBUG_PRINTS			(1<<3) // turn on debug prints
 
 /**
  * @brief      Initializes a new dedicated pipe from the server for this app and

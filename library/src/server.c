@@ -31,9 +31,7 @@
  * POSSIBILITY OF SUCH DAMAGE.
  ******************************************************************************/
 
-// #define DEBUG
-
-#define _GNU_SOURCE
+#define _GNU_SOURCE		// for pthread_timedjoin_np and possibly other things
 #include <stdio.h>		// for fprintf
 #include <stdlib.h>		// for malloc
 #include <unistd.h>		// for read() & write()
@@ -47,7 +45,6 @@
 #include <pthread.h>
 #include <limits.h>		// for PATH_MAX
 #include <ftw.h>		// for file tree walk
-
 
 #include <modal_pipe_server.h>
 #include "misc.h"
@@ -68,6 +65,7 @@ static char*	data_path[N_CH][N_CLIENT];		// store path of each data pipe to chec
 static char*	client_names[N_CH][N_CLIENT];	// store name of each client
 static int		client_state[N_CH][N_CLIENT];	// keep track as clients connect and disconnect
 static int		default_size[N_CH];				// 0 means use the kernel default, otherwise use this
+static int		en_debug;						// set to 1 to enable debug prints
 
 // callback function and context pointers
 static server_control_cb*		control_cb_func[N_CH];
@@ -87,14 +85,14 @@ static pthread_t	control_thread[N_CH];
 // dummy function to catch the USR1 signal
 static void sigusr_cb(__attribute__((unused)) int sig)
 {
-	//fprintf(stderr, "sink thread received sigusr %d\n", sig);
+	if(en_debug) printf("helper thread received sigusr %d\n", sig);
 	return;
 }
 
 // dummy function to catch sigpipe when client disconnects
 static void sigpipe_handler(__attribute__((unused)) int signum)
 {
-	//printf("received sigpipe\n");
+	if(en_debug) printf("received sigpipe\n");
 	return;
 }
 
@@ -212,8 +210,8 @@ int pipe_server_init_channel(int ch, const char* dir, int flags)
 		}
 	}
 
-	// parse flags (only one for now)
-	int en_control = flags & SERVER_FLAG_EN_CONTROL_PIPE;
+	// turn of debug prints if requested
+	if(flags & SERVER_FLAG_EN_DEBUG_PRINTS) en_debug = 1;
 
 	// set up handler for sigpipe which occurs when client disconnects
 	struct sigaction action;
@@ -252,7 +250,7 @@ int pipe_server_init_channel(int ch, const char* dir, int flags)
 	}
 
 	// make the control pipe if enabled
-	if(en_control){
+	if(flags & SERVER_FLAG_EN_CONTROL_PIPE){
 		// construct the string
 		control_path[ch]=malloc(dirlen+1+7);
 		strcpy(control_path[ch],dir);
@@ -285,7 +283,7 @@ int pipe_server_init_channel(int ch, const char* dir, int flags)
 	pthread_create(&request_thread[ch], &attr, __request_listener_func, (void*)(long)ch);
 
 	// optionally start the control thread
-	if(en_control){
+	if(flags & SERVER_FLAG_EN_CONTROL_PIPE){
 		pthread_create(&control_thread[ch], &attr, __control_listener_func, (void*)(long)ch);
 	}
 	pthread_attr_destroy(&attr);
@@ -312,10 +310,10 @@ int pipe_server_add_client(int ch, const char* name)
 	for(int i=0; i<n_clients[ch]; i++){
 		if(strcmp(name, client_names[ch][i])==0){
 			if(client_state[ch][i]!=CLIENT_DISCONNECTED){
-				printf("ERROR, can't add client %s to channel %d, already connected\n", name, ch);
+				fprintf(stderr, "ERROR, can't add client %s to channel %d, already connected\n", name, ch);
 				return -1;
 			}
-			// printf("client %s (id %d) reconnecting to channel %d\n", name, i, ch);
+			if(en_debug) printf("client %s (id %d) reconnecting to channel %d\n", name, i, ch);
 			new_client_id = i;
 		}
 	}
@@ -468,7 +466,6 @@ int pipe_server_set_pipe_size(int ch, int client_id, int size_bytes)
 }
 
 
-
 int pipe_server_set_control_cb(int ch, server_control_cb* cb, void* context)
 {
 	if(ch<0 || ch>=N_CH){
@@ -492,6 +489,7 @@ int pipe_server_set_request_cb(int ch, server_request_cb* cb, void* context)
 	return 0;
 }
 
+
 int pipe_server_set_disconnect_cb(int ch, server_disconnect_cb* cb, void* context)
 {
 	if(ch<0 || ch>=N_CH){
@@ -502,7 +500,6 @@ int pipe_server_set_disconnect_cb(int ch, server_disconnect_cb* cb, void* contex
 	disconnect_cb_func[ch] = cb;
 	return 0;
 }
-
 
 
 int pipe_server_send_to_channel(int ch, char* data, int bytes)
@@ -542,11 +539,12 @@ int pipe_server_send_to_client(int ch, int client_id, char* data, int bytes)
 	// try a write
 	int result = write(data_fd[ch][client_id], data, bytes);
 
-	#ifdef DEBUG
-	fprintf(stderr, "write to ch: %d id: %d result: %d errno: %d\n", ch, client_id, result, errno);
-	if(result!=bytes) perror("write error");
-	fprintf(stderr, "client state is %d\n", client_state[ch][client_id]);
-	#endif
+	// optional debug prints
+	if(en_debug){
+		fprintf(stderr, "write to ch: %d id: %d result: %d errno: %d\n", ch, client_id, result, errno);
+		if(result!=bytes) perror("write error");
+		fprintf(stderr, "client state is %d\n", client_state[ch][client_id]);
+	}
 
 	// decide the state of the client from the write value
 	if(result==bytes){
@@ -565,11 +563,14 @@ int pipe_server_send_to_client(int ch, int client_id, char* data, int bytes)
 	// if we got here, write threw a real error, most likely client disconnected
 	// TODO it's possible the CLIENT_INITIALIZED check should be replaced by a time
 	// since initialization since the client may just still be opening the pipe for read
-	if(client_state[ch][client_id] == CLIENT_CONNECTED ||
+	if( client_state[ch][client_id] == CLIENT_CONNECTED ||
 		client_state[ch][client_id] == CLIENT_INITIALIZED){
-		#ifdef DEBUG
-		fprintf(stderr,"Client %s (id %d) disconnected from channel %d\n", client_names[ch][client_id], client_id, ch);
-		#endif
+
+		if(en_debug){
+			fprintf(stderr,"Client %s (id %d) disconnected from channel %d\n", \
+									client_names[ch][client_id], client_id, ch);
+		}
+
 		client_state[ch][client_id] = CLIENT_DISCONNECTED;
 		// delete the pipe indicating to other clients they can request this name
 		data_fd[ch][client_id]=0;
@@ -722,7 +723,6 @@ void pipe_server_close_channel(int ch)
 
 	// free and close the root directory
 	__rmrf(channel_base_dir[ch]);
-	//remove(channel_base_dir[ch]);
 	free(channel_base_dir[ch]);
 	channel_base_dir[ch] = NULL;
 

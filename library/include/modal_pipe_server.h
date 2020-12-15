@@ -48,8 +48,8 @@ extern "C" {
 
 
 // Flags parsed to pipe_server_init_channel() to control behavior.
-// Currently there is only one flag, more may be added later.
 #define SERVER_FLAG_EN_CONTROL_PIPE		(1<<0)
+#define SERVER_FLAG_EN_DEBUG_PRINTS		(1<<1)
 
 
 // Possible states for a client
