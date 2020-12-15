@@ -46,18 +46,20 @@ extern "C" {
 // Sensible limit on the number of clients that can connect to a single channel
 #define PIPE_SERVER_MAX_CLIENTS_PER_CH	16
 
+// Sensible limits of the length of directories and paths
+#define PIPE_SERVER_MAX_DIR_LEN		64
+#define PIPE_SERVER_MAX_NAME_LEN	64
+#define PIPE_SERVER_MAX_PATH_LEN	128
 
 // Flags parsed to pipe_server_init_channel() to control behavior.
 #define SERVER_FLAG_EN_CONTROL_PIPE		(1<<0)
 #define SERVER_FLAG_EN_DEBUG_PRINTS		(1<<1)
-
 
 // Possible states for a client
 #define	CLIENT_UNINITIALIZED	0	// client doesnt exist yet, no request has been made.
 #define	CLIENT_INITIALIZED		1	// new pipe has been made for the client, but no data has been transfered yet
 #define	CLIENT_CONNECTED		2	// client has connected and has opened the pipe for reading
 #define	CLIENT_DISCONNECTED		3	// Server tried to write to the client but client didn't have the pipe open for reading
-
 
 
 /**

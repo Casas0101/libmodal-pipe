@@ -33,7 +33,6 @@
 
 #define _GNU_SOURCE		// for pthread_timedjoin_np and possibly other things
 #include <stdio.h>		// for fprintf
-#include <stdlib.h>		// for malloc
 #include <unistd.h>		// for read() & write()
 #include <errno.h>		// to check error in read() and write()
 #include <sys/ioctl.h>
@@ -43,7 +42,6 @@
 #include <sys/types.h>	// for mkfifo()
 #include <signal.h>		// for pthread_kill
 #include <pthread.h>
-#include <limits.h>		// for PATH_MAX
 #include <ftw.h>		// for file tree walk
 
 #include <modal_pipe_server.h>
@@ -52,81 +50,99 @@
 // shorten these names to improve code readability
 #define N_CH		PIPE_SERVER_MAX_CHANNELS
 #define N_CLIENT	PIPE_SERVER_MAX_CLIENTS_PER_CH
+#define DIR_LEN		PIPE_SERVER_MAX_DIR_LEN
+#define NAME_LEN	PIPE_SERVER_MAX_NAME_LEN
+#define PATH_LEN	PIPE_SERVER_MAX_PATH_LEN
 
-static int		running_flag[N_CH];				// each index set to 1 once a channel is running
-static char*	channel_base_dir[N_CH];			// string containing base directory for each channel
-static char*	request_path[N_CH];				// string containing request pipe path for each channel
-static char*	control_path[N_CH];				// string containing control pipe path for each channel
-static int		request_fd[N_CH];				// one request pipe per channel, store fd here
-static int		control_fd[N_CH];				// one control pipe per channel, store fd here
-static int		n_clients[N_CH];				// counter of data pipes in each channel
-static int		data_fd[N_CH][N_CLIENT];		// 2D array of all file descriptors for data pipes
-static char*	data_path[N_CH][N_CLIENT];		// store path of each data pipe to check for duplicates
-static char*	client_names[N_CH][N_CLIENT];	// store name of each client
-static int		client_state[N_CH][N_CLIENT];	// keep track as clients connect and disconnect
-static int		default_size[N_CH];				// 0 means use the kernel default, otherwise use this
-static int		en_debug;						// set to 1 to enable debug prints
 
-// callback function and context pointers
-static server_control_cb*		control_cb_func[N_CH];
-static server_request_cb*		request_cb_func[N_CH];
-static server_disconnect_cb*	disconnect_cb_func[N_CH];
-static void*					control_cb_context[N_CH];
-static void*					request_cb_context[N_CH];
-static void*					disconnect_cb_context[N_CH];
+// struct containing the full state of each channel
+typedef struct server_channel_t{
+	int			running;					///< set to 1 once a channel is running
+	char		base_dir[DIR_LEN];			///< string containing base directory for each channel
+	char		request_path[DIR_LEN+16];	///< string containing request pipe path for each channel
+	char		control_path[DIR_LEN+16];	///< string containing control pipe path for each channel
+	int			request_fd;					///< one request pipe per channel, store fd here
+	int			control_fd;					///< one control pipe per channel, store fd here
+	pthread_t	request_thread;				///< thread ID reading the request pipe
+	pthread_t	control_thread;				///< thread ID reading the control pipe
+	int			n_clients;					///< counter of data pipes in each channel
+	int			data_fd[N_CLIENT];			///< 2D array of all file descriptors for data pipes
+	char		data_path[N_CLIENT][PATH_LEN];		///< store path of each data pipe to check for duplicates
+	char		client_names[N_CLIENT][NAME_LEN];	///< store name of each client
+	int			client_state[N_CLIENT];		///< keep track as clients connect and disconnect
+	int			default_size;				///< 0 means use the kernel default, otherwise use this
 
-// local thread functions and one pthread id per channel
-static void*		__request_listener_func(void* args);
-static void*		__control_listener_func(void* args);
-static pthread_t	request_thread[N_CH];
-static pthread_t	control_thread[N_CH];
+	// callback functions and their context pointers
+	server_control_cb*		control_cb_func;
+	server_request_cb*		request_cb_func;
+	server_disconnect_cb*	disconnect_cb_func;
+	void*					control_cb_context;
+	void*					request_cb_context;
+	void*					disconnect_cb_context;
+} server_channel_t;
+
+// array of structs defining the state of each channel
+server_channel_t c[N_CH];
+// set to 1 to enable debug prints
+static int		en_debug;
+
+
 
 
 // dummy function to catch the USR1 signal
-static void sigusr_cb(__attribute__((unused)) int sig)
+static void _sigusr_cb(__attribute__((unused)) int sig)
 {
 	if(en_debug) printf("helper thread received sigusr %d\n", sig);
 	return;
 }
 
 // dummy function to catch sigpipe when client disconnects
-static void sigpipe_handler(__attribute__((unused)) int signum)
+static void _sigpipe_handler(__attribute__((unused)) int signum)
 {
 	if(en_debug) printf("received sigpipe\n");
 	return;
 }
 
-static int __unlink_cb(const char *fpath, __attribute__((unused))const struct stat *sb, __attribute__((unused))int typeflag, __attribute__((unused))struct FTW *ftwbuf)
+static int _unlink_cb(const char *fpath, __attribute__((unused))const struct stat *sb, __attribute__((unused))int typeflag, __attribute__((unused))struct FTW *ftwbuf)
 {
 	int rv = remove(fpath);
 	if(rv) perror(fpath);
 	return rv;
 }
 
-static int __rmrf(char *path)
+static int _rmrf(char *path)
 {
-	return nftw(path, __unlink_cb, 64, FTW_DEPTH | FTW_PHYS);
+	return nftw(path, _unlink_cb, 64, FTW_DEPTH | FTW_PHYS);
 }
 
 
-static void* __request_listener_func(void* context)
+// reset a channel to all 0's as if the program just started
+static void _wipe_channel(int i)
+{
+	if(i<0 || i>=N_CH) return;
+	memset(&c[i], 0, sizeof(server_channel_t));
+	return;
+}
+
+
+static void* _request_listener_func(void* context)
 {
 	char buf[256];
 	int ch = (long)context;
 	int bytes_read;
 
 	// catch the SIGUSR1 signal which we use to quit the blocking read
-	struct sigaction sigusr_action = {.sa_handler=sigusr_cb};
+	struct sigaction sigusr_action = {.sa_handler=_sigusr_cb};
 	sigaction(SIGUSR1, &sigusr_action, 0);
 
-	while(running_flag[ch]){
-		bytes_read = read(request_fd[ch], buf, sizeof(buf));
+	while(c[ch].running){
+		bytes_read = read(c[ch].request_fd, buf, sizeof(buf));
 		if(bytes_read>0){
 			// successful read, make a new data pipe
 			int client_id = pipe_server_add_client(ch, buf);
 			// also inform the server via callback if it's been set
-			if(client_id>=0 && request_cb_func[ch]) {
-				request_cb_func[ch](ch, buf, bytes_read, client_id, request_cb_context[ch]);
+			if(client_id>=0 && c[ch].request_cb_func) {
+				c[ch].request_cb_func(ch, buf, bytes_read, client_id, c[ch].request_cb_context);
 			}
 		}
 		else if(bytes_read==0){
@@ -142,27 +158,29 @@ static void* __request_listener_func(void* context)
 		}
 	}
 
-	//printf("channel %d request thread closing\n", ch);
+	if(en_debug) printf("channel %d request thread closing\n", ch);
 	return NULL;
 }
 
 
-static void* __control_listener_func(void* context)
+static void* _control_listener_func(void* context)
 {
 	char buf[256];
 	int ch = (long)context;
 	int bytes_read;
 
 	// catch the SIGUSR1 signal which we use to quit the blocking read
-	struct sigaction sigusr_action = {.sa_handler=sigusr_cb};
+	struct sigaction sigusr_action = {.sa_handler=_sigusr_cb};
 	sigaction(SIGUSR1, &sigusr_action, 0);
 
 
-	while(running_flag[ch]){
-		bytes_read = read(control_fd[ch], buf, sizeof(buf));
+	while(c[ch].running){
+		bytes_read = read(c[ch].control_fd, buf, sizeof(buf));
 		// if we got a valid read and callback exists, execute it
 		if(bytes_read>0){
-			if(control_cb_func[ch]) control_cb_func[ch](ch, buf, bytes_read, control_cb_context[ch]);
+			if(c[ch].control_cb_func){
+				c[ch].control_cb_func(ch, buf, bytes_read, c[ch].control_cb_context);
+			}
 		}
 		else if(bytes_read==0){
 			// return of 0 means nobody is on the other end of the pipe
@@ -176,7 +194,7 @@ static void* __control_listener_func(void* context)
 		}
 	}
 
-	//printf("channel %d control thread closing\n", ch);
+	if(en_debug) printf("channel %d control thread closing\n", ch);
 	return NULL;
 }
 
@@ -188,7 +206,7 @@ int pipe_server_init_channel(int ch, const char* dir, int flags)
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return -1;
 	}
-	if(running_flag[ch]){
+	if(c[ch].running){
 		fprintf(stderr, "ERROR in %s, channel %d already running\n", __FUNCTION__, ch);
 		return -1;
 	}
@@ -199,12 +217,18 @@ int pipe_server_init_channel(int ch, const char* dir, int flags)
 		fprintf(stderr, "ERROR in %s, empty directory string provided\n", __FUNCTION__);
 		return -1;
 	}
+	if(dirlen>=DIR_LEN){
+		fprintf(stderr, "ERROR in %s, directory string is too long\n", __FUNCTION__);
+		return -1;
+	}
 	if(dir[dirlen-1]!='/'){
 		fprintf(stderr, "ERROR in %s, directory string should end in '/'\n", __FUNCTION__);
 		return -1;
 	}
+
+	// check if directory is already being used by another channel
 	for(int i=0; i<N_CH; i++){
-		if(channel_base_dir[i] && strcmp(dir,channel_base_dir[i])==0){
+		if(c[i].base_dir && strcmp(dir, c[i].base_dir)==0){
 			fprintf(stderr,"ERROR in %s, %s already in use by channel %d\n", __FUNCTION__, dir, i);
 			return -1;
 		}
@@ -215,76 +239,74 @@ int pipe_server_init_channel(int ch, const char* dir, int flags)
 
 	// set up handler for sigpipe which occurs when client disconnects
 	struct sigaction action;
-	action.sa_handler = sigpipe_handler;
+	action.sa_handler = _sigpipe_handler;
 	sigemptyset (&action.sa_mask);
 	action.sa_flags = 0;
 	sigaction (SIGPIPE, &action, NULL);
 
 	// duplicate the directory into local mem to save for later
 	// also make request and control paths
-	channel_base_dir[ch]=malloc(dirlen+1);
-	strcpy(channel_base_dir[ch],dir);
-	request_path[ch]=malloc(dirlen+1+7);
-	strcpy(request_path[ch],dir);
-	strcat(request_path[ch],"request");
+	strcpy(c[ch].base_dir, dir);
+	strcpy(c[ch].request_path, dir);
+	strcat(c[ch].request_path,"request");
 
 	// make the directory for pipes to exist in
-	if(_mkdir(channel_base_dir[ch])){
+	if(_mkdir(c[ch].base_dir)){
 		fprintf(stderr, "Error in %s making directory\n", __FUNCTION__);
+		_wipe_channel(ch);
 		return -1;
 	}
 
 	// make the request pipe
-	if(mkfifo(request_path[ch], 0666)){
+	if(mkfifo(c[ch].request_path, 0666)){
 		if(errno!=EEXIST){
 			perror("Error in pipe_server_init_channel calling mkfifo");
+			_wipe_channel(ch);
 			return -1;
 		}
 	}
 	// opening read only will block until something else opens the other end
 	// so open read-write to avoid this even though we don't write to it
-	request_fd[ch] = open(request_path[ch], O_RDWR);
-	if(request_fd[ch]<0){
+	c[ch].request_fd = open(c[ch].request_path, O_RDWR);
+	if(c[ch].request_fd<0){
 		perror("Error in pipe_server_init_channel opening request path");
+		_wipe_channel(ch);
 		return -1;
 	}
 
 	// make the control pipe if enabled
 	if(flags & SERVER_FLAG_EN_CONTROL_PIPE){
 		// construct the string
-		control_path[ch]=malloc(dirlen+1+7);
-		strcpy(control_path[ch],dir);
-		strcat(control_path[ch],"control");
+		strcpy(c[ch].control_path,dir);
+		strcat(c[ch].control_path,"control");
 		// make pipe
-		if(mkfifo(control_path[ch], 0666)){
+		if(mkfifo(c[ch].control_path, 0666)){
+			// if it already exists then don't worry
 			if(errno!=EEXIST){
 				perror("Error in pipe_server_init_channel calling mkfifo");
+				_wipe_channel(ch);
 				return -1;
 			}
 		}
 		// opening read only will block until something else opens the other end
 		// so open read-write to avoid this even though we don't write to it
-		control_fd[ch] = open(control_path[ch], O_RDWR);
-		if(control_fd[ch]<0){
+		c[ch].control_fd = open(c[ch].control_path, O_RDWR);
+		if(c[ch].control_fd<0){
 			perror("Error in pipe_server_init_channel opening control path");
+			_wipe_channel(ch);
 			return -1;
 		}
 	}
-	else{
-		control_path[ch]=NULL;
-		control_fd[ch]=0;
-	}
 
 	// flag everything as initialized and start the request thread
-	running_flag[ch] = 1;
+	c[ch].running = 1;
 	pthread_attr_t attr;
 	pthread_attr_init(&attr);
-	pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_JOINABLE);
-	pthread_create(&request_thread[ch], &attr, __request_listener_func, (void*)(long)ch);
+	pthread_create(&c[ch].request_thread, &attr, _request_listener_func, (void*)(long)ch);
 
 	// optionally start the control thread
 	if(flags & SERVER_FLAG_EN_CONTROL_PIPE){
-		pthread_create(&control_thread[ch], &attr, __control_listener_func, (void*)(long)ch);
+		pthread_create(&c[ch].control_thread, &attr, _control_listener_func, (void*)(long)ch);
 	}
 	pthread_attr_destroy(&attr);
 
@@ -301,15 +323,26 @@ int pipe_server_add_client(int ch, const char* name)
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH);
 		return -1;
 	}
-	if(!running_flag[ch]){
+	if(!c[ch].running){
 		fprintf(stderr, "ERROR in %s, channel %d not initialized yet\n", __FUNCTION__, ch);
+		return -1;
+	}
+	if(name==NULL){
+		fprintf(stderr, "ERROR in %s, recevied NULL pointer\n", __FUNCTION__);
+		return -1;
+	}
+
+	// check the name length is within bounds
+	int namelen = strlen(name);
+	if(namelen >= NAME_LEN){
+		fprintf(stderr, "ERROR in %s, name length is too long\n", __FUNCTION__);
 		return -1;
 	}
 
 	// check if client already exists before making a new one
-	for(int i=0; i<n_clients[ch]; i++){
-		if(strcmp(name, client_names[ch][i])==0){
-			if(client_state[ch][i]!=CLIENT_DISCONNECTED){
+	for(int i=0; i<c[ch].n_clients; i++){
+		if(strcmp(name, c[ch].client_names[i])==0){
+			if(c[ch].client_state[i]!=CLIENT_DISCONNECTED){
 				fprintf(stderr, "ERROR, can't add client %s to channel %d, already connected\n", name, ch);
 				return -1;
 			}
@@ -319,8 +352,8 @@ int pipe_server_add_client(int ch, const char* name)
 	}
 
 	// construct the string.
-	char full_path[PATH_MAX];
-	int len = sprintf(full_path, "%s%s", channel_base_dir[ch], name);
+	char full_path[PATH_LEN];
+	int len = sprintf(full_path, "%s%s", c[ch].base_dir, name);
 	if(len<0){
 		perror("ERROR in pipe_server_add_client constructing path:");
 		return -1;
@@ -329,7 +362,7 @@ int pipe_server_add_client(int ch, const char* name)
 
 
 	// make the new pipe in the file system
-	// printf("making new fifo %s\n", full_path);
+	if(en_debug) printf("making new fifo %s\n", full_path);
 	if(mkfifo(full_path, 0666)){
 		if(errno!=EEXIST){
 			perror("ERROR in pipe_server_add_client calling mkfifo:");
@@ -346,29 +379,22 @@ int pipe_server_add_client(int ch, const char* name)
 
 	// if this is a new client (not reconnecting) set up new id and name
 	if(new_client_id<0){
-		new_client_id = n_clients[ch];
-
+		// new client gets the next id number
+		new_client_id = c[ch].n_clients;
 		// save the path string to check against later
-		data_path[ch][new_client_id] = malloc(len);
-		if(data_path[ch][new_client_id]==NULL){
-			perror("ERROR in pipe_server_add_client calling malloc:");
-			return -1;
-		}
-		strcpy(data_path[ch][new_client_id],full_path);
-
-		// save client name and incement n_client counter
-		client_names[ch][new_client_id] = malloc(strlen(name)+1);
-		strcpy(client_names[ch][new_client_id], name);
-		n_clients[ch]++;
+		strcpy(c[ch].data_path[new_client_id], full_path);
+		// save client name and increment n_client counter
+		strcpy(c[ch].client_names[new_client_id], name);
+		c[ch].n_clients++;
 	}
 
 	// save the file descriptor and bump the counter
-	data_fd[ch][new_client_id] = fd;
-	client_state[ch][new_client_id] = CLIENT_INITIALIZED;
+	c[ch].data_fd[new_client_id] = fd;
+	c[ch].client_state[new_client_id] = CLIENT_INITIALIZED;
 
 	// set default pipe size if set
-	if(default_size[ch]>0){
-		pipe_server_set_pipe_size(ch, new_client_id, default_size[ch]);
+	if(c[ch].default_size>0){
+		pipe_server_set_pipe_size(ch, new_client_id, c[ch].default_size);
 	}
 
 	return new_client_id;
@@ -388,7 +414,7 @@ int pipe_server_set_default_pipe_size(int ch, int size_bytes)
 	if(size_bytes>(256*1024*1024)){
 		fprintf(stderr, "WARNING in %s, trying to set default pipe size >256MiB probably won't work\n", __FUNCTION__);
 	}
-	default_size[ch] = size_bytes;
+	c[ch].default_size = size_bytes;
 	return 0;
 }
 
@@ -403,13 +429,13 @@ int pipe_server_bytes_in_pipe(int ch, int client_id)
 		fprintf(stderr, "ERROR in %s, client_id should be between 0 & %d\n", __FUNCTION__, N_CLIENT-1);
 		return -1;
 	}
-	if(!data_fd[ch][client_id]){
+	if(!c[ch].data_fd[client_id]){
 		fprintf(stderr, "ERROR in %s, channel %d client %d not initialized yet\n", __FUNCTION__, ch, client_id);
 		return -1;
 	}
 
 	int n_bytes;
-	if(ioctl(data_fd[ch][client_id], FIONREAD, &n_bytes)){
+	if(ioctl(c[ch].data_fd[client_id], FIONREAD, &n_bytes)){
 		perror("ERROR in pipe_client_bytes_in_pipe");
 		return -1;
 	}
@@ -427,11 +453,11 @@ int pipe_server_get_pipe_size(int ch, int client_id)
 		fprintf(stderr, "ERROR in %s, client_id should be between 0 & %d\n", __FUNCTION__, N_CLIENT-1);
 		return -1;
 	}
-	if(!data_fd[ch][client_id]){
+	if(!c[ch].data_fd[client_id]){
 		fprintf(stderr, "ERROR in %s, channel %d client %d not initialized yet\n", __FUNCTION__, ch, client_id);
 		return -1;
 	}
-	return fcntl(data_fd[ch][client_id], F_GETPIPE_SZ);
+	return fcntl(c[ch].data_fd[client_id], F_GETPIPE_SZ);
 }
 
 
@@ -445,13 +471,13 @@ int pipe_server_set_pipe_size(int ch, int client_id, int size_bytes)
 		fprintf(stderr, "ERROR in %s, client_id should be between 0 & %d\n", __FUNCTION__, N_CLIENT-1);
 		return -1;
 	}
-	if(!data_fd[ch][client_id]){
+	if(!c[ch].data_fd[client_id]){
 		fprintf(stderr, "ERROR in %s, channel %d client %d not initialized yet\n", __FUNCTION__, ch, client_id);
 		return -1;
 	}
 
 	errno = 0;
-	int new_size = fcntl(data_fd[ch][client_id], F_SETPIPE_SZ, size_bytes);
+	int new_size = fcntl(c[ch].data_fd[client_id], F_SETPIPE_SZ, size_bytes);
 	if(new_size<size_bytes){
 		perror("ERROR failed to set pipe size");
 		if(errno == EPERM){
@@ -472,8 +498,8 @@ int pipe_server_set_control_cb(int ch, server_control_cb* cb, void* context)
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return -1;
 	}
-	control_cb_context[ch] = context;
-	control_cb_func[ch] = cb;
+	c[ch].control_cb_context = context;
+	c[ch].control_cb_func = cb;
 	return 0;
 }
 
@@ -484,8 +510,8 @@ int pipe_server_set_request_cb(int ch, server_request_cb* cb, void* context)
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return -1;
 	}
-	request_cb_context[ch] = context;
-	request_cb_func[ch] = cb;
+	c[ch].request_cb_context = context;
+	c[ch].request_cb_func = cb;
 	return 0;
 }
 
@@ -496,8 +522,8 @@ int pipe_server_set_disconnect_cb(int ch, server_disconnect_cb* cb, void* contex
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return -1;
 	}
-	disconnect_cb_context[ch] = context;
-	disconnect_cb_func[ch] = cb;
+	c[ch].disconnect_cb_context = context;
+	c[ch].disconnect_cb_func = cb;
 	return 0;
 }
 
@@ -512,10 +538,8 @@ int pipe_server_send_to_channel(int ch, char* data, int bytes)
 		fprintf(stderr, "ERROR in %s, bytes to send must be >=0\n", __FUNCTION__);
 		return -1;
 	}
-	// go through all open data pipes. Also write to disconnected pipes, the
-	// buffers won't fill up, write will just return 0. Keep track of success
-	// and failures in the connected flag array.
-	for(int i=0; i<n_clients[ch]; i++){
+	// go through all clients, some may be disconnected, and that's okay.
+	for(int i=0; i<c[ch].n_clients; i++){
 		pipe_server_send_to_client(ch, i, data, bytes);
 	}
 	return 0;
@@ -524,6 +548,7 @@ int pipe_server_send_to_channel(int ch, char* data, int bytes)
 
 int pipe_server_send_to_client(int ch, int client_id, char* data, int bytes)
 {
+	// sanity checks
 	if(ch<0 || ch>=N_CH){
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return -1;
@@ -532,29 +557,31 @@ int pipe_server_send_to_client(int ch, int client_id, char* data, int bytes)
 		fprintf(stderr, "ERROR in %s, client_id should be between 0 & %d\n", __FUNCTION__, N_CLIENT-1);
 		return -1;
 	}
+	if(!c[ch].data_fd[client_id]) return -1;
 
 	// client has disconnected, nothing to write.
-	if(client_state[ch][client_id] == CLIENT_DISCONNECTED) return CLIENT_DISCONNECTED;
+	if(c[ch].client_state[client_id] == CLIENT_DISCONNECTED){
+		return -1;
+	}
 
 	// try a write
-	int result = write(data_fd[ch][client_id], data, bytes);
+	int result = write(c[ch].data_fd[client_id], data, bytes);
 
 	// optional debug prints
 	if(en_debug){
 		fprintf(stderr, "write to ch: %d id: %d result: %d errno: %d\n", ch, client_id, result, errno);
 		if(result!=bytes) perror("write error");
-		fprintf(stderr, "client state is %d\n", client_state[ch][client_id]);
+		fprintf(stderr, "client state is %d\n", c[ch].client_state[client_id]);
 	}
 
 	// decide the state of the client from the write value
 	if(result==bytes){
-		// write was successfull, mark client as connected
-		client_state[ch][client_id] = CLIENT_CONNECTED;
+		// write was successfull! Flag the client as connected and return :)
+		c[ch].client_state[client_id] = CLIENT_CONNECTED;
 		return 0;
 	}
 
-	// partial write, TODO figure out better way to handle this,
-	// maybe keep writing in a loop?
+	// partial write, I don't think this has happened before but check anyway.
 	if(result>0){
 		fprintf(stderr, "ERROR in %s, tried to write %d bytes but write returned %d\n", __FUNCTION__, bytes, result);
 		return -1;
@@ -563,22 +590,27 @@ int pipe_server_send_to_client(int ch, int client_id, char* data, int bytes)
 	// if we got here, write threw a real error, most likely client disconnected
 	// TODO it's possible the CLIENT_INITIALIZED check should be replaced by a time
 	// since initialization since the client may just still be opening the pipe for read
-	if( client_state[ch][client_id] == CLIENT_CONNECTED ||
-		client_state[ch][client_id] == CLIENT_INITIALIZED){
-
+	int last_state = c[ch].client_state[client_id];
+	if(last_state == CLIENT_CONNECTED || last_state == CLIENT_INITIALIZED){
+		// you can print this in the disconnect callback if you want to keep
+		// this message but don't want to enable verbose debug mode.
+		// see modal-hello-server for an example
 		if(en_debug){
 			fprintf(stderr,"Client %s (id %d) disconnected from channel %d\n", \
-									client_names[ch][client_id], client_id, ch);
+									c[ch].client_names[client_id], client_id, ch);
 		}
-
-		client_state[ch][client_id] = CLIENT_DISCONNECTED;
+		// flag as disconnected
+		c[ch].client_state[client_id] = CLIENT_DISCONNECTED;
 		// delete the pipe indicating to other clients they can request this name
-		data_fd[ch][client_id]=0;
-		remove(data_path[ch][client_id]);
+		close(c[ch].data_fd[client_id]);
+		c[ch].data_fd[client_id] = 0;
+		remove(c[ch].data_path[client_id]);
 		// call disconnect cb if user has set one
-		if(disconnect_cb_func[ch]!=NULL){
-			disconnect_cb_func[ch](ch, client_id, client_names[ch][client_id], disconnect_cb_context[ch]);
+		if(c[ch].disconnect_cb_func!=NULL){
+			c[ch].disconnect_cb_func(ch, client_id, c[ch].client_names[client_id], c[ch].disconnect_cb_context);
 		}
+		// now the client is flagged as disconnected but we keep their name in
+		// memory as a previously registered client, then we know if they reconnect
 	}
 	return -1;
 }
@@ -586,6 +618,7 @@ int pipe_server_send_to_client(int ch, int client_id, char* data, int bytes)
 
 int pipe_server_get_client_state(int ch, int client_id)
 {
+	// sanity checks
 	if(ch<0 || ch>=N_CH){
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return -1;
@@ -595,22 +628,24 @@ int pipe_server_get_client_state(int ch, int client_id)
 		return -1;
 	}
 
-	return client_state[ch][client_id];
+	return c[ch].client_state[client_id];
 }
 
 
 int pipe_server_get_num_clients(int ch)
 {
+	// sanity checks
 	if(ch<0 || ch>=N_CH){
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return -1;
 	}
-	return n_clients[ch];
+	return c[ch].n_clients;
 }
 
 
 int pipe_server_get_client_id_from_name(int ch, char* name)
 {
+	// sanity checks
 	if(ch<0 || ch>=N_CH){
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return -1;
@@ -619,9 +654,9 @@ int pipe_server_get_client_id_from_name(int ch, char* name)
 		fprintf(stderr, "ERROR in %s, received NULL pointer\n", __FUNCTION__);
 		return -1;
 	}
-
-	for(int i=0; i<n_clients[ch]; i++){
-		if(strcmp(name, client_names[ch][i])==0){
+	// search through clients for a match
+	for(int i=0; i<c[ch].n_clients; i++){
+		if(strcmp(name, c[ch].client_names[i])==0){
 			return i;
 		}
 	}
@@ -631,6 +666,7 @@ int pipe_server_get_client_id_from_name(int ch, char* name)
 
 char* pipe_server_get_client_name_from_id(int ch, int client_id)
 {
+	// sanity checks
 	if(ch<0 || ch>=N_CH){
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return NULL;
@@ -639,93 +675,85 @@ char* pipe_server_get_client_name_from_id(int ch, int client_id)
 		fprintf(stderr, "ERROR in %s, client id must be >=0\n", __FUNCTION__);
 		return NULL;
 	}
-
-	// easy check, requested an impossible client id
-	if(client_id >= n_clients[ch]){
-		return NULL;
-	}
-
-	return client_names[ch][client_id];
+	// This will automatically be NULL if client hasn't initialized yet
+	return c[ch].client_names[client_id];
 }
 
 
 void pipe_server_close_channel(int ch)
 {
+	// sanity checks
 	if(ch<0 || ch>=N_CH){
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return;
 	}
 
 	// nothing to do if not running
-	if(!running_flag[ch]) return;
+	if(!c[ch].running) return;
 
-	// signal the request and control flags to stop and disable callbacks
-	running_flag[ch] = 0;
-	n_clients[ch] = 0;
-	control_cb_func[ch] = NULL;
-	request_cb_func[ch] = NULL;
+	// signal the request and control threads to stop and disable callbacks
+	c[ch].running = 0;
+	c[ch].n_clients = 0;
+	c[ch].control_cb_func = NULL;
+	c[ch].request_cb_func = NULL;
+	c[ch].disconnect_cb_func = NULL;
 
 	// send signal to request thread, this is just to make the blocking read quit
-	pthread_kill(request_thread[ch], SIGUSR1);
+	pthread_kill(c[ch].request_thread, SIGUSR1);
 
+	// android doesn't have pthread_timedjoin_np
 #ifdef __ANDROID__
-	errno = pthread_join(request_thread[ch], NULL);
+	errno = pthread_join(c[ch].request_thread, NULL);
 #else
 	// do a timed join, 1 second timeout
 	struct timespec thread_timeout;
 	clock_gettime(CLOCK_REALTIME, &thread_timeout);
 	thread_timeout.tv_sec += 1;
-	errno = pthread_timedjoin_np(request_thread[ch], NULL, &thread_timeout);
+	errno = pthread_timedjoin_np(c[ch].request_thread, NULL, &thread_timeout);
 #endif
+
 	if(errno==ETIMEDOUT){
 		fprintf(stderr, "WARNING, %s timed out joining request thread\n", __FUNCTION__);
 	}
 
 	// cleanup request thread stuff
-	close(request_fd[ch]);
-	remove(request_path[ch]);
-	free(request_path[ch]);
-	request_path[ch] = NULL;
-	request_thread[ch] = 0;
+	close(c[ch].request_fd);
+	remove(c[ch].request_path);
 
 	// join control thread too if it was enabled
-	if(control_thread[ch]){
-		pthread_kill(control_thread[ch], SIGUSR1);
+	if(c[ch].control_thread){
+		// send signal to control thread, this is just to make the blocking read quit
+		pthread_kill(c[ch].control_thread, SIGUSR1);
 
+	// android doesn't have pthread_timedjoin_np
 #ifdef __ANDROID__
-		errno = pthread_join(control_thread[ch], NULL);
+		errno = pthread_join(c[ch].control_thread, NULL);
 #else
+		// do a timed join, 1 second timeout
 		clock_gettime(CLOCK_REALTIME, &thread_timeout);
 		thread_timeout.tv_sec += 1;
-		errno = pthread_timedjoin_np(control_thread[ch], NULL, &thread_timeout);
+		errno = pthread_timedjoin_np(c[ch].control_thread, NULL, &thread_timeout);
 #endif
+
 		if(errno==ETIMEDOUT){
 			fprintf(stderr, "WARNING, %s timed out joining request thread\n", __FUNCTION__);
 		}
+
 		// cleanup control pipe stuff
-		close(control_fd[ch]);
-		remove(control_path[ch]);
-		free(control_path[ch]);
-		control_path[ch] = NULL;
-		control_thread[ch] = 0;
+		close(c[ch].control_fd);
+		remove(c[ch].control_path);
 	}
 
 	// close the data pipes
-	for(int i=0; i<n_clients[ch]; i++){
-		close(data_fd[ch][i]);
-		data_fd[ch][i] = 0;
-		free(data_path[ch][i]);
-		data_path[ch][i] = NULL;
-		free(client_names[ch][i]);
-		client_names[ch][i] = NULL;
-		client_state[ch][i] = CLIENT_UNINITIALIZED;
+	for(int i=0; i<c[ch].n_clients; i++){
+		close(c[ch].data_fd[i]);
 	}
 
 	// free and close the root directory
-	__rmrf(channel_base_dir[ch]);
-	free(channel_base_dir[ch]);
-	channel_base_dir[ch] = NULL;
+	_rmrf(c[ch].base_dir);
 
+	// all done, wipe the channel's data struct back to 0
+	_wipe_channel(ch);
 	return;
 }
 

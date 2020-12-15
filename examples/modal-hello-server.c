@@ -166,6 +166,7 @@ int main(int argc, char* argv[])
 
 	// enable the control pipe feature
 	int flags = SERVER_FLAG_EN_CONTROL_PIPE;
+	if(debug_en) flags|=SERVER_FLAG_EN_DEBUG_PRINTS;
 
 	// start first channel
 	if(pipe_server_init_channel(0, CHANNEL1_DIR, flags)) return -1;
