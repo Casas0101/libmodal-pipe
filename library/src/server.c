@@ -81,11 +81,13 @@ typedef struct server_channel_t{
 	void*					disconnect_cb_context;
 } server_channel_t;
 
-// array of structs defining the state of each channel
-server_channel_t c[N_CH];
-// set to 1 to enable debug prints
-static int		en_debug;
 
+// array of structs defining the state of each channel
+static server_channel_t c[N_CH];
+// set to 1 to enable debug prints
+static int en_debug;
+// each channel gets a mutex to protect from writing during init or cleanup
+static pthread_mutex_t mtx[N_CH];
 
 
 
@@ -226,10 +228,13 @@ int pipe_server_init_channel(int ch, const char* dir, int flags)
 		return -1;
 	}
 
+	pthread_mutex_lock(&mtx[ch]);
+
 	// check if directory is already being used by another channel
 	for(int i=0; i<N_CH; i++){
-		if(c[i].base_dir && strcmp(dir, c[i].base_dir)==0){
+		if(strcmp(dir, c[i].base_dir)==0){
 			fprintf(stderr,"ERROR in %s, %s already in use by channel %d\n", __FUNCTION__, dir, i);
+			pthread_mutex_unlock(&mtx[ch]);
 			return -1;
 		}
 	}
@@ -254,6 +259,7 @@ int pipe_server_init_channel(int ch, const char* dir, int flags)
 	if(_mkdir(c[ch].base_dir)){
 		fprintf(stderr, "Error in %s making directory\n", __FUNCTION__);
 		_wipe_channel(ch);
+		pthread_mutex_unlock(&mtx[ch]);
 		return -1;
 	}
 
@@ -262,6 +268,7 @@ int pipe_server_init_channel(int ch, const char* dir, int flags)
 		if(errno!=EEXIST){
 			perror("Error in pipe_server_init_channel calling mkfifo");
 			_wipe_channel(ch);
+			pthread_mutex_unlock(&mtx[ch]);
 			return -1;
 		}
 	}
@@ -271,6 +278,7 @@ int pipe_server_init_channel(int ch, const char* dir, int flags)
 	if(c[ch].request_fd<0){
 		perror("Error in pipe_server_init_channel opening request path");
 		_wipe_channel(ch);
+		pthread_mutex_unlock(&mtx[ch]);
 		return -1;
 	}
 
@@ -285,6 +293,7 @@ int pipe_server_init_channel(int ch, const char* dir, int flags)
 			if(errno!=EEXIST){
 				perror("Error in pipe_server_init_channel calling mkfifo");
 				_wipe_channel(ch);
+				pthread_mutex_unlock(&mtx[ch]);
 				return -1;
 			}
 		}
@@ -294,6 +303,7 @@ int pipe_server_init_channel(int ch, const char* dir, int flags)
 		if(c[ch].control_fd<0){
 			perror("Error in pipe_server_init_channel opening control path");
 			_wipe_channel(ch);
+			pthread_mutex_unlock(&mtx[ch]);
 			return -1;
 		}
 	}
@@ -309,6 +319,9 @@ int pipe_server_init_channel(int ch, const char* dir, int flags)
 		pthread_create(&c[ch].control_thread, &attr, _control_listener_func, (void*)(long)ch);
 	}
 	pthread_attr_destroy(&attr);
+
+	// finally unlock the mutex so other things
+	pthread_mutex_unlock(&mtx[ch]);
 
 	return 0;
 }
@@ -339,11 +352,15 @@ int pipe_server_add_client(int ch, const char* name)
 		return -1;
 	}
 
+	// starting to manipulate the channel struct now, lock the mutex first
+	pthread_mutex_lock(&mtx[ch]);
+
 	// check if client already exists before making a new one
 	for(int i=0; i<c[ch].n_clients; i++){
 		if(strcmp(name, c[ch].client_names[i])==0){
 			if(c[ch].client_state[i]!=CLIENT_DISCONNECTED){
 				fprintf(stderr, "ERROR, can't add client %s to channel %d, already connected\n", name, ch);
+				pthread_mutex_unlock(&mtx[ch]);
 				return -1;
 			}
 			if(en_debug) printf("client %s (id %d) reconnecting to channel %d\n", name, i, ch);
@@ -356,6 +373,7 @@ int pipe_server_add_client(int ch, const char* name)
 	int len = sprintf(full_path, "%s%s", c[ch].base_dir, name);
 	if(len<0){
 		perror("ERROR in pipe_server_add_client constructing path:");
+		pthread_mutex_unlock(&mtx[ch]);
 		return -1;
 	}
 	len+=1; // add one to length to include the NULL character.
@@ -366,6 +384,7 @@ int pipe_server_add_client(int ch, const char* name)
 	if(mkfifo(full_path, 0666)){
 		if(errno!=EEXIST){
 			perror("ERROR in pipe_server_add_client calling mkfifo:");
+			pthread_mutex_unlock(&mtx[ch]);
 			return -1;
 		}
 	}
@@ -374,6 +393,7 @@ int pipe_server_add_client(int ch, const char* name)
 	int fd = open(full_path, O_WRONLY);
 	if(fd<0){
 		perror("ERROR in pipe_server_add_client calling open:");
+		pthread_mutex_unlock(&mtx[ch]);
 		return -1;
 	}
 
@@ -391,6 +411,9 @@ int pipe_server_add_client(int ch, const char* name)
 	// save the file descriptor and bump the counter
 	c[ch].data_fd[new_client_id] = fd;
 	c[ch].client_state[new_client_id] = CLIENT_INITIALIZED;
+
+	// done manipulating the struct, unlock the mutex  before setting pipe size
+	pthread_mutex_unlock(&mtx[ch]);
 
 	// set default pipe size if set
 	if(c[ch].default_size>0){
@@ -414,7 +437,9 @@ int pipe_server_set_default_pipe_size(int ch, int size_bytes)
 	if(size_bytes>(256*1024*1024)){
 		fprintf(stderr, "WARNING in %s, trying to set default pipe size >256MiB probably won't work\n", __FUNCTION__);
 	}
+	pthread_mutex_lock(&mtx[ch]);
 	c[ch].default_size = size_bytes;
+	pthread_mutex_unlock(&mtx[ch]);
 	return 0;
 }
 
@@ -434,11 +459,19 @@ int pipe_server_bytes_in_pipe(int ch, int client_id)
 		return -1;
 	}
 
+	// lock mutex first
+	pthread_mutex_lock(&mtx[ch]);
+
+	// use ioctl to check
 	int n_bytes;
 	if(ioctl(c[ch].data_fd[client_id], FIONREAD, &n_bytes)){
 		perror("ERROR in pipe_client_bytes_in_pipe");
+		pthread_mutex_unlock(&mtx[ch]);
 		return -1;
 	}
+
+	// done, unlock mutex
+	pthread_mutex_unlock(&mtx[ch]);
 	return n_bytes;
 }
 
@@ -457,7 +490,11 @@ int pipe_server_get_pipe_size(int ch, int client_id)
 		fprintf(stderr, "ERROR in %s, channel %d client %d not initialized yet\n", __FUNCTION__, ch, client_id);
 		return -1;
 	}
-	return fcntl(c[ch].data_fd[client_id], F_GETPIPE_SZ);
+
+	pthread_mutex_lock(&mtx[ch]);
+	int ret = fcntl(c[ch].data_fd[client_id], F_GETPIPE_SZ);
+	pthread_mutex_unlock(&mtx[ch]);
+	return ret;
 }
 
 
@@ -476,8 +513,13 @@ int pipe_server_set_pipe_size(int ch, int client_id, int size_bytes)
 		return -1;
 	}
 
+	// use fctl with mutex protection
+	pthread_mutex_lock(&mtx[ch]);
 	errno = 0;
 	int new_size = fcntl(c[ch].data_fd[client_id], F_SETPIPE_SZ, size_bytes);
+	pthread_mutex_unlock(&mtx[ch]);
+
+	// error check
 	if(new_size<size_bytes){
 		perror("ERROR failed to set pipe size");
 		if(errno == EPERM){
@@ -487,6 +529,7 @@ int pipe_server_set_pipe_size(int ch, int client_id, int size_bytes)
 		// the new size and return that instead.
 		return pipe_server_get_pipe_size(ch, client_id);
 	}
+
 	// if fcntl was successful it returned the new size in bytes, so return it
 	return new_size;
 }
@@ -498,8 +541,10 @@ int pipe_server_set_control_cb(int ch, server_control_cb* cb, void* context)
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return -1;
 	}
+	pthread_mutex_lock(&mtx[ch]);
 	c[ch].control_cb_context = context;
 	c[ch].control_cb_func = cb;
+	pthread_mutex_unlock(&mtx[ch]);
 	return 0;
 }
 
@@ -510,8 +555,10 @@ int pipe_server_set_request_cb(int ch, server_request_cb* cb, void* context)
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return -1;
 	}
+	pthread_mutex_lock(&mtx[ch]);
 	c[ch].request_cb_context = context;
 	c[ch].request_cb_func = cb;
+	pthread_mutex_unlock(&mtx[ch]);
 	return 0;
 }
 
@@ -522,8 +569,10 @@ int pipe_server_set_disconnect_cb(int ch, server_disconnect_cb* cb, void* contex
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return -1;
 	}
+	pthread_mutex_lock(&mtx[ch]);
 	c[ch].disconnect_cb_context = context;
 	c[ch].disconnect_cb_func = cb;
+	pthread_mutex_unlock(&mtx[ch]);
 	return 0;
 }
 
@@ -565,6 +614,7 @@ int pipe_server_send_to_client(int ch, int client_id, char* data, int bytes)
 	}
 
 	// try a write
+	pthread_mutex_lock(&mtx[ch]);
 	int result = write(c[ch].data_fd[client_id], data, bytes);
 
 	// optional debug prints
@@ -578,12 +628,14 @@ int pipe_server_send_to_client(int ch, int client_id, char* data, int bytes)
 	if(result==bytes){
 		// write was successfull! Flag the client as connected and return :)
 		c[ch].client_state[client_id] = CLIENT_CONNECTED;
+		pthread_mutex_unlock(&mtx[ch]);
 		return 0;
 	}
 
 	// partial write, I don't think this has happened before but check anyway.
 	if(result>0){
 		fprintf(stderr, "ERROR in %s, tried to write %d bytes but write returned %d\n", __FUNCTION__, bytes, result);
+		pthread_mutex_unlock(&mtx[ch]);
 		return -1;
 	}
 
@@ -612,6 +664,8 @@ int pipe_server_send_to_client(int ch, int client_id, char* data, int bytes)
 		// now the client is flagged as disconnected but we keep their name in
 		// memory as a previously registered client, then we know if they reconnect
 	}
+
+	pthread_mutex_unlock(&mtx[ch]);
 	return -1;
 }
 
@@ -654,13 +708,19 @@ int pipe_server_get_client_id_from_name(int ch, char* name)
 		fprintf(stderr, "ERROR in %s, received NULL pointer\n", __FUNCTION__);
 		return -1;
 	}
+
+	int ret = -1;
+	pthread_mutex_lock(&mtx[ch]);
+
 	// search through clients for a match
 	for(int i=0; i<c[ch].n_clients; i++){
 		if(strcmp(name, c[ch].client_names[i])==0){
-			return i;
+			ret = i;
+			break;
 		}
 	}
-	return -1;
+	pthread_mutex_unlock(&mtx[ch]);
+	return ret;
 }
 
 
@@ -690,6 +750,9 @@ void pipe_server_close_channel(int ch)
 
 	// nothing to do if not running
 	if(!c[ch].running) return;
+
+	// this is the main use for the mutex, locking the channel during init/close
+	pthread_mutex_lock(&mtx[ch]);
 
 	// signal the request and control threads to stop and disable callbacks
 	c[ch].running = 0;
@@ -752,8 +815,9 @@ void pipe_server_close_channel(int ch)
 	// free and close the root directory
 	_rmrf(c[ch].base_dir);
 
-	// all done, wipe the channel's data struct back to 0
+	// all done, wipe the channel's data struct back to 0 and release the mutex
 	_wipe_channel(ch);
+	pthread_mutex_unlock(&mtx[ch]);
 	return;
 }
 
