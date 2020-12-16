@@ -389,13 +389,24 @@ int pipe_server_add_client(int ch, const char* name)
 		}
 	}
 
-	// open the pipe
-	int fd = open(full_path, O_WRONLY);
+	// open the pipe for nonblocking writes so if one client misbehaves and the
+	// pipe overflows then the whole server doesn't hang up.
+	// This may take a moment for the pipe to appear in the file system, so try
+	// a few times until it succeeds.
+	int fd, i;
+	for(i=0;i<10;i++){
+		fd = open(full_path, O_WRONLY | O_NONBLOCK);
+		if(fd>0) break;
+		usleep(50000);
+	}
+
+	// check if we failed to open the pipe
 	if(fd<0){
 		perror("ERROR in pipe_server_add_client calling open:");
 		pthread_mutex_unlock(&mtx[ch]);
 		return -1;
 	}
+	if(en_debug) printf("opened new pipe for writing after %d attempt(s)\n", i+1);
 
 	// if this is a new client (not reconnecting) set up new id and name
 	if(new_client_id<0){
@@ -621,7 +632,7 @@ int pipe_server_send_to_client(int ch, int client_id, char* data, int bytes)
 	if(en_debug){
 		fprintf(stderr, "write to ch: %d id: %d result: %d errno: %d\n", ch, client_id, result, errno);
 		if(result!=bytes) perror("write error");
-		fprintf(stderr, "client state is %d\n", c[ch].client_state[client_id]);
+		fprintf(stderr, "previous client state was %d\n", c[ch].client_state[client_id]);
 	}
 
 	// decide the state of the client from the write value
@@ -632,7 +643,7 @@ int pipe_server_send_to_client(int ch, int client_id, char* data, int bytes)
 		return 0;
 	}
 
-	// partial write, I don't think this has happened before but check anyway.
+	// partial write, possible if the pipe is full
 	if(result>0){
 		fprintf(stderr, "ERROR in %s, tried to write %d bytes but write returned %d\n", __FUNCTION__, bytes, result);
 		pthread_mutex_unlock(&mtx[ch]);
