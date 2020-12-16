@@ -1,3 +1,14 @@
+1.6.0
+    * new YUV-422 format
+    * expose #defines for MAX_CHANNELS and MAX_CLIENTS in headers
+    * impose safety limits on pipe directory, name, and path lengths
+    * add context pointers to all callbacks
+    * make camera helper tolerant to degmented writes
+    * remove stereo helper (use camera helper instead)
+    * add debug flag to server and client interfaces
+    * repoganize and cleanup server.c
+    * protext server functions with mutexes
+    * move server to non-blocking writes
 1.5.4
     * add client/server functions for getting and setting pipe sizes
     * add client/server functions to see how many bytes are in a pipe
