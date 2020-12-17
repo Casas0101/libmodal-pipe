@@ -118,11 +118,20 @@ static void* _simple_helper_func(void* context)
 	action.sa_flags = 0;
 	sigaction(SIGUSR1, &action, NULL);
 
+	if(en_debug) printf("starting simple helper loop for channel %d\n", ch);
+
 	while(c[ch].running){
 		// read from pipe and immediately pass to user callback
 		bytes_read = read(c[ch].data_fd, c[ch].buf, c[ch].buf_len);
+
 		// quickly check if running changed while we were reading
-		if(!c[ch].running) return NULL;
+		if(!c[ch].running){
+			if(en_debug){
+				printf("Exiting simple helper thread for channel %d cleanly\n", ch);
+			}
+			return NULL;
+		}
+
 		// do a little error handling so the user doesn't have to.
 		if(bytes_read<=0){
 			if(en_debug){
@@ -134,6 +143,7 @@ static void* _simple_helper_func(void* context)
 			// sleep before trying again so we don't spin
 			usleep(500000);
 		}
+
 		// call user callback if set
 		if(c[ch].simple_cb) c[ch].simple_cb(ch, c[ch].buf, bytes_read, c[ch].cb_context);
 	}
@@ -387,6 +397,11 @@ int pipe_client_init_channel(int ch, char* dir, const char* name, int flags, int
 		return PIPE_ERROR_REACHED_MAX_NAME_INDEX;
 	}
 
+	if(en_debug){
+		printf("requesting name %s\n", newname);
+		printf("with complete path %s\n", newpath);
+	}
+
 	// open request pipe for writing
 	int request_pipe_fd = open(request_path, O_WRONLY);
 	if(request_pipe_fd <= 0){
@@ -447,26 +462,41 @@ int pipe_client_init_channel(int ch, char* dir, const char* name, int flags, int
 	// start helper threads if requested and allocate buffers where necessary
 	if((flags & EN_PIPE_CLIENT_SIMPLE_HELPER)){
 		c[ch].buf = malloc(buf_len);
-		c[ch].buf_len = buf_len;
-		pthread_create(&c[ch].helper_thread_id, &attr, _simple_helper_func, (void*)(long)ch);
-		c[ch].helper_enabled = 1;
+		if(c[ch].buf==NULL){
+			perror("ERROR failed to malloc read buffer");
+		}
+		else{
+			if(en_debug) printf("starting simple helper\n");
+			c[ch].buf_len = buf_len;
+			pthread_create(&c[ch].helper_thread_id, &attr, _simple_helper_func, (void*)(long)ch);
+			c[ch].helper_enabled = 1;
+		}
 	}
 	else if((flags & EN_PIPE_CLIENT_CAMERA_HELPER)){
 		// no need to allocate a buffer for camera, helper, it will do that
 		// itself based on the camera metadata it receives.
+		if(en_debug) printf("starting camera helper\n");
 		pthread_create(&c[ch].helper_thread_id, &attr, _camera_helper_func, (void*)(long)ch);
 		c[ch].helper_enabled = 1;
 	}
 	else if((flags & EN_PIPE_CLIENT_POINT_CLOUD_HELPER)){
-		c[ch].buf = malloc(buf_len);
-		c[ch].buf_len = buf_len;
-		pthread_create(&c[ch].helper_thread_id, &attr, _point_helper_func, (void*)(long)ch);
-		c[ch].helper_enabled = 1;
+				c[ch].buf = malloc(buf_len);
+		if(c[ch].buf==NULL){
+			perror("ERROR failed to malloc read buffer");
+		}
+		else{
+			if(en_debug) printf("starting point cloud helper\n");
+			c[ch].buf_len = buf_len;
+			pthread_create(&c[ch].helper_thread_id, &attr, _point_helper_func, (void*)(long)ch);
+			c[ch].helper_enabled = 1;
+		}
 	}
 	else{
 		// no helper enabled!!
 		c[ch].helper_enabled = 0;
 	}
+
+	if(en_debug) printf("destroying pthread attributes\n");
 	pthread_attr_destroy(&attr);
 
 	// all done setting up the struct

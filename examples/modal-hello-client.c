@@ -46,9 +46,11 @@
 
 // you may need a larger buffer for your application!
 #define PIPE_READ_BUF_SIZE	1024
-
-static int second_ch_en = 0;	// set with --second_channel argument
 #define CLIENT_NAME	"modal-hello-client"
+
+static int en_debug;
+static int second_ch_en = 0;	// set with --second_channel argument
+
 
 
 static void __print_usage(void)
@@ -64,6 +66,7 @@ then you can instruct this client to read both channels with\n\
 the --second_channel argument.\n\
 The second channel lives at /tmp/voxl-hello2/\n\
 \n\
+-d, --debug                 print debug info\n\
 -h, --help                  print this help message\n\
 -s, --second_channel        enable second channel\n\
 \n");
@@ -94,6 +97,7 @@ static int parse_opts(int argc, char* argv[])
 {
 	static struct option long_options[] =
 	{
+		{"debug",			no_argument,		0,	'd'},
 		{"help",			no_argument,		0,	'h'},
 		{"second_channel",	no_argument,		0,	's'},
 		{0, 0, 0, 0}
@@ -101,7 +105,7 @@ static int parse_opts(int argc, char* argv[])
 
 	while(1){
 		int option_index = 0;
-		int c = getopt_long(argc, argv, "hs", long_options, &option_index);
+		int c = getopt_long(argc, argv, "dhs", long_options, &option_index);
 
 		if(c == -1) break; // Detect the end of the options.
 
@@ -110,6 +114,10 @@ static int parse_opts(int argc, char* argv[])
 			// for long args without short equivalent that just set a flag
 			// nothing left to do so just break.
 			if (long_options[option_index].flag != 0) break;
+			break;
+
+		case 'd':
+			en_debug = 1;
 			break;
 
 		case 'h':
@@ -144,8 +152,11 @@ int main(int argc, char* argv[])
 	main_running = 1;
 
 	// request a new pipe from the server and assign callback
-	ret = pipe_client_init_channel(0, CHANNEL1_DIR, CLIENT_NAME,
-							EN_PIPE_CLIENT_SIMPLE_HELPER, PIPE_READ_BUF_SIZE);
+	int flags = EN_PIPE_CLIENT_SIMPLE_HELPER;
+	if(en_debug) flags |= EN_PIPE_CLIENT_DEBUG_PRINTS;
+
+	ret = pipe_client_init_channel(0, CHANNEL1_DIR, CLIENT_NAME, flags,\
+														 PIPE_READ_BUF_SIZE);
 	if(ret){
 		fprintf(stderr, "ERROR opening primary channel:\n");
 		pipe_client_print_error(ret);
