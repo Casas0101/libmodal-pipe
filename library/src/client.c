@@ -46,32 +46,59 @@
 #include <modal_pipe_client.h>
 #include "misc.h"
 
-// shorten the name of PIPE_CLIENT_MAX_CHANNELS to improve code readability
+// shorten these defines to improve code readability
 #define N_CH		PIPE_CLIENT_MAX_CHANNELS
+#define DIR_LEN		MODAL_PIPE_MAX_DIR_LEN
+#define NAME_LEN	MODAL_PIPE_MAX_NAME_LEN
+#define PATH_LEN	MODAL_PIPE_MAX_PATH_LEN
+
 // sensible limit on number of duplicate names per client
 #define MAX_NAMES	8
 
-static int running_flag[N_CH];	// each index set to 1 once a channel is running
-static int data_fd[N_CH];		// this is the file descriptor to read data from
-static int control_fd[N_CH];	// one control pipe per channel, store fd here
-static char* buf[N_CH];			// read buffers on heap
-static int buf_lens[N_CH];		// length of read buffers
-static char data_path[N_CH][PATH_MAX];	// path to data pipe
-static int en_debug;			// set to 1 to enable debug prints
+// struct to define the state of each channel
+typedef struct client_channel_t{
+	int					running;			///< each index set to 1 once a channel is running
+	int					data_fd;			///< this is the file descriptor to read data from
+	int					control_fd;			///< one control pipe per channel, store fd here
+	char*				buf;				///< read buffers on heap
+	int					buf_len;			///< length of read buffers
+	char				data_path[PATH_LEN];///< path to data pipe
+	pthread_t			helper_thread_id;	///< only one helper pthread per channel
+	int					helper_enabled;		///< flag to indicate if we started a helper thread
+	client_simple_cb*	simple_cb;			///< callback for the simple helper
+	client_camera_cb*	camera_cb;			///< callback for the camera helper
+	client_pc_cb*		point_cb;			///< callback for the point cloud helper
+	void*				cb_context;			///< context pointer shared by all callbacks
+} client_channel_t;
 
-// user callback functions and the context pointers to be passed back
-static client_simple_cb*	simple_cb_func[N_CH];
-static client_camera_cb*	camera_cb_func[N_CH];
-static client_pc_cb*		pc_cb_func[N_CH];
-static void*				helper_cb_context[N_CH];
+// array of structs defining the state of each channel
+static client_channel_t c[N_CH];
+// set to 1 to enable debug prints
+static int en_debug;
+// each channel gets a mutex to protect during init or cleanup
+static pthread_mutex_t mtx[N_CH];
 
-// helper threads
-static pthread_t	helper_thread_id[N_CH];	// one helper pthread per channel
-static int			helper_enabled[N_CH];	// flag to indicate if we started a helper thread
+
+// reset a channel to all 0's as if the program just started
+static void _wipe_channel(int i)
+{
+	if(i<0 || i>=N_CH) return;
+	memset(&c[i], 0, sizeof(client_channel_t));
+	return;
+}
+
+
+// wrapper for access() to check if a file exists to make code more readable
+static int _exists(char* path){
+	// file exists
+	if(access(path, F_OK ) != -1 ) return 1;
+	// file doesn't exist
+	return 0;
+}
 
 
 // dummy function to catch the USR1 signal
-static void sigusr_cb(__attribute__((unused)) int sig)
+static void _sigusr_cb(__attribute__((unused)) int sig)
 {
 	if(en_debug) printf("helper thread received sigusr %d\n", sig);
 	return;
@@ -79,22 +106,23 @@ static void sigusr_cb(__attribute__((unused)) int sig)
 
 
 // function for simple helper thread
-static void* simple_helper_func(void* context)
+static void* _simple_helper_func(void* context)
 {
 	int ch = (long)context;
 	int bytes_read;
 
 	// catch the SIGUSR1 signal which we use to quit the blocking read
 	struct sigaction action;
-	action.sa_handler = sigusr_cb;
+	action.sa_handler = _sigusr_cb;
 	sigemptyset(&action.sa_mask);
 	action.sa_flags = 0;
 	sigaction(SIGUSR1, &action, NULL);
 
-	while(running_flag[ch]){
+	while(c[ch].running){
 		// read from pipe and immediately pass to user callback
-		bytes_read = read(data_fd[ch], buf[ch], buf_lens[ch]);
-		if(!running_flag[ch]) return NULL;
+		bytes_read = read(c[ch].data_fd, c[ch].buf, c[ch].buf_len);
+		// quickly check if running changed while we were reading
+		if(!c[ch].running) return NULL;
 		// do a little error handling so the user doesn't have to.
 		if(bytes_read<=0){
 			if(en_debug){
@@ -107,7 +135,7 @@ static void* simple_helper_func(void* context)
 			usleep(500000);
 		}
 		// call user callback if set
-		if(simple_cb_func[ch]) simple_cb_func[ch](ch, buf[ch], bytes_read, helper_cb_context[ch]);
+		if(c[ch].simple_cb) c[ch].simple_cb(ch, c[ch].buf, bytes_read, c[ch].cb_context);
 	}
 
 	if(en_debug){
@@ -119,7 +147,7 @@ static void* simple_helper_func(void* context)
 
 
 // function for camera helper thread
-static void* camera_helper_func(void* context)
+static void* _camera_helper_func(void* context)
 {
 	int ch = (long)context;
 	camera_image_metadata_t meta;
@@ -127,16 +155,16 @@ static void* camera_helper_func(void* context)
 
 	// catch the SIGUSR1 signal which we use to quit the blocking read
 	struct sigaction action;
-	action.sa_handler = sigusr_cb;
+	action.sa_handler = _sigusr_cb;
 	sigemptyset(&action.sa_mask);
 	action.sa_flags = 0;
 	sigaction(SIGUSR1, &action, NULL);
 
 	// keep reading the pipe untill running flag tells us to stop
-	while(running_flag[ch]){
+	while(c[ch].running){
 		// first read the metadata
-		bytes_read = read(data_fd[ch], &meta, sizeof(camera_image_metadata_t));
-		if(!running_flag[ch]) return NULL;
+		bytes_read = read(c[ch].data_fd, &meta, sizeof(camera_image_metadata_t));
+		if(!c[ch].running) return NULL;
 		if(bytes_read != sizeof(camera_image_metadata_t)){
 			if(errno==EINTR) return NULL; // caught the interrupt signal (ctrl-c), exit loop
 			if(en_debug){
@@ -159,24 +187,24 @@ static void* camera_helper_func(void* context)
 		}
 
 		// allocate a buffer for the frame if it's not allocated already
-		if(buf[ch] == NULL){
-			buf_lens[ch] = meta.size_bytes;
-			buf[ch] = malloc(meta.size_bytes);
-			if(buf[ch]==NULL){
+		if(c[ch].buf == NULL){
+			c[ch].buf_len = meta.size_bytes;
+			c[ch].buf = malloc(meta.size_bytes);
+			if(c[ch].buf==NULL){
 				perror("ERROR allocating memory for image buffer");
 				return NULL;
 			}
 		}
 
 		// Realloc more memory if the frame size grew
-		if(buf_lens[ch]<meta.size_bytes){
-			buf[ch] = realloc(buf[ch], meta.size_bytes);
-			if(buf[ch]==NULL){
+		if(c[ch].buf_len<meta.size_bytes){
+			c[ch].buf = realloc(c[ch].buf, meta.size_bytes);
+			if(c[ch].buf==NULL){
 				perror("ERROR reallocating memory for image buffer");
 				printf("requested frame buffer was %d bytes\n", meta.size_bytes);
 				return NULL;
 			}
-			buf_lens[ch] = meta.size_bytes;
+			c[ch].buf_len = meta.size_bytes;
 		}
 
 		// now read the frame, this may take multiple reads, for example stereo
@@ -185,8 +213,8 @@ static void* camera_helper_func(void* context)
 		// if ther server makes 1 or 2 writes. Try 10 times to be sure.
 		int total_read = 0;
 		for(int i=0;i<10;i++){
-			bytes_read = read(data_fd[ch], buf[ch]+total_read, meta.size_bytes-total_read);
-			if(!running_flag[ch]) return NULL;
+			bytes_read = read(c[ch].data_fd, c[ch].buf+total_read, meta.size_bytes-total_read);
+			if(!c[ch].running) return NULL;
 			if(bytes_read <= 0){
 				if(errno==EINTR) return NULL; // caught the interrupt signal (ctrl-c), exit loop
 				if(en_debug){
@@ -205,8 +233,8 @@ static void* camera_helper_func(void* context)
 		}
 
 		// execute user's callback if enabled
-		if(camera_cb_func[ch]){
-			camera_cb_func[ch](ch, meta, buf[ch], helper_cb_context[ch]);
+		if(c[ch].camera_cb){
+			c[ch].camera_cb(ch, meta, c[ch].buf, c[ch].cb_context);
 		}
 	}
 	return NULL;
@@ -214,7 +242,7 @@ static void* camera_helper_func(void* context)
 
 
 // function for point_cloud helper thread
-static void* point_cloud_helper_func(void* context)
+static void* _point_helper_func(void* context)
 {
 	int ch = (long)context;
 	int bytes_read;
@@ -222,15 +250,15 @@ static void* point_cloud_helper_func(void* context)
 
 	// catch the SIGUSR1 signal which we use to quit the blocking read
 	struct sigaction action;
-	action.sa_handler = sigusr_cb;
+	action.sa_handler = _sigusr_cb;
 	sigemptyset(&action.sa_mask);
 	action.sa_flags = 0;
 	sigaction(SIGUSR1, &action, NULL);
 
-	while(running_flag[ch]){
+	while(c[ch].running){
 		// first read the metadata
-		bytes_read = read(data_fd[ch], &meta, sizeof(point_cloud_metadata_t));
-		if(!running_flag[ch]) return NULL;
+		bytes_read = read(c[ch].data_fd, &meta, sizeof(point_cloud_metadata_t));
+		if(!c[ch].running) return NULL;
 		if(bytes_read != sizeof(point_cloud_metadata_t)){
 			if(errno==EINTR) break; // caught the interrupt signal (ctrl-c), exit loop
 			fprintf(stderr, "read returned %d, errno: %d, server likely disconnected\n", bytes_read, errno);
@@ -244,7 +272,7 @@ static void* point_cloud_helper_func(void* context)
 		}
 
 		// now read the data
-		bytes_read = read(data_fd[ch], buf[ch], meta.n_points*12);
+		bytes_read = read(c[ch].data_fd, c[ch].buf, meta.n_points*12);
 		if(bytes_read != (int)meta.n_points*12){
 			if(errno==EINTR) break; // caught the interrupt signal (ctrl-c), exit loop
 			fprintf(stderr, "read returned %d, errno: %d, server likely disconnected\n", bytes_read, errno);
@@ -252,8 +280,8 @@ static void* point_cloud_helper_func(void* context)
 		}
 
 		// execute user's callback if enabled
-		if(pc_cb_func[ch]){
-			pc_cb_func[ch](ch, meta, (float*)buf[ch], helper_cb_context[ch]);
+		if(c[ch].point_cb){
+			c[ch].point_cb(ch, meta, (float*)c[ch].buf, c[ch].cb_context);
 		}
 	}
 
@@ -261,22 +289,16 @@ static void* point_cloud_helper_func(void* context)
 }
 
 
-static int exists(char* path){
-	// file exists
-	if(access(path, F_OK ) != -1 ) return 1;
-	// file doesn't exist
-	return 0;
-}
-
-
 int pipe_client_init_channel(int ch, char* dir, const char* name, int flags, int buf_len)
 {
+	int i;
+
 	// sanity checks
 	if(ch<0 || ch>=N_CH){
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return PIPE_ERROR_INVALID_ARG;
 	}
-	if(running_flag[ch]){
+	if(c[ch].running){
 		fprintf(stderr, "ERROR in %s, channel %d already running\n", __FUNCTION__, ch);
 		return PIPE_ERROR_INVALID_ARG;
 	}
@@ -305,6 +327,10 @@ int pipe_client_init_channel(int ch, char* dir, const char* name, int flags, int
 		fprintf(stderr, "ERROR in %s, empty directory string provided\n", __FUNCTION__);
 		return PIPE_ERROR_INVALID_ARG;
 	}
+	if(dirlen>=PATH_LEN){
+		fprintf(stderr, "ERROR in %s, directory string is too long\n", __FUNCTION__);
+		return PIPE_ERROR_INVALID_ARG;
+	}
 	if(dir[dirlen-1]!='/'){
 		fprintf(stderr, "ERROR in %s, directory string should end in '/'\n", __FUNCTION__);
 		return PIPE_ERROR_INVALID_ARG;
@@ -312,6 +338,15 @@ int pipe_client_init_channel(int ch, char* dir, const char* name, int flags, int
 	int namelen = strlen(name);
 	if(namelen<1){
 		fprintf(stderr, "ERROR in %s, empty name string provided\n", __FUNCTION__);
+		return PIPE_ERROR_INVALID_ARG;
+	}
+	if(namelen>=(NAME_LEN-1)){
+		// check >= NAME_LEN-1 since we will append a digit to the end later
+		fprintf(stderr, "ERROR in %s, name string is too long\n", __FUNCTION__);
+		return PIPE_ERROR_INVALID_ARG;
+	}
+	if(strchr(name, '/')!=NULL){
+		fprintf(stderr, "ERROR in %s, name string can't contain '/'\n", __FUNCTION__);
 		return PIPE_ERROR_INVALID_ARG;
 	}
 
@@ -324,105 +359,117 @@ int pipe_client_init_channel(int ch, char* dir, const char* name, int flags, int
 	strcat(control_path,"control");
 
 	// Check server is online by seeing if request pipe exists
-	if(!exists(request_path)) return PIPE_ERROR_SERVER_NOT_AVAILABLE;
+	if(!_exists(request_path)) return PIPE_ERROR_SERVER_NOT_AVAILABLE;
+
+	// passed all the validity checks, lock the mutex so we can start
+	pthread_mutex_lock(&mtx[ch]);
 
 	// find next index open for that name. e/g/ client0, client1, client2...
 	// up to MAX_NAMES
-	int i;
-	char newpath[PATH_MAX];
-	char newname[PATH_MAX];
-	int  newname_len=0;
+	char newpath[PATH_LEN];
+	char newname[NAME_LEN];
+	int  newname_len = 0;
 	for(i=0;i<MAX_NAMES;i++){
-		sprintf(newpath,"%s%s%d",dir,name,i);
-		newname_len = sprintf(newname,"%s%d",name,i);
-		// skip this index and move onto the next (i++)
-		if(exists(newpath)) continue;
-		// name with this index doesn't exist yet, good, use it!
-		else{
-			strcpy(data_path[ch],newpath);
+		// construct a new path with the current dir, name, and index i
+		sprintf(newpath,"%s%s%d", dir, name, i);
+		if(!_exists(newpath)){
+			// name with this index doesn't exist yet, good, use it!
+			newname_len = sprintf(newname, "%s%d", name, i);
+			strcpy(c[ch].data_path, newpath);
 			break;
 		}
 	}
 
 	// error if we quit the for loop without finding an open name
-	if(i>=MAX_NAMES) return PIPE_ERROR_REACHED_MAX_NAME_INDEX;
+	if(newname_len == 0){
+		pthread_mutex_unlock(&mtx[ch]);
+		return PIPE_ERROR_REACHED_MAX_NAME_INDEX;
+	}
 
-	// first send request with desired name
+	// open request pipe for writing
 	int request_pipe_fd = open(request_path, O_WRONLY);
-	if(request_pipe_fd<0){
+	if(request_pipe_fd <= 0){
 		perror("ERROR in pipe_client_init_channel opening request pipe:");
+		pthread_mutex_unlock(&mtx[ch]);
 		return PIPE_ERROR_FILE_IO;
 	}
-	if(write(request_pipe_fd, newname, newname_len+1)!=(newname_len+1)){
-		perror("ERROR in pipe_client_init_channel writing to request pipe");
-		return PIPE_ERROR_FILE_IO;
-	}
-	close(request_pipe_fd);
 
-	// open the control pipe while we wait for server to service the request
-	control_fd[ch] = open(control_path, O_WRONLY);
-	if(control_fd[ch]<0){
-		if(errno==ENOENT){
-			// no problem if control doesn't exist. server just never enabled it
-			control_fd[ch]=0;
-		}
-		else{
+	// send in our request with the desired name and close when done
+	int bytes_written = write(request_pipe_fd, newname, newname_len+1);
+	if(bytes_written != (newname_len+1)){
+		perror("ERROR in pipe_client_init_channel writing to request pipe");
+		pthread_mutex_unlock(&mtx[ch]);
+		return PIPE_ERROR_FILE_IO;
+	}
+	close(request_pipe_fd); // don't need request file anymore
+
+	// try to open the control pipe while we wait for server to service the
+	// request. The control pipe is optional and may be missing which is fine.
+	int ctrl_fd = open(control_path, O_WRONLY);
+	if(ctrl_fd<=0){
+		// no problem if control doesn't exist. server just never enabled it
+		if(errno!=ENOENT){
 			perror("ERROR in pipe_client_init_channel opening control pipe");
+			pthread_mutex_unlock(&mtx[ch]);
 			return PIPE_ERROR_FILE_IO;
 		}
+	}
+	else{
+		c[ch].control_fd = ctrl_fd;
 	}
 
 	// wait for new pipe to be created by the server
 	// timeout after 1 second
-	const int attempts = 100;
-	int open_ctr=0;
-	while(1){
-		data_fd[ch] = open(data_path[ch], O_RDONLY);
-		if(data_fd[ch]>0) break;
-		if(open_ctr>attempts){
-			if(control_fd[ch]){
-				close(control_fd[ch]);
-				control_fd[ch] = 0;
-			}
-			return PIPE_ERROR_TIMEOUT;
-		}
-		open_ctr++;
+	const int attempts = 10;
+	for(i=0;i<attempts;i++){
+		c[ch].data_fd = open(c[ch].data_path, O_RDONLY);
+		if(c[ch].data_fd>0) break;
 		usleep(1000000/attempts);
 	}
-	if(en_debug) printf("connected after %d attempt(s)\n", open_ctr+1);
 
-	// all initialized now!
-	running_flag[ch] = 1;
+	// check if we failed after several attempts
+	if(c[ch].data_fd<=0){
+		if(c[ch].control_fd) close(c[ch].control_fd);
+		_wipe_channel(ch);
+		pthread_mutex_unlock(&mtx[ch]);
+		return PIPE_ERROR_TIMEOUT;
+	}
+
+	// Now we have our own data pipe fd open!
+	if(en_debug) printf("connected after %d attempt(s)\n", i+1);
+	c[ch].running = 1;
 
 	// make a pthread attribute for helper threads
 	pthread_attr_t attr;
 	pthread_attr_init(&attr);
-	pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_JOINABLE);
 
 	// start helper threads if requested and allocate buffers where necessary
 	if((flags & EN_PIPE_CLIENT_SIMPLE_HELPER)){
-		buf[ch] = malloc(buf_len);
-		buf_lens[ch] = buf_len;
-		pthread_create(&helper_thread_id[ch], &attr, simple_helper_func, (void*)(long)ch);
-		helper_enabled[ch] = 1;
+		c[ch].buf = malloc(buf_len);
+		c[ch].buf_len = buf_len;
+		pthread_create(&c[ch].helper_thread_id, &attr, _simple_helper_func, (void*)(long)ch);
+		c[ch].helper_enabled = 1;
 	}
 	else if((flags & EN_PIPE_CLIENT_CAMERA_HELPER)){
 		// no need to allocate a buffer for camera, helper, it will do that
 		// itself based on the camera metadata it receives.
-		pthread_create(&helper_thread_id[ch], &attr, camera_helper_func, (void*)(long)ch);
-		helper_enabled[ch] = 1;
+		pthread_create(&c[ch].helper_thread_id, &attr, _camera_helper_func, (void*)(long)ch);
+		c[ch].helper_enabled = 1;
 	}
 	else if((flags & EN_PIPE_CLIENT_POINT_CLOUD_HELPER)){
-		buf[ch] = malloc(buf_len);
-		buf_lens[ch] = buf_len;
-		pthread_create(&helper_thread_id[ch], &attr, point_cloud_helper_func, (void*)(long)ch);
-		helper_enabled[ch] = 1;
+		c[ch].buf = malloc(buf_len);
+		c[ch].buf_len = buf_len;
+		pthread_create(&c[ch].helper_thread_id, &attr, _point_helper_func, (void*)(long)ch);
+		c[ch].helper_enabled = 1;
 	}
 	else{
 		// no helper enabled!!
-		helper_enabled[ch] = 0;
+		c[ch].helper_enabled = 0;
 	}
 	pthread_attr_destroy(&attr);
+
+	// all done setting up the struct
+	pthread_mutex_unlock(&mtx[ch]);
 
 	return 0;
 }
@@ -456,6 +503,7 @@ void pipe_client_print_error(int e)
 
 int pipe_client_construct_full_path(char* in, char* out)
 {
+	// sanity checks
 	if(in==NULL || out==NULL){
 		fprintf(stderr, "ERROR in %s, received NULL pointer\n", __FUNCTION__);
 		return -1;
@@ -493,51 +541,71 @@ int pipe_client_construct_full_path(char* in, char* out)
 
 int pipe_client_bytes_in_pipe(int ch)
 {
+	// sanity checks
 	if(ch<0 || ch>=N_CH){
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return -1;
 	}
-	if(!data_fd[ch]){
+	if(!c[ch].data_fd){
 		fprintf(stderr, "ERROR in %s, channel %d not initialized yet\n", __FUNCTION__, ch);
 		return -1;
 	}
 
+	// lock mutex before working on the pipe fd
+	pthread_mutex_lock(&mtx[ch]);
+
+	// use ioctl to find bytes in the pipe
 	int n_bytes;
-	if(ioctl(data_fd[ch], FIONREAD, &n_bytes)){
+	int ret = ioctl(c[ch].data_fd, FIONREAD, &n_bytes);
+	if(ret){
 		perror("ERROR in pipe_client_bytes_in_pipe");
-		return -1;
+		n_bytes = -1;
 	}
+
+	// done, unlock and return
+	pthread_mutex_unlock(&mtx[ch]);
 	return n_bytes;
 }
 
 
 int pipe_client_get_pipe_size(int ch)
 {
+	// sanity checks
 	if(ch<0 || ch>=N_CH){
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return -1;
 	}
-	if(!data_fd[ch]){
+	if(!c[ch].data_fd){
 		fprintf(stderr, "ERROR in %s, channel %d not initialized yet\n", __FUNCTION__, ch);
 		return -1;
 	}
-	return fcntl(data_fd[ch], F_GETPIPE_SZ);
+
+	pthread_mutex_lock(&mtx[ch]);
+	int ret = fcntl(c[ch].data_fd, F_GETPIPE_SZ);
+	pthread_mutex_unlock(&mtx[ch]);
+	return ret;
 }
 
 
 int pipe_client_set_pipe_size(int ch, int size_bytes)
 {
+	// sanity checks
 	if(ch<0 || ch>=N_CH){
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return -1;
 	}
-	if(!data_fd[ch]){
+	if(!c[ch].data_fd){
 		fprintf(stderr, "ERROR in %s, channel %d not initialized yet\n", __FUNCTION__, ch);
 		return -1;
 	}
 
+	// use fctl with mutex protection
+	pthread_mutex_lock(&mtx[ch]);
 	errno = 0;
-	int new_size = fcntl(data_fd[ch], F_SETPIPE_SZ, size_bytes);
+	int new_size = fcntl(c[ch].data_fd, F_SETPIPE_SZ, size_bytes);
+	pthread_mutex_unlock(&mtx[ch]);
+
+	// error check
 	if(new_size<size_bytes){
 		perror("ERROR failed to set pipe size");
 		if(errno == EPERM){
@@ -547,6 +615,7 @@ int pipe_client_set_pipe_size(int ch, int size_bytes)
 		// the new size and return that instead.
 		return pipe_client_get_pipe_size(ch);
 	}
+
 	// if fcntl was successful it returned the new size in bytes, so return it
 	return new_size;
 }
@@ -554,152 +623,185 @@ int pipe_client_set_pipe_size(int ch, int size_bytes)
 
 int pipe_client_set_simple_helper_cb(int ch, client_simple_cb* cb, void* context)
 {
+	// sanity checks
 	if(ch<0 || ch>=N_CH){
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return -1;
 	}
-	helper_cb_context[ch] = context;
-	simple_cb_func[ch] = cb;
+	pthread_mutex_lock(&mtx[ch]);
+	c[ch].cb_context = context;
+	c[ch].simple_cb = cb;
+	pthread_mutex_unlock(&mtx[ch]);
 	return 0;
 }
 
 
 int pipe_client_set_camera_helper_cb(int ch, client_camera_cb* cb, void* context)
 {
+	// sanity checks
 	if(ch<0 || ch>=N_CH){
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return -1;
 	}
-	helper_cb_context[ch] = context;
-	camera_cb_func[ch] = cb;
+	pthread_mutex_lock(&mtx[ch]);
+	c[ch].cb_context = context;
+	c[ch].camera_cb = cb;
+	pthread_mutex_unlock(&mtx[ch]);
 	return 0;
 }
 
 
 int pipe_client_set_point_cloud_helper_cb(int ch, client_pc_cb* cb, void* context)
 {
+	// sanity checks
 	if(ch<0 || ch>=N_CH){
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return -1;
 	}
-	helper_cb_context[ch] = context;
-	pc_cb_func[ch] = cb;
+	pthread_mutex_lock(&mtx[ch]);
+	c[ch].cb_context = context;
+	c[ch].point_cb = cb;
+	pthread_mutex_unlock(&mtx[ch]);
 	return 0;
 }
 
 
 int pipe_client_get_fd(int ch)
 {
+	// sanity checks
 	if(ch<0 || ch>=N_CH){
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return -1;
 	}
-	if(data_fd[ch]<=0){
-		fprintf(stderr, "ERROR in %s, channel not initialized yet\n", __FUNCTION__);
-		return -1;
+
+	// lock the mutex before poking at the data struct
+	pthread_mutex_lock(&mtx[ch]);
+
+	// return the fd or -1 if not initialized yet
+	int ret;
+	if(c[ch].data_fd>0){
+		ret = c[ch].data_fd;
 	}
-	return data_fd[ch];
+	else{
+		fprintf(stderr, "ERROR in %s, channel not initialized yet\n", __FUNCTION__);
+		ret = -1;
+	}
+
+	// unlock and return
+	pthread_mutex_unlock(&mtx[ch]);
+	return ret;
 }
 
 
 int pipe_client_send_control_cmd(int ch, char* cmd)
 {
+	// sanity checks
 	if(ch<0 || ch>=N_CH){
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return -1;
 	}
-	if(control_fd[ch]==0){
+	if(c[ch].control_fd==0){
 		fprintf(stderr, "ERROR in %s, channel not initialized yet\n", __FUNCTION__);
 		return -1;
 	}
+	pthread_mutex_lock(&mtx[ch]);
 	int len = strlen(cmd)+1;
-	if(write(control_fd[ch], cmd, len)!=len){
+	if(write(c[ch].control_fd, cmd, len)!=len){
 		perror("ERROR writing to control pipe");
+		pthread_mutex_unlock(&mtx[ch]);
 		return -1;
 	}
+	pthread_mutex_unlock(&mtx[ch]);
 	return 0;
 }
 
 
 int pipe_client_send_control_cmd_bytes(int ch, char* data, int bytes)
 {
+	// sanity checks
 	if(ch<0 || ch>=N_CH){
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return -1;
 	}
-	if(control_fd[ch]==0){
+	if(c[ch].control_fd==0){
 		fprintf(stderr, "ERROR in %s, channel not initialized yet\n", __FUNCTION__);
 		return -1;
 	}
-	if(write(control_fd[ch], data, bytes)!=bytes){
+	// simple write to our open fd
+	pthread_mutex_lock(&mtx[ch]);
+	if(write(c[ch].control_fd, data, bytes)!=bytes){
 		perror("ERROR writing to control pipe");
+		pthread_mutex_unlock(&mtx[ch]);
 		return -1;
 	}
+	pthread_mutex_unlock(&mtx[ch]);
 	return 0;
 }
 
 
 void pipe_client_close_channel(int ch)
 {
+	// sanity checks
 	if(ch<0 || ch>=N_CH){
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return;
 	}
 
 	// nothing to do if not running
-	if(!running_flag[ch]) return;
+	if(!c[ch].running) return;
+
+	pthread_mutex_lock(&mtx[ch]);
 
 	// signal to stop running and disable callback
-	running_flag[ch]		= 0;
-	simple_cb_func[ch]		= NULL;
-	camera_cb_func[ch]		= NULL;
-	pc_cb_func[ch]			= NULL;
-	helper_cb_context[ch]	= NULL;
+	c[ch].running		= 0;
+	c[ch].simple_cb		= NULL;
+	c[ch].camera_cb		= NULL;
+	c[ch].point_cb		= NULL;
+	c[ch].cb_context	= NULL;
 
 	// if helper thread is running, quit it
-	if(helper_enabled[ch]){
+	if(c[ch].helper_enabled){
 		// send signal to thread, this is just to make the blocking read quit
 		if(en_debug) printf("sending SIGUSR1 to stop blocking reads in helper%d\n", ch);
-		pthread_kill(helper_thread_id[ch], SIGUSR1);
+		pthread_kill(c[ch].helper_thread_id, SIGUSR1);
 
 		if(en_debug) printf("trying to join helper thread channel %d\n", ch);
 
 #ifdef __ANDROID__
-		errno = pthread_join(helper_thread_id[ch], NULL);
+		errno = pthread_join(c[ch].helper_thread_id, NULL);
 #else
 		// do a timed join, 1 second timeout
 		struct timespec thread_timeout;
 		clock_gettime(CLOCK_REALTIME, &thread_timeout);
 		thread_timeout.tv_sec += 1;
-		errno = pthread_timedjoin_np(helper_thread_id[ch], NULL, &thread_timeout);
+		errno = pthread_timedjoin_np(c[ch].helper_thread_id, NULL, &thread_timeout);
 #endif
 		if(errno==ETIMEDOUT){
 			fprintf(stderr, "WARNING, %s timed out joining read thread\n", __FUNCTION__);
 		}
 
 		// thread joined, turn off the flag
-		helper_enabled[ch] = 0;
+		c[ch].helper_enabled = 0;
 	}
 
 	// free the read buffer if allocated
-	if(buf[ch] != NULL){
+	if(c[ch].buf != NULL){
 		if(en_debug) printf("freeing buffer for client channel %d\n", ch);
-		free(buf[ch]);
-		buf[ch] = NULL;
-		buf_lens[ch] = 0;
+		free(c[ch].buf);
 	}
 
 	// clean everything up
 	if(en_debug) printf("closing FDs for client channel %d\n", ch);
-	helper_thread_id[ch]=0;
-	close(data_fd[ch]);
-	data_fd[ch] = 0;
-	close(control_fd[ch]);
-	control_fd[ch] = 0;
+	close(c[ch].data_fd);
+	close(c[ch].control_fd);
 
 	// remove the data pipe from the file system. This indicates to any other
 	// clients that the data pipe name is now free to use
-	remove(data_path[ch]);
+	remove(c[ch].data_path);
+
+	// zero out the channel struct so we start fresh next time
+	_wipe_channel(ch);
+	pthread_mutex_unlock(&mtx[ch]);
 
 	return;
 }

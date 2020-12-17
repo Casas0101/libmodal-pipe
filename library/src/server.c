@@ -50,9 +50,9 @@
 // shorten these names to improve code readability
 #define N_CH		PIPE_SERVER_MAX_CHANNELS
 #define N_CLIENT	PIPE_SERVER_MAX_CLIENTS_PER_CH
-#define DIR_LEN		PIPE_SERVER_MAX_DIR_LEN
-#define NAME_LEN	PIPE_SERVER_MAX_NAME_LEN
-#define PATH_LEN	PIPE_SERVER_MAX_PATH_LEN
+#define DIR_LEN		MODAL_PIPE_MAX_DIR_LEN
+#define NAME_LEN	MODAL_PIPE_MAX_NAME_LEN
+#define PATH_LEN	MODAL_PIPE_MAX_PATH_LEN
 
 
 // struct containing the full state of each channel

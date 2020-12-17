@@ -62,7 +62,10 @@ extern "C" {
  */
 #define MODAL_PIPE_DEFAULT_BASE_DIR	"/run/mpa/"
 
-
+// Sensible limits of the length of directories and paths
+#define MODAL_PIPE_MAX_DIR_LEN		64
+#define MODAL_PIPE_MAX_NAME_LEN		64
+#define MODAL_PIPE_MAX_PATH_LEN		128
 
 
 #ifdef __cplusplus

@@ -46,11 +46,6 @@ extern "C" {
 // Sensible limit on the number of clients that can connect to a single channel
 #define PIPE_SERVER_MAX_CLIENTS_PER_CH	16
 
-// Sensible limits of the length of directories and paths
-#define PIPE_SERVER_MAX_DIR_LEN		64
-#define PIPE_SERVER_MAX_NAME_LEN	64
-#define PIPE_SERVER_MAX_PATH_LEN	128
-
 // Flags parsed to pipe_server_init_channel() to control behavior.
 #define SERVER_FLAG_EN_CONTROL_PIPE		(1<<0)
 #define SERVER_FLAG_EN_DEBUG_PRINTS		(1<<1)
