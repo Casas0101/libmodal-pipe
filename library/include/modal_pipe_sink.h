@@ -46,7 +46,7 @@ extern "C" {
 
 // Flags that can be passed to pipe_sink_init_channel()
 #define EN_PIPE_SINK_SIMPLE_HELPER		(1<<0) // must provide a buffer length on init
-
+#define EN_PIPE_SINK_DEBUG_PRINTS		(1<<1)
 
 /**
  * @brief      Creates a new named pipe at the specified path to act as a sink

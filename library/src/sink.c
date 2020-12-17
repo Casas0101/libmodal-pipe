@@ -46,51 +46,73 @@
 #include <modal_pipe_sink.h>
 #include "misc.h"
 
-
-// shorten the name of PIPE_SINK_MAX_CHANNELS to improve code readability
+// shorten these defines to improve code readability
 #define N_CH		PIPE_SINK_MAX_CHANNELS
+#define DIR_LEN		MODAL_PIPE_MAX_DIR_LEN
+#define NAME_LEN	MODAL_PIPE_MAX_NAME_LEN
+#define PATH_LEN	MODAL_PIPE_MAX_PATH_LEN
 
-static int running_flag[N_CH];	// each index set to 1 once a channel is running
-static int pipe_fd[N_CH];			// this is the file descriptor to read data from
-static char* paths[N_CH];			// paths of pipes so we can remove later
-static char* buf[N_CH];			// read buffers on heap
-static int buf_lens[N_CH];		// length of read buffers
 
-// user callback functions
-static sink_simple_cb* simple_cb_func[N_CH];
-static void* simple_cb_context[N_CH];
 
-// helper threads
-static void*		__read_listener_func(void* context);
-static pthread_t	read_listener_thread[N_CH];	// one request pthread per channel
+// struct to define the state of each channel
+typedef struct sink_channel_t{
+	int				running;			///< set to 1 once a channel is running
+	int				pipe_fd;			///< file descriptor to read data from
+	char			path[PATH_LEN];		///< path of pipe so we can remove later
+	char*			buf;				///< optional read buffer on heap
+	int				buf_len;			///< length of read buffer
+	pthread_t		helper_thread_id;	///< optional helper thread id
+	sink_simple_cb*	cb_func;			///< optional helper callback
+	void*			cb_context;			///< context pointer to send back to cb
+} sink_channel_t;
+
+// array of structs defining the state of each channel
+static sink_channel_t c[N_CH];
+// set to 1 to enable debug prints
+static int en_debug;
+// each channel gets a mutex to protect during init or cleanup
+static pthread_mutex_t mtx[N_CH];
 
 
 
 // dummy function to catch the USR1 signal
-static void sigusr_cb(__attribute__((unused)) int sig)
+static void _sigusr_cb(__attribute__((unused)) int sig)
 {
-	//fprintf(stderr, "sink thread received sigusr %d\n", sig);
+	if(en_debug) printf("sink helper thread received sigusr %d\n", sig);
 	return;
 }
 
 
-// helper thread
-static void* __read_listener_func(void* context)
+// reset a channel to all 0's as if the program just started
+static void _wipe_channel(int i)
+{
+	if(i<0 || i>=N_CH) return;
+	memset(&c[i], 0, sizeof(sink_channel_t));
+	return;
+}
+
+
+// simple helper thread
+static void* _simple_helper_func(void* context)
 {
 	int ch = (long)context;
 	int bytes_read;
 
 	// catch the SIGUSR1 signal which we use to quit the blocking read
-	struct sigaction sigusr_action = {.sa_handler=sigusr_cb};
+	struct sigaction sigusr_action = {.sa_handler=_sigusr_cb};
 	sigaction(SIGUSR1, &sigusr_action, 0);
 
 	// wait until running is set to 0. the read will return when it gets a signal
-	while(running_flag[ch]){
-		bytes_read = read(pipe_fd[ch], buf[ch], buf_lens[ch]);
-		if(simple_cb_func[ch]) simple_cb_func[ch](ch, buf[ch], bytes_read, simple_cb_context[ch]);
+	// not much else to do since we also control opening and closing the pipe
+	// unlike client and servers that have to be tolerant to each other.
+	while(c[ch].running){
+		bytes_read = read(c[ch].pipe_fd, c[ch].buf, c[ch].buf_len);
+		if(c[ch].cb_func){
+			c[ch].cb_func(ch, c[ch].buf, bytes_read, c[ch].cb_context);
+		}
 	}
 
-	// printf("sink channel %d helper thread exiting cleanly\n", ch);
+	if(en_debug) printf("sink channel %d helper thread exiting cleanly\n", ch);
 	return NULL;
 }
 
@@ -102,7 +124,7 @@ int pipe_sink_init_channel(int ch, char* path, int flags, int buf_len)
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return -1;
 	}
-	if(running_flag[ch]){
+	if(c[ch].running){
 		fprintf(stderr, "ERROR in %s, channel %d already running\n", __FUNCTION__, ch);
 		return -1;
 	}
@@ -110,11 +132,18 @@ int pipe_sink_init_channel(int ch, char* path, int flags, int buf_len)
 		fprintf(stderr, "ERROR in %s, buffer length should be >0 when enabling simple helper\n", __FUNCTION__);
 		return -1;
 	}
+	if(flags & EN_PIPE_SINK_DEBUG_PRINTS){
+		en_debug = 1;
+	}
 
 	// validity checking
 	int pathlen = strlen(path);
 	if(pathlen<1){
 		fprintf(stderr, "ERROR in %s, empty path string provided\n", __FUNCTION__);
+		return -1;
+	}
+	if(pathlen>=PATH_LEN){
+		fprintf(stderr, "ERROR in %s, path string too long\n", __FUNCTION__);
 		return -1;
 	}
 	if(path[pathlen-1]=='/'){
@@ -128,10 +157,12 @@ int pipe_sink_init_channel(int ch, char* path, int flags, int buf_len)
 		return -1;
 	}
 
-	// make the new pipe
+	// lock the mutex and make the new pipe
+	pthread_mutex_lock(&mtx[ch]);
 	if(mkfifo(path, 0666)){
 		if(errno!=EEXIST){
 			perror("failed to mkfifo");
+			pthread_mutex_unlock(&mtx[ch]);
 			return -1;
 		}
 	}
@@ -140,30 +171,30 @@ int pipe_sink_init_channel(int ch, char* path, int flags, int buf_len)
 	int fd = open(path, O_RDWR);
 	if(fd<0){
 		perror("ERROR in pipe_sink_init_channel opening pipe");
+		pthread_mutex_unlock(&mtx[ch]);
 		return -1;
 	}
 
 	// save information for later
-	pipe_fd[ch] = fd;
-	paths[ch]=malloc(pathlen+1);
-	strcpy(paths[ch],path);
+	c[ch].pipe_fd = fd;
+	strcpy(c[ch].path, path);
 
 	// all initialized now!
-	running_flag[ch] = 1;
+	c[ch].running = 1;
 
 	// start helper thread if requested
 	if(flags & EN_PIPE_SINK_SIMPLE_HELPER){
 		// allocate memory for the read buffer
-		buf[ch] = malloc(buf_len);
-		buf_lens[ch] = buf_len;
+		c[ch].buf = malloc(buf_len);
+		c[ch].buf_len = buf_len;
 		// start thread
 		pthread_attr_t attr;
 		pthread_attr_init(&attr);
-		pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_JOINABLE);
-		pthread_create(&read_listener_thread[ch], &attr, __read_listener_func, (void*)(long)ch);
+		pthread_create(&c[ch].helper_thread_id, &attr, _simple_helper_func, (void*)(long)ch);
 		pthread_attr_destroy(&attr);
 	}
 
+	pthread_mutex_unlock(&mtx[ch]);
 	return 0;
 }
 
@@ -174,8 +205,10 @@ int pipe_sink_set_simple_cb(int ch, sink_simple_cb* cb, void* context)
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return -1;
 	}
-	simple_cb_context[ch] = context;
-	simple_cb_func[ch] = cb;
+	pthread_mutex_lock(&mtx[ch]);
+	c[ch].cb_context = context;
+	c[ch].cb_func = cb;
+	pthread_mutex_unlock(&mtx[ch]);
 	return 0;
 }
 
@@ -186,11 +219,11 @@ int pipe_sink_get_fd(int ch)
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return -1;
 	}
-	if(pipe_fd[ch]<=0){
+	if(c[ch].pipe_fd<=0){
 		fprintf(stderr, "ERROR in %s, channel not initialized yet\n", __FUNCTION__);
 		return -1;
 	}
-	return pipe_fd[ch];
+	return c[ch].pipe_fd;
 }
 
 
@@ -202,42 +235,40 @@ void pipe_sink_close_channel(int ch)
 	}
 
 	// nothing to do if not running
-	if(!running_flag[ch]) return;
+	if(!c[ch].running) return;
 
 	// signal to stop running and disable callback
-	running_flag[ch] = 0;
-	simple_cb_func[ch] = NULL;
+	pthread_mutex_lock(&mtx[ch]);
+	c[ch].running = 0;
+	c[ch].cb_func = NULL;
 
 	// if helper thread is running, quit it
-	if(read_listener_thread[ch]){
+	if(c[ch].helper_thread_id){
 		// send signal to thread, this is just to make the blocking read quit
-		pthread_kill(read_listener_thread[ch], SIGUSR1);
+		pthread_kill(c[ch].helper_thread_id, SIGUSR1);
 
 #ifdef __ANDROID__
-		errno = pthread_join(read_listener_thread[ch], NULL);
+		errno = pthread_join(c[ch].helper_thread_id, NULL);
 #else
 		// do a timed join, 1 second timeout
 		struct timespec thread_timeout;
 		clock_gettime(CLOCK_REALTIME, &thread_timeout);
 		thread_timeout.tv_sec += 1;
-		errno = pthread_timedjoin_np(read_listener_thread[ch], NULL, &thread_timeout);
+		errno = pthread_timedjoin_np(c[ch].helper_thread_id, NULL, &thread_timeout);
 #endif
 		if(errno==ETIMEDOUT){
 			fprintf(stderr, "WARNING, %s timed out joining read thread\n", __FUNCTION__);
 		}
 
 		// free its read buffer
-		free(buf[ch]);
-		buf[ch] = NULL;
+		free(c[ch].buf);
 	}
 
 	// clean everything up
-	read_listener_thread[ch]=0;
-	close(pipe_fd[ch]);
-	pipe_fd[ch] = 0;
-	remove(paths[ch]);
-	free(paths[ch]);
-	paths[ch] = NULL;
+	close(c[ch].pipe_fd);
+	remove(c[ch].path);
+	_wipe_channel(ch);
+	pthread_mutex_unlock(&mtx[ch]);
 
 	return;
 }

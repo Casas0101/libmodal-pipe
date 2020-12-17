@@ -147,6 +147,7 @@ static void* _simple_helper_func(void* context)
 
 
 // function for camera helper thread
+// TODO test and robustify behavior when the pipe overflows
 static void* _camera_helper_func(void* context)
 {
 	int ch = (long)context;
