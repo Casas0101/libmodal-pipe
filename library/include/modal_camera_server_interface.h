@@ -67,6 +67,7 @@ extern "C" {
 #define IMAGE_FORMAT_NV21           6
 #define IMAGE_FORMAT_JPG            7
 #define IMAGE_FORMAT_YUV422         8
+#define IMAGE_FORMAT_YUV420         9
 
 /**
  * The metadata for the camera image. One of these is sent before every frame
