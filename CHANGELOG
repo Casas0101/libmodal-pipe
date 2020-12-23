@@ -1,3 +1,6 @@
+1.6.1
+    * new YUV-420 format
+    * add recommended pipe and buffer sizes for 6dof pose
 1.6.0
     * new YUV-422 format
     * expose #defines for MAX_CHANNELS and MAX_CLIENTS in headers

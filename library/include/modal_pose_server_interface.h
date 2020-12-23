@@ -88,7 +88,7 @@ typedef struct pose_4dof_t{
  * the read buffer size allocated on the heap into which data from the pipe is
  * read.
  */
-#define POSE_4DOF_RECOMMENDED_READ_BUF_SIZE	(sizeof(pose_4dof_t) * 93)
+#define POSE_6DOF_RECOMMENDED_READ_BUF_SIZE	(sizeof(pose_4dof_t) * 93)
 
 
 /**
@@ -97,7 +97,7 @@ typedef struct pose_4dof_t{
  * increase this buffer if they wish.
  * 64K is also the Linux Kernel default pipe size.
  */
-#define POSE_4DOF_RECOMMENDED_PIPE_SIZE	(64 * 1024)
+#define POSE_6DOF_RECOMMENDED_PIPE_SIZE	(64 * 1024)
 
 
 /**
@@ -211,7 +211,7 @@ typedef struct pose_vel_6dof_t{
  * the read buffer size allocated on the heap into which data from the pipe is
  * read.
  */
-#define POSE_4DOF_RECOMMENDED_READ_BUF_SIZE	(sizeof(pose_vel_6dof_t) * 48)
+#define POSE_6DOF_RECOMMENDED_READ_BUF_SIZE	(sizeof(pose_vel_6dof_t) * 48)
 
 
 /**
@@ -220,7 +220,7 @@ typedef struct pose_vel_6dof_t{
  * increase this buffer if they wish.
  * 64K is also the Linux Kernel default pipe size.
  */
-#define POSE_4DOF_RECOMMENDED_PIPE_SIZE	(64 * 1024)
+#define POSE_6DOF_RECOMMENDED_PIPE_SIZE	(64 * 1024)
 
 
 /**
