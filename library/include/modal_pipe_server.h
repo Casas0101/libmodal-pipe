@@ -49,6 +49,7 @@ extern "C" {
 // Flags parsed to pipe_server_init_channel() to control behavior.
 #define SERVER_FLAG_EN_CONTROL_PIPE		(1<<0)
 #define SERVER_FLAG_EN_DEBUG_PRINTS		(1<<1)
+#define SERVER_FLAG_EN_INFO_PIPE		(1<<2)
 
 // Possible states for a client
 #define	CLIENT_UNINITIALIZED	0	// client doesnt exist yet, no request has been made.
@@ -151,6 +152,50 @@ int pipe_server_add_client(int ch, const char* name);
  *             resized as expected.
  */
 int pipe_server_set_default_pipe_size(int ch, int size_bytes);
+
+
+/**
+ * @brief      set the default pipe size that will be created when a new client
+ *             connects to the specified channel.
+ *
+ *             The linux kernel makes pipes 64k long by default which is too
+ *             small for high-data applications such as sending cameras frames.
+ *             Servers which send large data packets should create pipes for
+ *             clients with a more reasonable size settable by this function.
+ *             Pipes can be resized later on a per-client basis with
+ *             pipe_server_set_pipe_size(int ch, int client_id);
+ *
+ *             Pipes usually default to 64k depending on your platform. This may
+ *             be too small for some applications, particularly camera frames.
+ *
+ *             There is an equivalent function pipe_client_get_pipe_size() to
+ *             allow clients to check this information too.
+ *
+ *             Usually the kernel will "round up" to the next exponent of 2 so
+ *             you may get a pipe size that's larger than requested. If you
+ *             request a size that's too large and the kernel rejects the
+ *             request, then the pipe size will remain the same. The linux
+ *             kernel seems to set a limit at 256MiB but you shouldn't need a
+ *             pipe that big. 4MiB is reasonable for sending VGA image streams,
+ *             16MiB is reasonable for sending 4k images.
+ *
+ *             Since the kernel will round-up anyway, you might as well just
+ *             request a nice even size, e.g. 1,2,4,8,16,32,64,128, or 256Mib.
+ *
+ *             e.g. to set the pipe size to 16MiB use size_bytes = 16*1024*1024;
+ *
+ *             Set size_bytes=0 to disable setting the pipe size and let the
+ *             kernel make pipes with the kernel default (usually 64k).
+ *
+ * @param[in]  ch    channel to set the string for.
+ *
+ * @return     0 on success, -1 on failure. Note that this function will succeed
+ *             in setting the default to an unreasonable value, but this doens't
+ *             mean the kernel will respect that number and let the pipes be
+ *             resized as expected.
+ */
+
+int pipe_server_set_info_string(int ch, const char* string);
 
 
 /**

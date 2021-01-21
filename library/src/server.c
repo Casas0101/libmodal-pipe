@@ -61,16 +61,20 @@ typedef struct server_channel_t{
 	char		base_dir[DIR_LEN];			///< string containing base directory for each channel
 	char		request_path[DIR_LEN+16];	///< string containing request pipe path for each channel
 	char		control_path[DIR_LEN+16];	///< string containing control pipe path for each channel
+	char		info_path[DIR_LEN+16];		///< string containing info pipe path for each channel
 	int			request_fd;					///< one request pipe per channel, store fd here
 	int			control_fd;					///< one control pipe per channel, store fd here
 	pthread_t	request_thread;				///< thread ID reading the request pipe
 	pthread_t	control_thread;				///< thread ID reading the control pipe
+	pthread_t	info_thread;				///< thread ID writing to the info pipe
 	int			n_clients;					///< counter of data pipes in each channel
 	int			data_fd[N_CLIENT];			///< 2D array of all file descriptors for data pipes
 	char		data_path[N_CLIENT][PATH_LEN];		///< store path of each data pipe to check for duplicates
 	char		client_names[N_CLIENT][NAME_LEN];	///< store name of each client
 	int			client_state[N_CLIENT];		///< keep track as clients connect and disconnect
 	int			default_size;				///< 0 means use the kernel default, otherwise use this
+	char*		info_string;				///< Pointer to the user's info string, must be null terminated
+	int 		info_string_len;			///< Length of the user's info string
 
 	// callback functions and their context pointers
 	server_control_cb*		control_cb_func;
@@ -200,6 +204,36 @@ static void* _control_listener_func(void* context)
 	return NULL;
 }
 
+static void* _info_writer_func(void* context)
+{
+	int ch = (long)context;
+
+	// catch the SIGUSR1 signal which we use to quit the blocking read
+	struct sigaction sigusr_action = {.sa_handler=_sigusr_cb};
+	sigaction(SIGUSR1, &sigusr_action, 0);
+
+	while(c[ch].running){
+		int fd = open(c[ch].info_path, O_WRONLY);
+		if(fd<0){
+			perror("Error opening info path");
+			return NULL;
+		}
+
+		//Blocking write, will return when SIGUSR is thrown
+		int ret = write(fd, c[ch].info_string, c[ch].info_string_len + 1);
+		if(en_debug) fprintf(stderr, "write returned %d\n", ret);
+
+		//Close to tell user that there's no more info
+		close(fd);
+		//Wait to ensure that we don't write again before the user realizes
+		//that we've closed the pipe
+		usleep(10000);
+	}
+
+	if(en_debug) printf("channel %d control thread closing\n", ch);
+	return NULL;
+}
+
 
 int pipe_server_init_channel(int ch, const char* dir, int flags)
 {
@@ -308,6 +342,23 @@ int pipe_server_init_channel(int ch, const char* dir, int flags)
 		}
 	}
 
+	// make the info pipe if enabled
+	if(flags & SERVER_FLAG_EN_INFO_PIPE){
+		// construct the string
+		strcpy(c[ch].info_path,dir);
+		strcat(c[ch].info_path,"info");
+		// make pipe
+		if(mkfifo(c[ch].info_path, 0666)){
+			// if it already exists then don't worry
+			if(errno!=EEXIST){
+				perror("Error in pipe_server_init_channel calling mkfifo");
+				_wipe_channel(ch);
+				pthread_mutex_unlock(&mtx[ch]);
+				return -1;
+			}
+		}
+	}
+
 	// flag everything as initialized and start the request thread
 	c[ch].running = 1;
 	pthread_attr_t attr;
@@ -318,6 +369,12 @@ int pipe_server_init_channel(int ch, const char* dir, int flags)
 	if(flags & SERVER_FLAG_EN_CONTROL_PIPE){
 		pthread_create(&c[ch].control_thread, &attr, _control_listener_func, (void*)(long)ch);
 	}
+
+	// optionally start the info thread
+	if(flags & SERVER_FLAG_EN_INFO_PIPE){
+		pthread_create(&c[ch].info_thread, &attr, _info_writer_func, (void*)(long)ch);
+	}
+
 	pthread_attr_destroy(&attr);
 
 	// finally unlock the mutex so other things
@@ -454,6 +511,25 @@ int pipe_server_set_default_pipe_size(int ch, int size_bytes)
 	return 0;
 }
 
+int pipe_server_set_info_string(int ch, const char* string)
+{
+
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
+		return -1;
+	}
+
+	int size_bytes = strlen(string);
+	if(size_bytes<0){
+		fprintf(stderr, "ERROR in %s, size_bytes must be >=0\n", __FUNCTION__);
+		return -1;
+	}
+	pthread_mutex_lock(&mtx[ch]);
+	c[ch].info_string = string;
+	c[ch].info_string_len = size_bytes;
+	pthread_mutex_unlock(&mtx[ch]);
+	return 0;
+}
 
 int pipe_server_bytes_in_pipe(int ch, int client_id)
 {
