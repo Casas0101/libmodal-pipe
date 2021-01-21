@@ -38,6 +38,7 @@
 #include <getopt.h>
 #include <unistd.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include <modal_start_stop.h>
 #include <modal_pipe_server.h>
@@ -64,7 +65,7 @@ stop the background service so you don't have to stop it manually\n\
 \n\
 -d, --debug                 print debug info\n\
 -h, --help                  print this help message\n\
--s, --second_channel        enable second channel\n\
+-s, --second_channel        enable second channel\n\n\
 \n");
 	return;
 }
@@ -159,13 +160,14 @@ int main(int argc, char* argv[])
 		return -1;
 	}
 
-
 ////////////////////////////////////////////////////////////////////////////////
 // do any setup and start threads HERE
 ////////////////////////////////////////////////////////////////////////////////
 
 	// enable the control pipe feature
 	int flags = SERVER_FLAG_EN_CONTROL_PIPE;
+	// enable the info pipe feature
+	flags |= SERVER_FLAG_EN_INFO_PIPE;
 	if(en_debug) flags|=SERVER_FLAG_EN_DEBUG_PRINTS;
 
 	// start first channel
@@ -173,6 +175,7 @@ int main(int argc, char* argv[])
 	pipe_server_set_control_cb(0, &control_pipe_handler, NULL);
 	pipe_server_set_request_cb(0, &request_pipe_handler, NULL);
 	pipe_server_set_disconnect_cb(0, &disconnect_handler, NULL);
+	pipe_server_set_info_string(0, "Hello from modal-hello-server channel 0!");
 
 	// start second channel if enabled
 	if(second_ch_en){
@@ -180,6 +183,8 @@ int main(int argc, char* argv[])
 		pipe_server_set_control_cb(1, &control_pipe_handler, NULL);
 		pipe_server_set_request_cb(1, &request_pipe_handler, NULL);
 		pipe_server_set_disconnect_cb(1, &disconnect_handler, NULL);
+		pipe_server_set_info_string(0, "Hello from modal-hello-server channel 1!");
+
 	}
 
 	// make PID file to indicate your project is running

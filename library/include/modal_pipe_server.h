@@ -155,44 +155,13 @@ int pipe_server_set_default_pipe_size(int ch, int size_bytes);
 
 
 /**
- * @brief      set the default pipe size that will be created when a new client
- *             connects to the specified channel.
+ * @brief      Set the string that will be made available by the info pipe.
  *
- *             The linux kernel makes pipes 64k long by default which is too
- *             small for high-data applications such as sending cameras frames.
- *             Servers which send large data packets should create pipes for
- *             clients with a more reasonable size settable by this function.
- *             Pipes can be resized later on a per-client basis with
- *             pipe_server_set_pipe_size(int ch, int client_id);
+ * @param[in]  ch        channel to set the string for.
  *
- *             Pipes usually default to 64k depending on your platform. This may
- *             be too small for some applications, particularly camera frames.
+ * @param[in]  string    the string that will be saved to the channel
  *
- *             There is an equivalent function pipe_client_get_pipe_size() to
- *             allow clients to check this information too.
- *
- *             Usually the kernel will "round up" to the next exponent of 2 so
- *             you may get a pipe size that's larger than requested. If you
- *             request a size that's too large and the kernel rejects the
- *             request, then the pipe size will remain the same. The linux
- *             kernel seems to set a limit at 256MiB but you shouldn't need a
- *             pipe that big. 4MiB is reasonable for sending VGA image streams,
- *             16MiB is reasonable for sending 4k images.
- *
- *             Since the kernel will round-up anyway, you might as well just
- *             request a nice even size, e.g. 1,2,4,8,16,32,64,128, or 256Mib.
- *
- *             e.g. to set the pipe size to 16MiB use size_bytes = 16*1024*1024;
- *
- *             Set size_bytes=0 to disable setting the pipe size and let the
- *             kernel make pipes with the kernel default (usually 64k).
- *
- * @param[in]  ch    channel to set the string for.
- *
- * @return     0 on success, -1 on failure. Note that this function will succeed
- *             in setting the default to an unreasonable value, but this doens't
- *             mean the kernel will respect that number and let the pipes be
- *             resized as expected.
+ * @return     0 on success, -1 on failure.
  */
 
 int pipe_server_set_info_string(int ch, const char* string);

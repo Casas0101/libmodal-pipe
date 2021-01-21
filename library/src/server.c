@@ -341,7 +341,7 @@ int pipe_server_init_channel(int ch, const char* dir, int flags)
 			return -1;
 		}
 	}
-
+	
 	// make the info pipe if enabled
 	if(flags & SERVER_FLAG_EN_INFO_PIPE){
 		// construct the string
