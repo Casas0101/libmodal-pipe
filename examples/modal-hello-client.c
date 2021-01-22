@@ -187,8 +187,17 @@ int main(int argc, char* argv[])
 	pipe_client_send_control_cmd(0, "hello from client!");
 	if(second_ch_en) pipe_client_send_control_cmd(0, "hello from client!");
 
+	char info_buffer[256];
+
 	// keep going until signal handler sets the main_running flag to 0
-	while(main_running) usleep(500000);
+	while(main_running){
+
+		pipe_client_get_info_string(0, info_buffer, 256);
+
+		printf("Server info sent: \"%s\"\n", info_buffer);
+
+		usleep(500000);
+	}
 
 	// all done, signal pipe read threads to stop
 	printf("attempting to close pipes\n");

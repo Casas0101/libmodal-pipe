@@ -63,6 +63,7 @@ typedef struct client_channel_t{
 	char*				buf;				///< read buffers on heap
 	int					buf_len;			///< length of read buffers
 	char				data_path[PATH_LEN];///< path to data pipe
+	char				pipe_dir[PATH_LEN];///< path to data pipe
 	pthread_t			helper_thread_id;	///< only one helper pthread per channel
 	int					helper_enabled;		///< flag to indicate if we started a helper thread
 	client_simple_cb*	simple_cb;			///< callback for the simple helper
@@ -455,6 +456,8 @@ int pipe_client_init_channel(int ch, char* dir, const char* name, int flags, int
 	if(en_debug) printf("connected after %d attempt(s)\n", i+1);
 	c[ch].running = 1;
 
+	strcpy(c[ch].pipe_dir, dir);
+
 	// make a pthread attribute for helper threads
 	pthread_attr_t attr;
 	pthread_attr_init(&attr);
@@ -767,6 +770,34 @@ int pipe_client_send_control_cmd_bytes(int ch, char* data, int bytes)
 	}
 	pthread_mutex_unlock(&mtx[ch]);
 	return 0;
+}
+
+
+int pipe_client_get_info_string(int ch, char* buf, int buf_len)
+{
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
+		return -1;
+	}
+	if(c[ch].data_path==0){
+		fprintf(stderr, "ERROR in %s, channel data path not available\n", __FUNCTION__);
+		return -1;
+	}
+
+	char info_path[PATH_LEN+16];
+	strcpy(info_path, c[ch].pipe_dir);
+	strcat(info_path,"info");
+
+	int fd = open(info_path, O_RDONLY);
+	if(fd < 0){
+		fprintf(stderr, "ERROR in %s, could not find info pipe.\n", __FUNCTION__);
+		return -1;
+	}
+	int num_bytes = read(fd, buf, buf_len);
+	close(fd);
+
+	return num_bytes;
+
 }
 
 
