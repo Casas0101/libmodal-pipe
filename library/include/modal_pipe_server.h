@@ -157,6 +157,10 @@ int pipe_server_set_default_pipe_size(int ch, int size_bytes);
 /**
  * @brief      Set the string that will be made available by the info pipe.
  *
+ *             Note: this string is meant for static data and should only be
+ *             set once, it is possible to change after startup but you may 
+ *             encounter unexpected behavior
+ *
  * @param[in]  ch        channel to set the string for.
  *
  * @param[in]  string    the string that will be saved to the channel
