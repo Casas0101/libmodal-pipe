@@ -146,7 +146,7 @@ int kill_existing_process(const char* name, float timeout_s)
 		return 0;
 	}
 
-	fprintf(stderr,"WARNING, exising instance of voxl-vision-px4 found, attempting to stop it\n");
+	fprintf(stderr,"WARNING, exising instance of %s found, attempting to stop it\n", name);
 
 	// process must be running, attempt a clean shutdown
 	if(kill((pid_t)old_pid, SIGINT)==-1){
