@@ -1,3 +1,5 @@
+1.6.3
+    * add 16-bit and 24-bit rgb camera formats
 1.6.2
     * add support for info pipes, demos can be seen in hello client/server
 1.6.1

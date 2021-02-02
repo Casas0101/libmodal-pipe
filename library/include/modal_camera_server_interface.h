@@ -63,12 +63,13 @@ extern "C" {
 #define IMAGE_FORMAT_STEREO_RAW8    2
 #define IMAGE_FORMAT_H264           3
 #define IMAGE_FORMAT_H265           4
-#define IMAGE_FORMAT_DISP16         5    // for stereo disparity map
+#define IMAGE_FORMAT_RAW16          5    // 16-bit image, for disparity or depth
 #define IMAGE_FORMAT_NV21           6
 #define IMAGE_FORMAT_JPG            7
 #define IMAGE_FORMAT_YUV422         8
 #define IMAGE_FORMAT_YUV420         9
-#define IMAGE_FORMAT_RGB            10
+#define IMAGE_FORMAT_RGB            10   // 24-bits per pixel
+
 
 /**
  * The metadata for the camera image. One of these is sent before every frame

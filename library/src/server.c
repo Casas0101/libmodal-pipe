@@ -341,7 +341,7 @@ int pipe_server_init_channel(int ch, const char* dir, int flags)
 			return -1;
 		}
 	}
-	
+
 	// make the info pipe if enabled
 	if(flags & SERVER_FLAG_EN_INFO_PIPE){
 		// construct the string
@@ -525,7 +525,7 @@ int pipe_server_set_info_string(int ch, const char* string)
 		return -1;
 	}
 	pthread_mutex_lock(&mtx[ch]);
-	c[ch].info_string = string;
+	c[ch].info_string = (char*)string;
 	c[ch].info_string_len = size_bytes;
 	pthread_mutex_unlock(&mtx[ch]);
 	return 0;
