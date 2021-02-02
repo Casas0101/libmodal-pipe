@@ -86,7 +86,7 @@ typedef struct apriltag_data_t{
  *             cast to an apriltag_data_t* struct for convenience. If there was an
  *             error then NULL is returned and n_packets is set to 0
  */
-static inline apriltag_data_t* modal_apriltag_validate_pipe_data(char* data, int bytes, int* n_packets);
+apriltag_data_t* modal_apriltag_validate_pipe_data(char* data, int bytes, int* n_packets);
 
 
 
