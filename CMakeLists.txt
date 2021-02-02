@@ -1,9 +1,21 @@
 cmake_minimum_required(VERSION 3.3)
-project(voxl_pipe)
 
+set(LIBNAME modal_pipe)
+
+# James' standard list of cmake flags
 set(CMAKE_C_FLAGS "-std=gnu99 -Wall -Wextra -Wuninitialized \
 	-Wunused-variable -Wdouble-promotion -Wmissing-prototypes \
 	-Wmissing-declarations -Werror=undef -Wno-unused-function ${CMAKE_C_FLAGS}")
 
-add_subdirectory (library)
-add_subdirectory (example)
+
+# for VOXL, install 64-bit libraries to lib64, 32-bit libs go in /usr/lib
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^aarch64")
+	set(LIB_INSTALL_DIR /usr/lib64)
+else()
+	set(LIB_INSTALL_DIR /usr/lib)
+endif()
+
+
+# add targets from subdirectories
+add_subdirectory(library)
+add_subdirectory(examples)

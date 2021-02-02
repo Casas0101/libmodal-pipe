@@ -32,33 +32,23 @@
  ******************************************************************************/
 
 #include <stdio.h>
-#include <signal.h>
 #include <getopt.h>
 #include <unistd.h>	// for usleep()
 #include <string.h>
 
+#include <modal_start_stop.h>
 #include <modal_pipe_sink.h>
 
 
 // this is the directory used by the voxl-hello-server for named pipes
-#define CHANNEL1_PATH	(MODAL_PIPE_DEFAULT_BASE_DIR "voxl-hello-sink")
-#define CHANNEL2_PATH	(MODAL_PIPE_DEFAULT_BASE_DIR "voxl-hello-sink2")
+#define CHANNEL1_PATH	(MODAL_PIPE_DEFAULT_BASE_DIR "hello-sink")
+#define CHANNEL2_PATH	(MODAL_PIPE_DEFAULT_BASE_DIR "hello-sink2")
 
 // you may need a larger buffer for your application!
 #define PIPE_READ_BUF_SIZE	1024
 
-static int running = 1;			// set to 0 by signal handler to trigger shutdown
 
-
-
-static void sigint_cb(__attribute__((unused))int sig){
-	fprintf(stderr, "client received sigint\n");
-	running = 0;
-	return;
-}
-
-
-static void data_cb(int ch, char* data, int bytes){
+static void simple_cb(int ch, char* data, int bytes, __attribute__((unused)) void* context){
 	// for this tester we expect users to echo to the sink
 	// echo does not write a null-terminated string, it's newline terminated,
 	// so specify the number of bytes for printf to print or it will print
@@ -71,23 +61,23 @@ static void data_cb(int ch, char* data, int bytes){
 int main()
 {
 	// set some basic signal handling for safe shutdown
-	struct sigaction sigint_action = {.sa_handler=sigint_cb};
-	sigaction(SIGINT, &sigint_action, 0);
+	enable_signal_handler();
 
 	// start both sinks
-	if(pipe_sink_init_channel(0, CHANNEL1_PATH, 1, PIPE_READ_BUF_SIZE)) return -1;
-	pipe_sink_set_data_cb(0, data_cb);
+	if(pipe_sink_init_channel(0, CHANNEL1_PATH, EN_PIPE_SINK_SIMPLE_HELPER, PIPE_READ_BUF_SIZE)) return -1;
+	pipe_sink_set_simple_cb(0, &simple_cb, NULL);
 
-	if(pipe_sink_init_channel(1, CHANNEL2_PATH, 1, PIPE_READ_BUF_SIZE)) return -1;
-	pipe_sink_set_data_cb(1, data_cb);
+	if(pipe_sink_init_channel(1, CHANNEL2_PATH, EN_PIPE_SINK_SIMPLE_HELPER, PIPE_READ_BUF_SIZE)) return -1;
+	pipe_sink_set_simple_cb(1, &simple_cb, NULL);
 
 
-	printf("done initializing try the following commands:\n");
+	printf("done initializing, try the following commands:\n");
 	printf("echo hello > %s\n", CHANNEL1_PATH);
 	printf("echo hello > %s\n", CHANNEL2_PATH);
 
 	// keep going until signal handler sets the running flag to 0
-	while(running) usleep(500000);
+	main_running = 1;
+	while(main_running) usleep(500000);
 
 	// all done, signal pipe read threads to stop
 	pipe_sink_close_all();

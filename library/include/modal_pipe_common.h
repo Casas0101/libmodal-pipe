@@ -45,24 +45,27 @@ extern "C" {
  * for consistency. For example, the imu server would make two channels with two
  * directories in this base dir, one for each imu0 and imu1
  *
- * - /run/modal_pipes/imu0/
- * - /run/modal_pipes/imu1/
+ * - /run/mpa/imu0/
+ * - /run/mpa/imu1/
  *
  * The camera server would then share the base dir, making a new dir for each of
  * the cameras:
  *
- * - /run/modal_pipes/tracking0/
- * - /run/modal_pipes/stereo0/
- * - /run/modal_pipes/hires0/
+ * - /run/mpa/tracking/
+ * - /run/mpa/stereo/
+ * - /run/mpa/hires/
  *
  * This base directory is chosen because it only exists in memory, not on the
  * disk. It is also NOT preserved between reboots, ensuring no remnants of old
  * pipes exist on startup after improper shutdown. It can also be mounted inside
  * of docker images to share pipe data in/out of dockers.
  */
-#define MODAL_PIPE_DEFAULT_BASE_DIR	"/run/modal_pipes/"
+#define MODAL_PIPE_DEFAULT_BASE_DIR	"/run/mpa/"
 
-
+// Sensible limits of the length of directories and paths
+#define MODAL_PIPE_MAX_DIR_LEN		64
+#define MODAL_PIPE_MAX_NAME_LEN		64
+#define MODAL_PIPE_MAX_PATH_LEN		128
 
 
 #ifdef __cplusplus

@@ -40,7 +40,25 @@ extern "C" {
 #endif
 
 #include <modal_pipe_common.h>
+#include <modal_camera_server_interface.h>
+#include <modal_point_cloud_server_interface.h>
 
+// Sensible limit on the number of servers a client can connect to
+#define PIPE_CLIENT_MAX_CHANNELS	16
+
+// error codes returned by pipe_client_init_channel()
+#define PIPE_ERROR_SERVER_NOT_AVAILABLE		-1
+#define PIPE_ERROR_REACHED_MAX_NAME_INDEX	-2
+#define PIPE_ERROR_FILE_IO					-3
+#define PIPE_ERROR_TIMEOUT					-4
+#define PIPE_ERROR_OTHER					-5
+#define PIPE_ERROR_INVALID_ARG				-6
+
+// Flags that can be passed to pipe_client_init_channel()
+#define EN_PIPE_CLIENT_SIMPLE_HELPER		(1<<0) // must provide a buffer length on init
+#define EN_PIPE_CLIENT_CAMERA_HELPER		(1<<1) // no need to choose a buffer length
+#define EN_PIPE_CLIENT_POINT_CLOUD_HELPER	(1<<2) // must provide a buffer length on init
+#define EN_PIPE_CLIENT_DEBUG_PRINTS			(1<<3) // turn on debug prints
 
 /**
  * @brief      Initializes a new dedicated pipe from the server for this app and
@@ -49,31 +67,38 @@ extern "C" {
  *             First, this sends the client-specific "name" string to the
  *             server's request pipe at pipe_DIR/request. The server will
  *             respond by opening a new dedicated pipe for this client at the
- *             location pipe_DIR/name
+ *             location pipe_dir/name
  *
  *             This function waits up to a second for the server to make this
  *             pipe. It is then opened with the O_RDONLY for blocking reads and
  *             its file descriptor is saved for reading by the user either
  *             directly or with the helper thread.
  *
- *             The easiest way to get data is to enable the helper read thread.
- *             This thread will be started in the background by this function
- *             and will sit in a blocking read loop until the user calls
- *             pipe_client_close(). Each time data is available to read, the
- *             data will be passed by pointer to a user-defined callback
- *             function set with the pipe_client_set_data_cb() function.
+ *             The easiest way to get data is to enable either a simple or
+ *             camera helper read thread by passing in either
+ *             EN_PIPE_CLIENT_SIMPLE_HELPER or EN_PIPE_CLIENT_CAMERA_HELPER as
+ *             flags. This thread will be started in the background by this
+ *             function and will sit in a blocking read loop until the user
+ *             calls pipe_client_close(). Each time data is available to read,
+ *             the data will be passed by pointer to a user-defined callback
+ *             function set with the pipe_client_set_data_cb() or
+ *             pipe_client_set_camera_cb() function.
  *
- *             You will need to specify the size of the read buffer used by this
- *             helper thread with the buf_len argument. This length will be
- *             heavily dependent on the type and frequency of data you expect to
- *             receive.
+ *             When using the simple data helper, you will need to specify the
+ *             size of the read buffer used by this helper thread with the
+ *             buf_len argument. This length will be heavily dependent on the
+ *             type and frequency of data you expect to receive. The cameras
+ *             helper thread will allocate just enough memory for one camera
+ *             frame abd the buf_len argument is ignored.
  *
- *             Alternatively, the user can disable the helper thread and read
- *             the pipe file descriptor manually. To retrieve this file
- *             descriptor, use the pipe_client_get_fd() function.
+ *             Alternatively, the user can disable the helper thread by not
+ *             passing an any of the helper flags and read the pipe file
+ *             descriptor manually. To retrieve this file descriptor, use the
+ *             pipe_client_get_fd() function.
  *
  *             Additionally, this opens the pipe_DIR/control pipe with the
- *             O_WRONLY flag. Its file descriptor is saved to the control_fd[ch]
+ *             O_WRONLY flag if the server has enabled a control pipe for that
+ *             channel. Its file descriptor is saved to the control_fd[ch]
  *             variable for the user to send control commands to the server. The
  *             client can use the pipe_send_control_cmd() function as a helper
  *             to do this.
@@ -83,20 +108,141 @@ extern "C" {
  *             server channel. It is only a way to index and differentiate
  *             between multiple open pipes.
  *
- * @param[in]  ch         channel to initialize (0-15)
- * @param      dir        base directory for the channel you wish to read from
- * @param      name       desired name of the dedicated pipe to be created
- * @param[in]  en_helper  enable or disable the helper thread thread
- * @param[in]  buf_len    The buffer size (bytes) used by the read helper thread
+ * @param[in]  ch       channel to initialize (0-15)
+ * @param      dir      base directory for the channel you wish to read from
+ * @param      name     desired name of the dedicated pipe to be created
+ * @param[in]  flags    flags to configure optional features
+ * @param[in]  buf_len  The buffer size (bytes) used by the read helper thread
  *
  * @return     0 on success, -1 on failure
  */
-int pipe_client_init_channel(int ch, char* dir, const char* name, int en_helper, int buf_len);
+int pipe_client_init_channel(int ch, char* dir, const char* name, int flags, int buf_len);
+
+
+/**
+ * @brief      print a human readable error returned by pipe_client_init_channel
+ *
+ *             pipe_client_init_channel fails silently so that clients can keep
+ *             trying to init waiting for a server to come online or for a
+ *             channel to free up without cluttering up the screen with error
+ *             messages. If the user wants to print which error occured anyway
+ *             then they can use this function. See the example
+ *             modal-hello-client
+ *
+ * @param[in]  e     error returned from pipe_client_init_channel
+ */
+void pipe_client_print_error(int e);
+
+
+/**
+ * @brief      take a partial (or full) pipe directory string, and write out the
+ *             full and correct version
+ *
+ *             pipe_client_init_channel expects a full directory path ending in
+ *             '/' containing the pipe channel it should subscribe to. For
+ *             example, the path to the imu0 channel the voxl-imu-server
+ *             publishes is: /run/mpa/imu0/
+ *
+ *             However, a user may just want to provide the short name "imu0" or
+ *             "imu0/" as a command line argument to a program such as
+ *             voxl-test-imu. In this case, it's up to voxl-test-imu to parse
+ *             that command line argument and construct the full path. A user
+ *             might also want to specify a full path to somewhere other than
+ *             /run/mpa/. This helper function provides this function and can be
+ *             used while parsing arguments as follows:
+ *
+ *             char pipe_path[128] pipe_client_contruct_full_path(optarg,
+ *             pipe_path);
+ *
+ *             Examples of input > output behavior
+ *
+ *             imu0     > /run/mpa/imu0/ imu0/    > /run/mpa/imu0/ /foo/bar >
+ *             /foo/bar/ /foo     > /foo/
+ *
+ *             This does not guarantee the path exists, it only formats the
+ *             string. Try to init the channel with pipe_client_init_channel to
+ *             see if it's active. This function may fail if the string pointers
+ *             are NULL or an empty string is provided
+ *
+ * @param      in    input string
+ * @param      out   pointer to pre-allocated memory to write the result to
+ *
+ * @return     0 on success, -1 on failure
+ */
+int pipe_client_construct_full_path(char* in, char* out);
+
+
+/**
+ * @brief      Fetch the number of bytes available to read from the pipe.
+ *
+ *
+ *             This is useful to check to see if a client is falling behind and
+ *             needs to dump data to catch up. E.g. when doing heavy processing
+ *             on camera frames.
+ *
+ *             There is an equivalent function pipe_server_bytes_in_pipe() to
+ *             allow servers to check this information too.
+ *
+ * @param[in]  ch    channel to check
+ *
+ * @return     # bytes available to read or -1 on error
+ */
+int pipe_client_bytes_in_pipe(int ch);
+
+
+/**
+ * @brief      Fetch the current size (capacity) of the pipe for a given
+ *             channel.
+ *
+ *             Pipes usually default to 64k depending on your platform. This may
+ *             be too small for some applications, particularly camera frames.
+ *
+ *             There is an equivalent function pipe_server_get_pipe_size() to
+ *             allow servers to check this information too.
+ *
+ * @param[in]  ch    channel to check
+ *
+ * @return     size of pipe in bytes, or -1 on error
+ */
+int pipe_client_get_pipe_size(int ch);
+
+/**
+ * @brief      Set the size of a pipe for a given channel.
+ *
+ *             A client can (and should!) increase the pipe size in cases where
+ *             they need more buffering. Servers may also increase the pipe size
+ *             if they see fit.
+ *
+ *             Pipes behave like FIFO buffers and can store data until ready to
+ *             be read by the client. Root can set the pipe size up to 256MiB on
+ *             most Linux systems. Normal users can usually set the pipe size up
+ *             to 1MiB, but processes usually run as root on VOXL
+ *
+ *             This function returns the new size of the pipe after attempting
+ *             to set it to a new desired size. Usually the kernel will
+ *             "round up" to the next exponent of 2 so you may get a pipe size
+ *             that's larger than requested. If you request a size that's too
+ *             large and the kernel rejects the request, then the pipe size will
+ *             remain the same and that existing size will be returned. You
+ *             should therefore error-check by seeing if the return value is <
+ *             the desired size.
+ *
+ *             Since the kernel will round-up anyway, you might as well just
+ *             request a nice even size, e.g. 1,2,4,8,16,32,64,128, or 256Mib.
+ *
+ *             e.g. to set the pipe size to 16MiB use size_bytes = 16*1024*1024;
+ *
+ * @param[in]  ch          channel to set
+ * @param[in]  size_bytes  The desired pipe size in bytes
+ *
+ * @return     new size of the pipe or -1 on error.
+ */
+int pipe_client_set_pipe_size(int ch, int size_bytes);
 
 
 /**
  * @brief      assign a callback function to be called when new data is read by
- *             the read helper thread.
+ *             the simple helper thread.
  *
  *             The user-defined callback should return void and take 3
  *             arguments: the channel the data was received on, a pointer to the
@@ -107,7 +253,33 @@ int pipe_client_init_channel(int ch, char* dir, const char* name, int en_helper,
  *             be assigned for all channels and still be able to differentiate
  *             which channel the message was received on.
  *
- *             Note that this callback will only get called if the read helper
+ *             Note that this callback will only get called if the simple read
+ *             helper thread was enabled when the channel was initialized with
+ *             pipe_client_init_channel().
+ *
+ * @param[in]  ch    channel to assign the callback to (0-15)
+ * @param[in]  func  The function pointer
+ *
+ * @return     0 on success, -1 on failure
+ */
+typedef void client_simple_cb(int ch, char* data, int bytes, void* context);
+int pipe_client_set_simple_helper_cb(int ch, client_simple_cb* cb, void* context);
+
+
+/**
+ * @brief      assign a callback function to be called when new data is read by
+ *             the camera helper thread.
+ *
+ *             The user-defined callback should return void and take 3
+ *             arguments: the channel the data was received on, a metadata
+ *             struct, and a pointer to the beginning of the frame data.
+ *
+ *             Although callback functions can be assigned individually for each
+ *             channel, having the channel argument allows a single callback to
+ *             be assigned for all channels and still be able to differentiate
+ *             which channel the message was received on.
+ *
+ *             Note that this callback will only get called if the camera helper
  *             thread was enabled when the channel was initialized with
  *             pipe_client_init_channel().
  *
@@ -116,7 +288,39 @@ int pipe_client_init_channel(int ch, char* dir, const char* name, int en_helper,
  *
  * @return     0 on success, -1 on failure
  */
-int pipe_client_set_data_cb(int ch, void (*func)(int ch, char* data, int bytes));
+typedef void client_camera_cb(int ch, camera_image_metadata_t meta, char* frame, void* context);
+int pipe_client_set_camera_helper_cb(int ch, client_camera_cb* cb, void* context);
+
+
+/**
+ * @brief      assign a callback function to be called when new data is read by
+ *             the point cloud helper thread.
+ *
+ *             The data provided is in the format XYZXYZXYZ... where each point
+ *             consists of 3 floats. The metadata struct will indicate the
+ *             number of points, a timestamp, and which reference frame the data
+ *             is in.
+ *
+ *             The user-defined callback should return void and take 3
+ *             arguments: the channel the data was received on, a metadata
+ *             struct, and a pointer to the beginning of the frame data.
+ *
+ *             Although callback functions can be assigned individually for each
+ *             channel, having the channel argument allows a single callback to
+ *             be assigned for all channels and still be able to differentiate
+ *             which channel the message was received on.
+ *
+ *             Note that this callback will only get called if the point cloud
+ *             helper thread was enabled when the channel was initialized with
+ *             pipe_client_init_channel().
+ *
+ * @param[in]  ch    channel to assign the callback to (0-15)
+ * @param[in]  func  The function pointer
+ *
+ * @return     0 on success, -1 on failure
+ */
+typedef void client_pc_cb(int ch, point_cloud_metadata_t meta, float* data, void* context);
+int pipe_client_set_point_cloud_helper_cb(int ch, client_pc_cb* cb, void* context);
 
 
 /**
@@ -174,6 +378,18 @@ int pipe_client_send_control_cmd(int ch, char* control_cmd);
  */
 int pipe_client_send_control_cmd_bytes(int ch, char* data, int bytes);
 
+
+/**
+ * @brief      Requests up to buf_len bytes from the server's info pipe
+ *             and stores it in buf.
+ *
+ * @param[in]  ch       channel to recieve from
+ * @param      buf      The buffer
+ * @param[in]  buf_len  The buffer length
+ *
+ * @return     0 on success, -1 on failure
+ */
+int pipe_client_get_info_string(int ch, char* buf, int buf_len);
 
 /**
  * @brief      closes and deinitializes a single channel

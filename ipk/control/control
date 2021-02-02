@@ -1,8 +1,9 @@
 Package: libmodal_pipe
-Version: 1.2.2
+Version: 1.6.3
 Section: base
 Priority: optional
-Architecture: armv7a
+Architecture: all
 Depends:
+Conflicts: libvoxl_pipe,modal_pipe_interfaces
 Maintainer: james@modalai.com
 Description: Interface for services to communicate over posix named pipes

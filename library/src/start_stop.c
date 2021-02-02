@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright 2020 ModalAI Inc.
+ * Copyright 2019 ModalAI Inc.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are met:
@@ -34,58 +34,57 @@
 
 #include <stdio.h>
 #include <signal.h>
+#include <string.h>
 #include <stdlib.h>	// for system()
 #include <unistd.h>	// for access()
 #include <errno.h>
-#include <sys/stat.h>	// for mkdir and chmod
-#include <sys/types.h>	// for mkdir and chmod
-#include <dirent.h>	// for opendir
-#include <string.h> // for memset
+#include <limits.h>	// for PATH_MAX
 
-#include "start_stop.h"
-
-
-// local function declarations
-static void shutdown_signal_handler(int signum);
-static void segfault_handler(int signum, siginfo_t *info, void *context);
+#include <modal_start_stop.h>
 
 // this is an extern variable!!
-int main_running=0; // main() while loop should check this for shutdown
-char* pid_file;
+volatile int main_running=0; // main() while loop should check this for shutdown
 
-int make_pid_file(const char* path)
+static int name_to_pid_file(const char* name, char* path)
 {
-	FILE *fd;
-	pid_t current_pid;
+	if(strlen(name)<=0){
+		fprintf(stderr, "ERROR process name for PID file must be >=1 character long\n");
+		return -1;
+	}
+	sprintf(path, "/run/%s.pid", name);
+	return 0;
+}
+
+int make_pid_file(const char* name)
+{
+	// construct the full file path from desired name
+	char path[PATH_MAX];
+	if(name_to_pid_file(name, path)) return -1;
 
 	// start by checking if a pid file exists
 	if(access(path, F_OK ) == 0){
 		fprintf(stderr,"ERROR: in make_pid_file, file already exists, a new one was not written\n");
 		fprintf(stderr,"You have either called this function twice, or you need to \n");
-		fprintf(stderr,"call kill_existing_process BEFORE make_pid_file\n");
+		fprintf(stderr,"call kill_existing_process() BEFORE make_pid_file()\n");
 		return 1;
 	}
 
 	// open new file for writing
-	fd = fopen(path, "w");
+	FILE* fd = fopen(path, "w");
 	if(fd == NULL){
 		perror("ERROR in make_pid_file");
 		return -1;
 	}
-	current_pid = getpid();
+	pid_t current_pid = getpid();
 	fprintf(fd,"%d",(int)current_pid);
 	fflush(fd);
 	fclose(fd);
-
-	pid_file = malloc(strlen(path)+1);
-	strcpy(pid_file, path);
 	return 0;
 }
 
 
-int kill_existing_process(const char* path, float timeout_s)
+int kill_existing_process(const char* name, float timeout_s)
 {
-	FILE* fd;
 	int old_pid, i, ret, num_checks;
 
 	// sanity checks
@@ -93,6 +92,10 @@ int kill_existing_process(const char* path, float timeout_s)
 		fprintf(stderr, "ERROR in kill_existing_process, timeout_s must be >= 0.1f\n");
 		return -4;
 	}
+
+	// construct the full file path from desired name
+	char path[PATH_MAX];
+	if(name_to_pid_file(name, path)) return -1;
 
 	// start by checking if a pid file exists
 	if(access(path, F_OK)){
@@ -106,7 +109,7 @@ int kill_existing_process(const char* path, float timeout_s)
 		return -3;
 	}
 	// attempt to open PID file if it fails something very wrong with it
-	fd = fopen(path, "r");
+	FILE* fd = fopen(path, "r");
 	if(fd==NULL){
 		fprintf(stderr, "WARNING, in kill_existing_process, PID file exists but is not\n");
 		fprintf(stderr, "readable. Attempting to delete it.\n");
@@ -136,15 +139,14 @@ int kill_existing_process(const char* path, float timeout_s)
 	// check if it's our own pid, if so return 0
 	if(old_pid == (int)getpid()) return 0;
 
-	// check if PID found in file is actually still running
-	if(kill((pid_t)old_pid, 0)){
-		fprintf(stderr, "PID file exists but its process has stopped, removing file.\n");
+	// now see if the process for the read pid is still running
+	if(getpgid(old_pid) < 0){
+		// process not running, remove the pid file
 		remove(path);
-		return -2;
+		return 0;
 	}
 
-
-	fprintf(stderr,"WARNING, exising instance of voxl-vision-px4 found, attempting to stop it\n");
+	fprintf(stderr,"WARNING, exising instance of %s found, attempting to stop it\n", name);
 
 	// process must be running, attempt a clean shutdown
 	if(kill((pid_t)old_pid, SIGINT)==-1){
@@ -191,48 +193,16 @@ int kill_existing_process(const char* path, float timeout_s)
 }
 
 
-int remove_pid_file(const char* path)
+int remove_pid_file(const char* name)
 {
+	// construct the full file path from desired name
+	char path[PATH_MAX];
+	if(name_to_pid_file(name, path)) return -1;
+
 	// if PID file exists, remove it
 	if(access(path, F_OK ) == 0) return remove(path);
 	return 0;
 }
-
-
-int enable_signal_handler(void)
-{
-	// make the sigaction struct for shutdown signals
-	struct sigaction action;
-	memset(&action, 0, sizeof(action));
-	action.sa_handler = shutdown_signal_handler;
-
-	// set actions
-	if(sigaction(SIGINT, &action, NULL) < 0){
-		fprintf(stderr, "ERROR: failed to set sigaction\n");
-		return -1;
-	}
-	signal(SIGINT, shutdown_signal_handler);
-	if(sigaction(SIGTERM, &action, NULL) < 0){
-		fprintf(stderr, "ERROR: failed to set sigaction\n");
-		return -1;
-	}
-	if(sigaction(SIGHUP, &action, NULL) < 0){
-		fprintf(stderr, "ERROR: failed to set sigaction\n");
-		return -1;
-	}
-	// different handler for segfaults
-	// here we want SIGINFO too so we use sigaction intead of handler
-	// also use RESETHAND to stop infinite loops (doesn't work on all platforms)
-	action.sa_handler = NULL;
-	action.sa_sigaction = segfault_handler;
-	action.sa_flags = SA_SIGINFO | SA_RESETHAND;
-	if(sigaction(SIGSEGV, &action, NULL) < 0){
-		fprintf(stderr, "ERROR: failed to set sigaction\n");
-		return -1;
-	}
-	return 0;
-}
-
 
 
 static void segfault_handler(__attribute__ ((unused)) int signum, __attribute__ ((unused)) siginfo_t *info, __attribute__ ((unused)) void *context)
@@ -251,19 +221,17 @@ static void segfault_handler(__attribute__ ((unused)) int signum, __attribute__ 
 	}
 	main_running=0;
 
-
-	// reset the signal handler to prevent infinite loop,
-	// this shouldn't be necessary with the SA_RESETHAND flag but is on some platforms
+	// reset the signal handler to prevent infinite loop, this shouldn't be,
+	// necessary with the SA_RESETHAND flag but is on some platforms
 	struct sigaction action;
 	action.sa_sigaction = NULL;
-	action.sa_handler = NULL;
+	sigemptyset(&action.sa_mask);
 	action.sa_flags = SA_SIGINFO | SA_RESETHAND;
+	action.sa_handler = NULL;
 	if(sigaction(SIGSEGV, &action, NULL) < 0){
 		fprintf(stderr, "ERROR: failed to set sigaction\n");
 		return;
 	}
-
-	if(pid_file) remove_pid_file(pid_file);
 
 	return;
 }
@@ -273,17 +241,90 @@ static void shutdown_signal_handler(int signo)
 {
 	switch(signo){
 	case SIGINT: // normal ctrl-c shutdown interrupt
-		fprintf(stderr, "\nreceived SIGINT Ctrl-C\n");
 		main_running=0;
+		fprintf(stderr, "\nreceived SIGINT Ctrl-C\n");
 		break;
 	case SIGTERM: // catchable terminate signal
-		fprintf(stderr, "\nreceived SIGTERM\n");
 		main_running=0;
+		fprintf(stderr, "\nreceived SIGTERM\n");
 		break;
-	case SIGHUP: // terminal closed or disconnected, carry on anyway
+	case SIGHUP:
+		// terminal closed or disconnected, carry on anyway
+		fprintf(stderr, "\nreceived SIGHUP, continuing anyway\n");
 		break;
 	default:
+		fprintf(stderr, "\nreceived signal %d\n", signo);
 		break;
 	}
 	return;
+}
+
+
+int enable_signal_handler(void)
+{
+	// make the sigaction struct for shutdown signals
+	// sa_handler and sa_sigaction is a union, only set one
+	struct sigaction action;
+	action.sa_handler = shutdown_signal_handler;
+	sigemptyset(&action.sa_mask);
+	action.sa_flags = 0;
+
+	// set actions
+	if(sigaction(SIGINT, &action, NULL) < 0){
+		fprintf(stderr, "ERROR: failed to set sigaction\n");
+		return -1;
+	}
+	if(sigaction(SIGTERM, &action, NULL) < 0){
+		fprintf(stderr, "ERROR: failed to set sigaction\n");
+		return -1;
+	}
+	if(sigaction(SIGHUP, &action, NULL) < 0){
+		fprintf(stderr, "ERROR: failed to set sigaction\n");
+		return -1;
+	}
+
+	// different handler for segfaults
+	// here we want SIGINFO too so we use sa_sigaction intead of sa_handler
+	// also use RESETHAND to stop infinite loops (doesn't work on all platforms)
+	struct sigaction seg_action;
+	sigemptyset(&seg_action.sa_mask);
+	seg_action.sa_flags = SA_SIGINFO | SA_RESETHAND;
+	seg_action.sa_sigaction = segfault_handler;
+
+	// set action
+	if(sigaction(SIGSEGV, &seg_action, NULL) < 0){
+		fprintf(stderr, "ERROR: failed to set sigaction\n");
+		return -1;
+	}
+	return 0;
+}
+
+
+int disable_signal_handler(void)
+{
+	// reset all to defaults
+	struct sigaction action;
+	action.sa_handler = SIG_DFL;
+
+	if(sigaction(SIGINT, &action, NULL)<0){
+		fprintf(stderr, "ERROR: failed to set sigaction\n");
+		return -1;
+	}
+	if(sigaction(SIGTERM, &action, NULL)<0){
+		fprintf(stderr, "ERROR: failed to set sigaction\n");
+		return -1;
+	}
+	if(sigaction(SIGABRT, &action, NULL) < 0){
+		fprintf(stderr, "ERROR: failed to set sigaction\n");
+		return -1;
+	}
+	if(sigaction(SIGHUP, &action, NULL)<0){
+		fprintf(stderr, "ERROR: failed to set sigaction\n");
+		return -1;
+	}
+	if(sigaction(SIGSEGV, &action, NULL)<0){
+		fprintf(stderr, "ERROR: failed to set sigaction\n");
+		return -1;
+	}
+	return 0;
 }

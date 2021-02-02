@@ -40,6 +40,14 @@ extern "C" {
 
 #include <modal_pipe_common.h>
 
+
+// Sensible limit on the number sinks a process can create
+#define PIPE_SINK_MAX_CHANNELS	16
+
+// Flags that can be passed to pipe_sink_init_channel()
+#define EN_PIPE_SINK_SIMPLE_HELPER		(1<<0) // must provide a buffer length on init
+#define EN_PIPE_SINK_DEBUG_PRINTS		(1<<1)
+
 /**
  * @brief      Creates a new named pipe at the specified path to act as a sink
  *             for other processes to send data into.
@@ -48,12 +56,13 @@ extern "C" {
  *             for reading by the user either directly or with the helper
  *             thread.
  *
- *             The easiest way to get data is to enable the helper read thread.
- *             This thread will be started in the background by this function
- *             and will sit in a blocking read loop until the user calls
- *             pipe_sink_close_channel() or pipe_sink_close_all(). Each time
- *             data is available to read, the data will be passed by pointer to
- *             a user-defined callback function set with the
+ *             The easiest way to get data is to enable the helper read thread
+ *             by setting the EN_PIPE_SINK_SIMPLE_HELPER bit in the flags
+ *             argument. This thread will be started in the background by this
+ *             function and will sit in a blocking read loop until the user
+ *             calls pipe_sink_close_channel() or pipe_sink_close_all(). Each
+ *             time data is available to read, the data will be passed by
+ *             pointer to a user-defined callback function set with the
  *             pipe_sink_set_data_cb() function.
  *
  *             You will need to specify the size of the read buffer used by this
@@ -65,14 +74,14 @@ extern "C" {
  *             the pipe file descriptor manually. To retrieve this file
  *             descriptor, use the pipe_sink_get_fd() function.
  *
- * @param[in]  ch         channel to initialize
- * @param      path       path for the pipe to be created
- * @param[in]  en_helper  enable or disable the helper thread thread
- * @param[in]  buf_len    The buffer size (bytes) used by the read helper thread
+ * @param[in]  ch       channel to initialize
+ * @param      path     path for the pipe to be created
+ * @param[in]  flags    flags to configure optional features
+ * @param[in]  buf_len  The buffer size (bytes) used by the read helper thread
  *
  * @return     0 on success, -1 on failure
  */
-int pipe_sink_init_channel(int ch, char* path, int en_helper, int buf_len);
+int pipe_sink_init_channel(int ch, char* path, int flags, int buf_len);
 
 
 /**
@@ -97,7 +106,8 @@ int pipe_sink_init_channel(int ch, char* path, int en_helper, int buf_len);
  *
  * @return     0 on success, -1 on failure
  */
-int pipe_sink_set_data_cb(int ch, void (*func)(int ch, char* data, int bytes));
+typedef void sink_simple_cb(int ch, char* data, int bytes, void* context);
+int pipe_sink_set_simple_cb(int ch, sink_simple_cb* cb, void* context);
 
 
 /**

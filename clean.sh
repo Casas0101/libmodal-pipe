@@ -6,6 +6,8 @@
 
 
 sudo rm -rf build/
+sudo rm -rf build32/
+sudo rm -rf build64/
 sudo rm -rf ipk/data/
 
 rm -rf ipk/control.tar.gz

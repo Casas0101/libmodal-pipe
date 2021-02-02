@@ -1,3 +1,49 @@
+1.6.3
+    * add 16-bit and 24-bit rgb camera formats
+1.6.2
+    * add support for info pipes, demos can be seen in hello client/server
+1.6.1
+    * new YUV-420 format
+    * add recommended pipe and buffer sizes for 6dof pose
+1.6.0
+    * new YUV-422 format
+    * expose #defines for MAX_CHANNELS and MAX_CLIENTS in headers
+    * impose safety limits on pipe directory, name, and path lengths
+    * dir, path, and name length limits exposed in modal_pipe_common.h
+    * add context pointers to all callbacks
+    * make camera helper tolerant to degmented writes
+    * remove stereo helper (use camera helper instead)
+    * add debug flag to server and client interfaces
+    * repoganize and cleanup server.c
+    * protect server functions with mutexes
+    * move server to non-blocking writes
+1.5.4
+    * add client/server functions for getting and setting pipe sizes
+    * add client/server functions to see how many bytes are in a pipe
+    * add recommended read buffer and pipe sizes for vio/imu/pose
+1.5.3
+    * update camera/stereo helpers
+    * update camera metadata documentation for stereo
+1.5.2
+    * fix bug in signal handler
+    * fix server not cleaning up clients that disconnected before first read
+    * cleanup names and prints in modal-hello-client
+1.5.1
+    * more camera image formats
+1.5.0
+    * now builds in voxl-cross and makes multi-arch package
+1.4.2
+    * add pipe_client_print_error()
+1.4.1
+    * add imu and vio interface headers
+    * clients simple helper callbacks are now called when server disconnects
+    * pipe_client_set_data_cb() now deprecated
+    * new function pipe_client_set_simple_helper_cb()
+1.4.0
+    * add helper specifically for camera frames
+    * new header modal_camera_server_interface.h
+1.3.0
+    * now supports multiple clients with the same name.
 1.2.2
     * add #define MODAL_PIPE_DEFAULT_BASE_DIR   "/run/modal_pipes/"
     * allow pipe_server_init_channel() to also create parent directories

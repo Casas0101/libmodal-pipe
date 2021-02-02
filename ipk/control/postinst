@@ -11,3 +11,5 @@ set -e
 echo ""
 echo "Done installing libmodal_pipe"
 echo ""
+
+# make sure there is a newline at the end here or opkg will whine
