@@ -40,8 +40,7 @@ extern "C" {
 #endif
 
 #include <modal_pipe_common.h>
-#include <modal_camera_server_interface.h>
-#include <modal_point_cloud_server_interface.h>
+#include <modal_pipe_interfaces.h>
 
 // Sensible limit on the number of servers a client can connect to
 #define PIPE_CLIENT_MAX_CHANNELS	16

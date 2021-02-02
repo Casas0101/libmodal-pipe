@@ -1,3 +1,8 @@
+1.7.0
+    * add modal_pipe_interfaces.h
+    * add float32 image format
+    * add modal_pipe.h
+    * add modal_image_format_name(int i)
 1.6.3
     * add 16-bit and 24-bit rgb camera formats
 1.6.2

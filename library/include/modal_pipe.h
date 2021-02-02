@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright 2020 ModalAI Inc.
+ * Copyright 2019 ModalAI Inc.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are met:
@@ -31,42 +31,19 @@
  * POSSIBILITY OF SUCH DAMAGE.
  ******************************************************************************/
 
-
-#ifndef MODAL_POINT_CLOUD_SERVER_INTERFACE_H
-#define MODAL_POINT_CLOUD_SERVER_INTERFACE_H
-
 /**
- * Points clouds are sent similar to camera frames with a metadata struct
- * followed by a sequence of points in float[3] format whose length is
- * determined by the metadata struct.
- *
- * Since each point is 3 floats in XYZ, the payload length will be 12*n_points
- * long.
- *
- * Use the point-cloud helper when initializing the modal pipe client to let
- * the helper pick apart the metadata and read in the right amount of data.
+ * Generic header to include all of libmodal_pipe
  */
 
+#ifndef MODAL_PIPE_H
+#define MODAL_PIPE_H
 
-/**
- * Unique 32-bit number used to signal the beginning of a data packet while
- * parsing a data stream. If this were to be cast as a float it would have a
- * value of 5.7x10^13 which is an impossible value for translations/rotation
- * readings making it unique as an identifier.
- *
- * Also it spells "VOXL" in ASCII
- */
-#define POINT_CLOUD_MAGIC_NUMBER (0x564F584C)
+#include <modal_pipe_client.h>
+#include <modal_pipe_common.h>
+#include <modal_pipe_interfaces.h>
+#include <modal_pipe_server.h>
+#include <modal_pipe_sink.h>
+#include <modal_start_stop.h>
 
+#endif // MODAL_PIPE_H
 
-
-typedef struct point_cloud_metadata_t{
-	uint32_t magic_number;		///< Unique 32-bit number used to signal the beginning of a VIO packet while parsing a data stream.
-	int64_t  timestamp_ns;		///< timestamp at the middle of the frame exposure in monotonic time
-	uint32_t n_points;			///< number of points following the metadata struct
-	uint32_t reserved;			///< reserved for future use
-} __attribute__((packed)) point_cloud_metadata_t;
-
-
-
-#endif // MODAL_POINT_CLOUD_SERVER_INTERFACE_H
