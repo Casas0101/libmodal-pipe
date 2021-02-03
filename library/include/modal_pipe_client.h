@@ -386,7 +386,7 @@ int pipe_client_send_control_cmd_bytes(int ch, char* data, int bytes);
  * @param      buf      The buffer
  * @param[in]  buf_len  The buffer length
  *
- * @return     0 on success, -1 on failure
+ * @return     number of bytes read or -1 on failure
  */
 int pipe_client_get_info_string(int ch, char* buf, int buf_len);
 

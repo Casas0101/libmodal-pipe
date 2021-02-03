@@ -800,7 +800,6 @@ int pipe_client_get_info_string(int ch, char* buf, int buf_len)
 	close(fd);
 
 	return num_bytes;
-
 }
 
 
