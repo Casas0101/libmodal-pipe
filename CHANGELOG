@@ -1,3 +1,5 @@
+1.7.1
+    * prevent hangup when opening dangling request pipe
 1.7.0
     * add modal_pipe_interfaces.h
     * add float32 image format

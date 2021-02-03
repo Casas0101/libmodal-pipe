@@ -404,9 +404,12 @@ int pipe_client_init_channel(int ch, char* dir, const char* name, int flags, int
 	}
 
 	// open request pipe for writing
-	int request_pipe_fd = open(request_path, O_WRONLY);
+	int request_pipe_fd = open(request_path, O_WRONLY|O_NONBLOCK);
 	if(request_pipe_fd <= 0){
-		perror("ERROR in pipe_client_init_channel opening request pipe:");
+		perror("ERROR in pipe_client_init_channel opening request pipe");
+		if(errno==ENXIO){
+			fprintf(stderr, "Most likely the server stopped without cleaning up\n");
+		}
 		pthread_mutex_unlock(&mtx[ch]);
 		return PIPE_ERROR_FILE_IO;
 	}

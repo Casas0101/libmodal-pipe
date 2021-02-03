@@ -1,4 +1,4 @@
-20#!/bin/bash
+#!/bin/bash
 ################################################################################
 # Copyright (c) 2020 ModalAI, Inc. All rights reserved.
 #
