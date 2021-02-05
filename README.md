@@ -39,7 +39,7 @@ bash-4.3$ ./build.sh both
 4) Make an ipk package while still inside the docker.
 
 ```bash
-~/git/libmodal_json$ ./make_ipk.sh
+~/git/libmodal_json$ ./make_package.sh
 
 Package Name:  libmodal_pipe
 version Number:  x.x.x
