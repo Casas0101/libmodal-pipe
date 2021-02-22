@@ -757,6 +757,111 @@ int pipe_server_send_to_client(int ch, int client_id, char* data, int bytes)
 }
 
 
+int pipe_server_send_camera_frame_to_channel(int ch, camera_image_metadata_t meta, char* data)
+{
+	// sanity checks
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
+		return -1;
+	}
+	if(data==NULL){
+		fprintf(stderr, "ERROR in %s, received NULL data pointer\n", __FUNCTION__);
+		return -1;
+	}
+	if(meta.size_bytes<=0){
+		fprintf(stderr, "ERROR in %s, metadata must specify a positive frame size in bytes\n", __FUNCTION__);
+		return -1;
+	}
+
+	// set the magic number so the user doesn't have to
+	meta.magic_number = CAMERA_MAGIC_NUMBER;
+
+	// go through all clients, some may be disconnected, and that's okay.
+	for(int i=0; i<c[ch].n_clients; i++){
+		// first try writing metadata
+		int ret = pipe_server_send_to_client(ch, i, (char*)&meta, sizeof(camera_image_metadata_t));
+		// only write the camera frame if the metadata succeeded
+		if(ret==0){
+			pipe_server_send_to_client(ch, i, data, meta.size_bytes);
+		}
+	}
+	return 0;
+}
+
+
+int pipe_server_send_stereo_frame_to_channel(int ch, camera_image_metadata_t meta, char* left, char* right)
+{
+	// sanity checks
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
+		return -1;
+	}
+	if(left==NULL){
+		fprintf(stderr, "ERROR in %s, received NULL data pointer\n", __FUNCTION__);
+		return -1;
+	}
+	if(right==NULL){
+		fprintf(stderr, "ERROR in %s, received NULL data pointer\n", __FUNCTION__);
+		return -1;
+	}
+	if(meta.size_bytes<=0){
+		fprintf(stderr, "ERROR in %s, metadata must specify a positive frame size in bytes\n", __FUNCTION__);
+		return -1;
+	}
+	if(meta.size_bytes%2){
+		fprintf(stderr, "ERROR in %s, metadata must specify an even number of bytes\n", __FUNCTION__);
+		return -1;
+	}
+
+	// set the magic number so the user doesn't have to
+	meta.magic_number = CAMERA_MAGIC_NUMBER;
+
+	// go through all clients, some may be disconnected, and that's okay.
+	for(int i=0; i<c[ch].n_clients; i++){
+		// first try writing metadata
+		int ret = pipe_server_send_to_client(ch, i, (char*)&meta, sizeof(camera_image_metadata_t));
+		// only write the camera frame if the metadata succeeded
+		if(ret==0){
+			ret = pipe_server_send_to_client(ch, i, left, meta.size_bytes);
+		}
+		// only write the right camera frame if the left succeeded
+		if(ret==0){
+			ret = pipe_server_send_to_client(ch, i, right, meta.size_bytes);
+		}
+	}
+	return 0;
+}
+
+
+int pipe_server_send_point_cloud_to_channel(int ch, point_cloud_metadata_t meta, float* data)
+{
+	// sanity checks
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
+		return -1;
+	}
+	if(data==NULL){
+		fprintf(stderr, "ERROR in %s, received NULL data pointer\n", __FUNCTION__);
+		return -1;
+	}
+
+	// set the magic number so the user doesn't have to
+	meta.magic_number = POINT_CLOUD_MAGIC_NUMBER;
+
+	// go through all clients, some may be disconnected, and that's okay.
+	for(int i=0; i<c[ch].n_clients; i++){
+		// first try writing metadata
+		int ret = pipe_server_send_to_client(ch, i, (char*)&meta, sizeof(camera_image_metadata_t));
+		// only write the points if the metadata succeeded and more than 1 point is present
+		if(ret==0 && meta.n_points>0){
+			pipe_server_send_to_client(ch, i, (char*)data, 3*sizeof(float)*meta.n_points);
+		}
+	}
+	return 0;
+}
+
+
+
 int pipe_server_get_client_state(int ch, int client_id)
 {
 	// sanity checks
