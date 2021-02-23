@@ -290,11 +290,18 @@ int pipe_server_init_channel(int ch, const char* dir, int flags)
 	strcat(c[ch].request_path,"request");
 
 	// make the directory for pipes to exist in
+#ifdef __ANDROID__	
+	if(mkdir(c[ch].base_dir, 0777)){
+#else		
 	if(_mkdir(c[ch].base_dir)){
-		fprintf(stderr, "Error in %s making directory\n", __FUNCTION__);
-		_wipe_channel(ch);
-		pthread_mutex_unlock(&mtx[ch]);
-		return -1;
+#endif		
+		// if it already exists then don't worry	
+		if(errno!=EEXIST){
+			fprintf(stderr, "Error in %s making directory %s\n", __FUNCTION__, c[ch].base_dir);
+			_wipe_channel(ch);
+			pthread_mutex_unlock(&mtx[ch]);
+			return -1;
+		}
 	}
 
 	// make the request pipe
