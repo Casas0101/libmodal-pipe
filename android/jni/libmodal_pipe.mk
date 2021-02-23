@@ -45,7 +45,9 @@ LIBMODAL_PIPE_ROOT_ABS:= $(LOCAL_PATH)/../..
 LOCAL_SRC_FILES := \
   $(LIBMODAL_PIPE_ROOT_ABS)/library/src/server.c \
   $(LIBMODAL_PIPE_ROOT_ABS)/library/src/sink.c \
-  $(LIBMODAL_PIPE_ROOT_ABS)/library/src/client.c
+  $(LIBMODAL_PIPE_ROOT_ABS)/library/src/client.c \
+  $(LIBMODAL_PIPE_ROOT_ABS)/library/src/misc.c \
+  $(LIBMODAL_PIPE_ROOT_ABS)/library/src/interfaces.c 
 
 LOCAL_C_INCLUDES += \
   $(LIBMODAL_PIPE_ROOT_ABS)/library/include

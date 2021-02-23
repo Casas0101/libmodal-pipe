@@ -152,11 +152,7 @@ int pipe_sink_init_channel(int ch, char* path, int flags, int buf_len)
 	}
 
 	// make any necessary parent directories
-#ifdef __ANDROID__	
-	if(mkdir(path, 0777)){ 
-#else		
 	if(_mkdir(path)){ 
-#endif		
 		// if it already exists then don't worry	
 		if(errno!=EEXIST){
 			fprintf(stderr, "Error in %s making directory %s\n", __FUNCTION__, path);
