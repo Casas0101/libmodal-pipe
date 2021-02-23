@@ -1,3 +1,5 @@
+1.7.2
+    * new server helpers for writing camera and point cloud data
 1.7.1
     * prevent hangup when opening dangling request pipe
 1.7.0

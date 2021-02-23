@@ -284,11 +284,13 @@ static void* _point_helper_func(void* context)
 		}
 
 		// now read the data
-		bytes_read = read(c[ch].data_fd, c[ch].buf, meta.n_points*12);
-		if(bytes_read != (int)meta.n_points*12){
-			if(errno==EINTR) break; // caught the interrupt signal (ctrl-c), exit loop
-			fprintf(stderr, "read returned %d, errno: %d, server likely disconnected\n", bytes_read, errno);
-			return NULL; // TODO more robust error handling
+		if(meta.n_points>0){
+			bytes_read = read(c[ch].data_fd, c[ch].buf, meta.n_points*3*sizeof(float));
+			if(bytes_read != (int)(meta.n_points*3*sizeof(float))){
+				if(errno==EINTR) break; // caught the interrupt signal (ctrl-c), exit loop
+				fprintf(stderr, "read returned %d, errno: %d, server likely disconnected\n", bytes_read, errno);
+				return NULL; // TODO more robust error handling
+			}
 		}
 
 		// execute user's callback if enabled

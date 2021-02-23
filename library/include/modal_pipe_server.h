@@ -39,6 +39,7 @@ extern "C" {
 #endif
 
 #include <modal_pipe_common.h>
+#include <modal_pipe_interfaces.h>
 
 
 // Sensible limit on the number of channels a server can advertize
@@ -158,7 +159,7 @@ int pipe_server_set_default_pipe_size(int ch, int size_bytes);
  * @brief      Set the string that will be made available by the info pipe.
  *
  *             Note: this string is meant for static data and should only be
- *             set once, it is possible to change after startup but you may 
+ *             set once, it is possible to change after startup but you may
  *             encounter unexpected behavior
  *
  * @param[in]  ch        channel to set the string for.
@@ -351,6 +352,90 @@ int pipe_server_send_to_channel(int ch, char* data, int bytes);
  * @return     0 on success, -1 on failure
  */
 int pipe_server_send_to_client(int ch, int client_id, char* data, int bytes);
+
+
+/**
+ * @brief      send camera metadata and frame data to all clients in one channel
+ *
+ *             This ensures each client gets exactly one metadata and one camera
+ *             frame. The number of bytes read from the data pointer is pulled
+ *             from the metadata struct.
+ *
+ *             Note that this can also be used to send stereo frames as long as
+ *             the left and right images are in consecutive memory. This is
+ *             possible because the size_bytes field in the
+ *             camera_image_metata_t struct indicates the total size of both
+ *             left and right camera frames combined. Only if the left and right
+ *             frames are in separate non-consecutive buffers should you use
+ *             pipe_server_send_stereo_frame_to_channel().
+ *
+ *             This also sets the magic number field in the metadata struct
+ *             before sending so the user doesn't have to.
+ *
+ * @param[in]  ch    channel to send to (0-15)
+ * @param[in]  meta  The camera metadata
+ * @param[in]  data  pointer to data to send
+ *
+ * @return     0 on success, -1 on failure
+ */
+int pipe_server_send_camera_frame_to_channel(int ch, camera_image_metadata_t meta, char* data);
+
+
+/**
+ * @brief      send camera metadata and stereo frame data to all clients in one
+ *             channel
+ *
+ *             This ensures each client gets exactly one metadata and one camera
+ *             frame. The number of bytes read from the data pointer is pulled
+ *             from the metadata struct.
+ *
+ *             This is only to be used when the left and right stereo frames are
+ *             in separate non-sequential memory buffers. If the left and right
+ *             frames are in one continuous memory buffer than you can just use
+ *             the normal pipe_server_send_camera_frame_to_channel() function by
+ *             providing a pointer to the beginning of the buffer. That will
+ *             assume the left frame precedes the right frame and will execute
+ *             one write to the pipe instead of two. This is possible because
+ *             the size_bytes field in the camera_image_metata_t struct
+ *             indicates the total size of both left and right camera frames
+ *             combined.
+ *
+ *             Note that when constructing the metadata struct, the size_bytes
+ *             field should be the size of both left and right frames combined.
+ *             size_bytes/2 will be read from each pointer and sent to the pipe.
+ *
+ *             This also sets the magic number field in the metadata struct
+ *             before sending so the user doesn't have to.
+ *
+ * @param[in]  ch     channel to send to (0-15)
+ * @param[in]  meta   The camera metadata
+ * @param      left   pointer to beginning of left frame
+ * @param      right  pointer to beginning of right frame
+ *
+ * @return     0 on success, -1 on failure
+ */
+int pipe_server_send_stereo_frame_to_channel(int ch, camera_image_metadata_t meta, char* left, char* right);
+
+
+/**
+ * @brief      send point cloud metadata and point data to all clients in one
+ *             channel
+ *
+ *             This ensures each client gets exactly one metadata and one point
+ *             cloud. The number of bytes read from the data pointer is
+ *             3*sizeof(float)*meta.n_points
+ *
+ *             This also sets the magic number field in the metadata struct
+ *             before sending so the user doesn't have to.
+ *
+ * @param[in]  ch    channel to send to (0-15)
+ * @param[in]  meta  The point cloud metadata
+ * @param[in]  data  pointer to data to send
+ *
+ * @return     0 on success, -1 on failure
+ */
+int pipe_server_send_point_cloud_to_channel(int ch, point_cloud_metadata_t meta, float* data);
+
 
 
 /**
