@@ -107,13 +107,172 @@ static void _sigusr_cb(__attribute__((unused)) int sig)
 }
 
 
+
+/**
+ * @brief      read from a pipe with error checks
+ *
+ *             used by the helper thread to consense the code.
+ *
+ * @param[in]  ch             channel
+ * @param      buf            The buffer
+ * @param[in]  bytes_to_read  The bytes to read
+ *
+ * @return     -1 if helper should go back to beginning of the loop, otherwise
+ *             returns the number of bytes read
+ */
+static int _read_helper(int ch, char* buf, int bytes_to_read)
+{
+	int bytes_read;
+
+	if(c[ch].data_fd == 0){
+		if(en_debug){
+			fprintf(stderr, "channel %d helper tried to read from closed fd\n", ch);
+		}
+		return -1;
+	}
+
+	if(buf == NULL){
+		fprintf(stderr, "ERROR channel %d helper tried to read into NULL buffer\n", ch);
+		return -1;
+	}
+
+	// try a read
+	bytes_read = read(c[ch].data_fd, buf, bytes_to_read);
+
+	// quickly check if running changed while we were reading
+	if(!c[ch].running){
+		if(en_debug){
+			printf("helper thread for channel %d stopping by request\n", ch);
+		}
+		return -1;
+	}
+
+	// do a little error handling
+	// TODO handle disconnect here
+	if(bytes_read<=0){
+		if(en_debug){
+			printf("read returned %d, errno: %d, server likely disconnected\n", bytes_read, errno);
+			perror("errno=");
+		}
+		// caught an interrupt signal, exit thread
+		if(errno==EINTR){
+			if(en_debug){
+				printf("helper read returned EINTR, exiting thread\n");
+			}
+			return -1;
+		}
+		// server disconnected or some other unexpected error
+		// sleep before trying again so we don't spin
+		if(en_debug){
+			printf("helper thread got confused, going to sleep\n");
+		}
+		usleep(500000);
+		return -1; // go back to beginning of loop
+	}
+
+	return bytes_read;
+}
+
+
+static int _check_cam_meta(int ch, camera_image_metadata_t meta, int* bytes_to_read)
+{
+	// indicate there is nothing to read untill we pass all of our checks
+	*bytes_to_read = 0;
+
+	// validate the packet magic number
+	if(meta.magic_number != CAMERA_MAGIC_NUMBER){
+		fprintf(stderr, "ERROR: invalid metadata, magic number=%d, expected %d\n", meta.magic_number, CAMERA_MAGIC_NUMBER);
+		return -1;
+	}
+
+	// also check that the size makes sense since we are about to allocate
+	// size_bytes on the heap and this could go wrong
+	if(meta.size_bytes > (meta.width*meta.height*10)){
+		fprintf(stderr, "ERROR: received unreasonably large camera frame size\n");
+		return -1;
+	}
+
+	// allocate a buffer for the frame if it's not allocated already
+	if(c[ch].buf == NULL){
+		c[ch].buf_len = meta.size_bytes;
+		c[ch].buf = malloc(meta.size_bytes);
+		if(c[ch].buf==NULL){
+			perror("ERROR: allocating memory for image buffer");
+			return -1;
+		}
+	}
+
+	// Realloc more memory if the frame size grew
+	if(c[ch].buf_len<meta.size_bytes){
+		c[ch].buf = realloc(c[ch].buf, meta.size_bytes);
+		if(c[ch].buf==NULL){
+			perror("ERROR: reallocating memory for image buffer");
+			printf("requested frame buffer was %d bytes\n", meta.size_bytes);
+			return -1;
+		}
+		c[ch].buf_len = meta.size_bytes;
+	}
+
+	// passed all checks, indicate there is data to read
+	*bytes_to_read = meta.size_bytes;
+	return 0;
+}
+
+
+static int _check_point_meta(int ch, point_cloud_metadata_t meta, int* bytes_to_read)
+{
+	// indicate there is nothing to read untill we pass all of our checks
+	*bytes_to_read = 0;
+
+	if(meta.magic_number != POINT_CLOUD_MAGIC_NUMBER){
+		fprintf(stderr, "invalid metadata, magic number=%d, expected %d\n", meta.magic_number, POINT_CLOUD_MAGIC_NUMBER);
+		return -1;
+	}
+
+	// next to allocate or reallocate the read buffer if necessary, see how many
+	// bytes we need to fit in the point cloud
+	int size_bytes = meta.n_points * 3 * sizeof(float);
+
+	// allocate a buffer if it's not allocated already
+	if(c[ch].buf == NULL){
+		c[ch].buf_len = size_bytes;
+		c[ch].buf = malloc(size_bytes);
+		if(c[ch].buf==NULL){
+			perror("ERROR: allocating memory for point cloud");
+			return -1;
+		}
+	}
+
+	// Realloc more memory if the size grew
+	if(c[ch].buf_len<size_bytes){
+		c[ch].buf = realloc(c[ch].buf, size_bytes);
+		if(c[ch].buf==NULL){
+			perror("ERROR: reallocating memory for point cloud");
+			printf("requested buffer was %d bytes\n", size_bytes);
+			return -1;
+		}
+		c[ch].buf_len = size_bytes;
+	}
+
+	// passed all checks, indicate there is data to read
+	*bytes_to_read = size_bytes;
+	return 0;
+}
+
+
 // function for simple helper thread
 static void* _helper_func(void* context)
 {
 	int ch = (long)context;
 	int bytes_read;
+	int bytes_to_read;
 	camera_image_metadata_t cam_meta;
-	point_cloud_metadata_t pc_meta;
+	point_cloud_metadata_t point_meta;
+
+	// flags indicating which helper mode we are in
+	int is_simple_helper = c[ch].flags & EN_PIPE_CLIENT_SIMPLE_HELPER;
+	int is_camera_helper = c[ch].flags & EN_PIPE_CLIENT_CAMERA_HELPER;
+	int is_point_helper  = c[ch].flags & EN_PIPE_CLIENT_POINT_CLOUD_HELPER;
 
 	// catch the SIGUSR1 signal which we use to quit the blocking read
 	struct sigaction action;
@@ -124,236 +283,92 @@ static void* _helper_func(void* context)
 
 	if(en_debug) printf("starting helper thread for channel %d\n", ch);
 
+	// simple helper needs a read buffer, the other helpers will figure out how
+	// to allocate their buffers based on metadata later
+	if(is_simple_helper && c[ch].buf == 0){
+		c[ch].buf = malloc(c[ch].buf_len);
+		if(c[ch].buf==NULL){
+			perror("ERROR: allocating memory for simple helper");
+			return NULL;
+		}
+	}
+
+	// primary helper loop, manages reading the pipe with different checks and
+	// behaviors depending on which helper mode we are in
 	while(c[ch].running){
 
 		// first read from pipe. This is it for the simple helper, but other
 		// helpers may make multiple reads after this.
-		if(c[ch].flags & EN_PIPE_CLIENT_SIMPLE_HELPER){
-			bytes_read = read(c[ch].data_fd, c[ch].buf, c[ch].buf_len);
+		if(is_simple_helper){
+			bytes_read = _read_helper(ch, c[ch].buf, c[ch].buf_len);
 		}
-		else if(c[ch].flags & EN_PIPE_CLIENT_SIMPLE_HELPER){
-			bytes_read = read(c[ch].data_fd, &cam_meta, sizeof(camera_image_metadata_t));
+		else if(is_camera_helper){
+			bytes_read = _read_helper(ch, (char*)&cam_meta, sizeof(camera_image_metadata_t));
 		}
-		else if(c[ch].flags & EN_PIPE_CLIENT_POINT_CLOUD_HELPER){
-			bytes_read = read(c[ch].data_fd, &pc_meta, sizeof(point_cloud_metadata_t));
+		else if(is_point_helper){
+			bytes_read = _read_helper(ch, (char*)&point_meta, sizeof(point_cloud_metadata_t));
 		}
 
+		// go back to beginning of the loop if the read helper says to do so
+		if(bytes_read<0) continue;
 
-////////////////////////////////////////////////////////////////////////////////
-// TODO CONDENSE THIS BLOCK TO ONE FUNCTION
-
-		// quickly check if running changed while we were reading
-		if(!c[ch].running){
-			if(en_debug){
-				printf("helper thread for channel %d stopping by request\n", ch);
+		// simple helper is done here, send callback if requested
+		if(is_simple_helper){
+			if(c[ch].simple_cb){
+				c[ch].simple_cb(ch, c[ch].buf, bytes_read, c[ch].cb_context);
 			}
-			return NULL;
+			continue;
 		}
 
-		// do a little error handling
-		// TODO handle disconnect here
-		if(bytes_read<=0){
-			if(en_debug){
-				printf("read returned %d, errno: %d, server likely disconnected\n", bytes_read, errno);
-			}
-			// caught an interrupt signal, exit thread
-			if(errno==EINTR){
-				if(en_debug){
-					printf("helper read returned EINTR, exiting thread\n");
-				}
-				return NULL;
-			}
-			// server disconnected or some other unexpected error
-			// sleep before trying again so we don't spin
-			if(en_debug){
-				printf("helper thread got confused, going to sleep\n");
-			}
-			usleep(500000);
-			continue; // go back to beginning of loop
+		// camera and point cloud helpers just read in metadata, so check it
+		if(is_camera_helper && _check_cam_meta(ch, cam_meta, &bytes_to_read)<0){
+			continue;
 		}
-////////////////////////////////////////////////////////////////////////////////
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-		// call user callback if set
-		if((c[ch].flags & EN_PIPE_CLIENT_SIMPLE_HELPER) && c[ch].simple_cb){
-			c[ch].simple_cb(ch, c[ch].buf, bytes_read, c[ch].cb_context);
-		}
-		else if((c[ch].flags & EN_PIPE_CLIENT_CAMERA_HELPER) && c[ch].camera_cb){
-			c[ch].camera_cb(ch, meta, c[ch].buf, c[ch].cb_context);
-		}
-		else if((c[ch].flags & EN_PIPE_CLIENT_POINT_CLOUD_HELPER) && c[ch].point_cb){
-			c[ch].point_cb(ch, meta, (float*)c[ch].buf, c[ch].cb_context);
-		}
-	}
-
-	if(en_debug){
-		printf("Exiting simple helper thread for channel %d cleanly\n", ch);
-	}
-
-	return NULL;
-}
-
-
-// function for camera helper thread
-// TODO test and robustify behavior when the pipe overflows
-static void* _camera_helper_func(void* context)
-{
-	int ch = (long)context;
-	camera_image_metadata_t meta;
-	int bytes_read;
-
-	// catch the SIGUSR1 signal which we use to quit the blocking read
-	struct sigaction action;
-	action.sa_handler = _sigusr_cb;
-	sigemptyset(&action.sa_mask);
-	action.sa_flags = 0;
-	sigaction(SIGUSR1, &action, NULL);
-
-	// keep reading the pipe untill running flag tells us to stop
-	while(c[ch].running){
-		// first read the metadata
-		bytes_read = read(c[ch].data_fd, &meta, sizeof(camera_image_metadata_t));
-		if(!c[ch].running) return NULL;
-		if(bytes_read != sizeof(camera_image_metadata_t)){
-			if(errno==EINTR) return NULL; // caught the interrupt signal (ctrl-c), exit loop
-			if(en_debug){
-				printf("read returned %d, errno: %d, server likely disconnected\n", bytes_read, errno);
-			}
-			return NULL;
+		else if(is_point_helper && _check_point_meta(ch, point_meta, &bytes_to_read)<0){
+			continue;
 		}
 
-		// validate the packet magic number
-		if(meta.magic_number != CAMERA_MAGIC_NUMBER){
-			fprintf(stderr, "ERROR: invalid metadata, magic number=%d, expected %d, aborting\n", meta.magic_number, CAMERA_MAGIC_NUMBER);
-			return NULL;
-		}
-
-		// also check that the size makes sense since we are about to allocate
-		// size_bytes on the heap and this could go wrong
-		if(meta.size_bytes > (meta.width*meta.height*10)){
-			fprintf(stderr, "ERROR: received unreasonably large camera frame size, aborting\n");
-			return NULL;
-		}
-
-		// allocate a buffer for the frame if it's not allocated already
-		if(c[ch].buf == NULL){
-			c[ch].buf_len = meta.size_bytes;
-			c[ch].buf = malloc(meta.size_bytes);
-			if(c[ch].buf==NULL){
-				perror("ERROR allocating memory for image buffer");
-				return NULL;
-			}
-		}
-
-		// Realloc more memory if the frame size grew
-		if(c[ch].buf_len<meta.size_bytes){
-			c[ch].buf = realloc(c[ch].buf, meta.size_bytes);
-			if(c[ch].buf==NULL){
-				perror("ERROR reallocating memory for image buffer");
-				printf("requested frame buffer was %d bytes\n", meta.size_bytes);
-				return NULL;
-			}
-			c[ch].buf_len = meta.size_bytes;
-		}
-
-		// now read the frame, this may take multiple reads, for example stereo
+		// now read the data, this may take multiple reads, for example stereo
 		// frames may come in left, then right. YUV color images may come in as
 		// Y first, followed by the UV bytes. This should only take 1 or 2 reads
-		// if ther server makes 1 or 2 writes. Try 10 times to be sure.
+		// if the server makes 1 or 2 writes. Try 10 times to be sure.
 		int total_read = 0;
-		for(int i=0;i<10;i++){
-			bytes_read = read(c[ch].data_fd, c[ch].buf+total_read, meta.size_bytes-total_read);
-			if(!c[ch].running) return NULL;
-			if(bytes_read <= 0){
-				if(errno==EINTR) return NULL; // caught the interrupt signal (ctrl-c), exit loop
-				if(en_debug){
-					printf("read returned %d, errno: %d, server likely disconnected\n", bytes_read, errno);
-				}
-				return NULL;
-			}
+		int tries = 0;
+		while(c[ch].running && tries<10 && total_read<bytes_to_read){
+			// try a read just like before
+			bytes_read = _read_helper(ch, c[ch].buf+total_read, bytes_to_read-total_read);
+			// break on error, since we didn't read in the data this will send
+			// us back to the beginning of the primary (outer) while loop.
+			if(bytes_read<0) break;
+			// keep track of bytes read and how many tries it's taken
 			total_read += bytes_read;
-			if(total_read == meta.size_bytes) break;
+			tries++;
 		}
 
 		// check if we failed to read enough bytes after 10 attempts
-		if(total_read != meta.size_bytes){
-			fprintf(stderr, "ERROR: only read %d bytes in camera frame, expected %d\n", meta.size_bytes, total_read);
-			return NULL;
+		if(total_read != bytes_to_read){
+			fprintf(stderr, "ERROR: only read %d bytes of data, expected %d\n", bytes_to_read, total_read);
+			continue;
 		}
 
-		// execute user's callback if enabled
-		if(c[ch].camera_cb){
-			c[ch].camera_cb(ch, meta, c[ch].buf, c[ch].cb_context);
+		// send callbacks if set!
+		if(is_camera_helper && c[ch].camera_cb){
+			c[ch].camera_cb(ch, cam_meta, c[ch].buf, c[ch].cb_context);
 		}
-	}
-	return NULL;
-}
-
-
-// function for point_cloud helper thread
-static void* _point_helper_func(void* context)
-{
-	int ch = (long)context;
-	int bytes_read;
-	point_cloud_metadata_t meta;
-
-	// catch the SIGUSR1 signal which we use to quit the blocking read
-	struct sigaction action;
-	action.sa_handler = _sigusr_cb;
-	sigemptyset(&action.sa_mask);
-	action.sa_flags = 0;
-	sigaction(SIGUSR1, &action, NULL);
-
-	while(c[ch].running){
-		// first read the metadata
-		bytes_read = read(c[ch].data_fd, &meta, sizeof(point_cloud_metadata_t));
-		if(!c[ch].running) return NULL;
-		if(bytes_read != sizeof(point_cloud_metadata_t)){
-			if(errno==EINTR) break; // caught the interrupt signal (ctrl-c), exit loop
-			fprintf(stderr, "read returned %d, errno: %d, server likely disconnected\n", bytes_read, errno);
-			return NULL; // TODO more robust error handling
+		else if(is_point_helper && c[ch].point_cb){
+			c[ch].point_cb(ch, point_meta, (float*)c[ch].buf, c[ch].cb_context);
 		}
 
-		// validate the packet
-		if(meta.magic_number != POINT_CLOUD_MAGIC_NUMBER){
-			fprintf(stderr, "invalid metadata, magic number=%d, expected %d\n", meta.magic_number, POINT_CLOUD_MAGIC_NUMBER);
-			return NULL; // TODO more robust error handling
-		}
+	} // end of helper while loop!
 
-		// now read the data
-		if(meta.n_points>0){
-			bytes_read = read(c[ch].data_fd, c[ch].buf, meta.n_points*3*sizeof(float));
-			if(bytes_read != (int)(meta.n_points*3*sizeof(float))){
-				if(errno==EINTR) break; // caught the interrupt signal (ctrl-c), exit loop
-				fprintf(stderr, "read returned %d, errno: %d, server likely disconnected\n", bytes_read, errno);
-				return NULL; // TODO more robust error handling
-			}
-		}
 
-		// execute user's callback if enabled
-		if(c[ch].point_cb){
-			c[ch].point_cb(ch, meta, (float*)c[ch].buf, c[ch].cb_context);
-		}
+	if(en_debug){
+		printf("Exiting helper thread for channel %d\n", ch);
 	}
 
 	return NULL;
 }
+
 
 
 int pipe_client_init_channel(int ch, char* dir, const char* name, int flags, int buf_len)
