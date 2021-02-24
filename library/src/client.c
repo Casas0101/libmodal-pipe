@@ -63,7 +63,8 @@ typedef struct client_channel_t{
 	char*				buf;				///< read buffers on heap
 	int					buf_len;			///< length of read buffers
 	char				data_path[PATH_LEN];///< path to data pipe
-	char				pipe_dir[PATH_LEN];///< path to data pipe
+	char				pipe_dir[PATH_LEN]; ///< path to data pipe
+	int					flags;				///< copy of flags passed to client_init function
 	pthread_t			helper_thread_id;	///< only one helper pthread per channel
 	int					helper_enabled;		///< flag to indicate if we started a helper thread
 	client_simple_cb*	simple_cb;			///< callback for the simple helper
@@ -107,10 +108,12 @@ static void _sigusr_cb(__attribute__((unused)) int sig)
 
 
 // function for simple helper thread
-static void* _simple_helper_func(void* context)
+static void* _helper_func(void* context)
 {
 	int ch = (long)context;
 	int bytes_read;
+	camera_image_metadata_t cam_meta;
+	point_cloud_metadata_t pc_meta;
 
 	// catch the SIGUSR1 signal which we use to quit the blocking read
 	struct sigaction action;
@@ -119,34 +122,84 @@ static void* _simple_helper_func(void* context)
 	action.sa_flags = 0;
 	sigaction(SIGUSR1, &action, NULL);
 
-	if(en_debug) printf("starting simple helper loop for channel %d\n", ch);
+	if(en_debug) printf("starting helper thread for channel %d\n", ch);
 
 	while(c[ch].running){
-		// read from pipe and immediately pass to user callback
-		bytes_read = read(c[ch].data_fd, c[ch].buf, c[ch].buf_len);
+
+		// first read from pipe. This is it for the simple helper, but other
+		// helpers may make multiple reads after this.
+		if(c[ch].flags & EN_PIPE_CLIENT_SIMPLE_HELPER){
+			bytes_read = read(c[ch].data_fd, c[ch].buf, c[ch].buf_len);
+		}
+		else if(c[ch].flags & EN_PIPE_CLIENT_SIMPLE_HELPER){
+			bytes_read = read(c[ch].data_fd, &cam_meta, sizeof(camera_image_metadata_t));
+		}
+		else if(c[ch].flags & EN_PIPE_CLIENT_POINT_CLOUD_HELPER){
+			bytes_read = read(c[ch].data_fd, &pc_meta, sizeof(point_cloud_metadata_t));
+		}
+
+
+////////////////////////////////////////////////////////////////////////////////
+// TODO CONDENSE THIS BLOCK TO ONE FUNCTION
 
 		// quickly check if running changed while we were reading
 		if(!c[ch].running){
 			if(en_debug){
-				printf("Exiting simple helper thread for channel %d cleanly\n", ch);
+				printf("helper thread for channel %d stopping by request\n", ch);
 			}
 			return NULL;
 		}
 
-		// do a little error handling so the user doesn't have to.
+		// do a little error handling
+		// TODO handle disconnect here
 		if(bytes_read<=0){
 			if(en_debug){
 				printf("read returned %d, errno: %d, server likely disconnected\n", bytes_read, errno);
 			}
 			// caught an interrupt signal, exit thread
-			if(errno==EINTR) return NULL;
+			if(errno==EINTR){
+				if(en_debug){
+					printf("helper read returned EINTR, exiting thread\n");
+				}
+				return NULL;
+			}
 			// server disconnected or some other unexpected error
 			// sleep before trying again so we don't spin
+			if(en_debug){
+				printf("helper thread got confused, going to sleep\n");
+			}
 			usleep(500000);
+			continue; // go back to beginning of loop
 		}
+////////////////////////////////////////////////////////////////////////////////
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 		// call user callback if set
-		if(c[ch].simple_cb) c[ch].simple_cb(ch, c[ch].buf, bytes_read, c[ch].cb_context);
+		if((c[ch].flags & EN_PIPE_CLIENT_SIMPLE_HELPER) && c[ch].simple_cb){
+			c[ch].simple_cb(ch, c[ch].buf, bytes_read, c[ch].cb_context);
+		}
+		else if((c[ch].flags & EN_PIPE_CLIENT_CAMERA_HELPER) && c[ch].camera_cb){
+			c[ch].camera_cb(ch, meta, c[ch].buf, c[ch].cb_context);
+		}
+		else if((c[ch].flags & EN_PIPE_CLIENT_POINT_CLOUD_HELPER) && c[ch].point_cb){
+			c[ch].point_cb(ch, meta, (float*)c[ch].buf, c[ch].cb_context);
+		}
 	}
 
 	if(en_debug){
@@ -316,12 +369,6 @@ int pipe_client_init_channel(int ch, char* dir, const char* name, int flags, int
 		fprintf(stderr, "ERROR in %s, channel %d already running\n", __FUNCTION__, ch);
 		return PIPE_ERROR_INVALID_ARG;
 	}
-	if(    (flags & EN_PIPE_CLIENT_SIMPLE_HELPER) \
-		&& (flags & EN_PIPE_CLIENT_CAMERA_HELPER) \
-		&& (flags & EN_PIPE_CLIENT_POINT_CLOUD_HELPER)){
-		fprintf(stderr, "ERROR in %s, can't enable multiple helpers\n", __FUNCTION__);
-		return PIPE_ERROR_INVALID_ARG;
-	}
 	// helper specific sanity checks
 	if((flags & EN_PIPE_CLIENT_SIMPLE_HELPER) && (buf_len<1)){
 		fprintf(stderr, "ERROR in %s, buffer length should be >0\n", __FUNCTION__);
@@ -329,6 +376,15 @@ int pipe_client_init_channel(int ch, char* dir, const char* name, int flags, int
 	}
 	if((flags & EN_PIPE_CLIENT_POINT_CLOUD_HELPER) && (buf_len<1)){
 		fprintf(stderr, "ERROR in %s, buffer length should be >0\n", __FUNCTION__);
+		return PIPE_ERROR_INVALID_ARG;
+	}
+	// make sure multiple helpers aren't enabled
+	int n_helpers = 0;
+	if(flags & EN_PIPE_CLIENT_SIMPLE_HELPER)		n_helpers++;
+	if(flags & EN_PIPE_CLIENT_CAMERA_HELPER)		n_helpers++;
+	if(flags & EN_PIPE_CLIENT_POINT_CLOUD_HELPER)	n_helpers++;
+	if(n_helpers>1){
+		fprintf(stderr, "ERROR in %s, can't enable multiple helpers\n", __FUNCTION__);
 		return PIPE_ERROR_INVALID_ARG;
 	}
 
@@ -461,51 +517,33 @@ int pipe_client_init_channel(int ch, char* dir, const char* name, int flags, int
 	if(en_debug) printf("connected after %d attempt(s)\n", i+1);
 	c[ch].running = 1;
 
+	// save some data for later use by helper threads
 	strcpy(c[ch].pipe_dir, dir);
+	c[ch].flags = flags;
 
-	// make a pthread attribute for helper threads
-	pthread_attr_t attr;
-	pthread_attr_init(&attr);
+	// simple helper uses user-specified buffer length. Other helpers may
+	// realloc the buffer but will use the user-specified buffer size as a
+	// starting point
+	c[ch].buf_len = buf_len;
 
-	// start helper threads if requested and allocate buffers where necessary
-	if((flags & EN_PIPE_CLIENT_SIMPLE_HELPER)){
-		c[ch].buf = malloc(buf_len);
-		if(c[ch].buf==NULL){
-			perror("ERROR failed to malloc read buffer");
-		}
-		else{
-			if(en_debug) printf("starting simple helper\n");
-			c[ch].buf_len = buf_len;
-			pthread_create(&c[ch].helper_thread_id, &attr, _simple_helper_func, (void*)(long)ch);
-			c[ch].helper_enabled = 1;
-		}
-	}
-	else if((flags & EN_PIPE_CLIENT_CAMERA_HELPER)){
-		// no need to allocate a buffer for camera, helper, it will do that
-		// itself based on the camera metadata it receives.
-		if(en_debug) printf("starting camera helper\n");
-		pthread_create(&c[ch].helper_thread_id, &attr, _camera_helper_func, (void*)(long)ch);
+	// start a helper if requested
+	if( (flags & EN_PIPE_CLIENT_SIMPLE_HELPER)		|| \
+		(flags & EN_PIPE_CLIENT_CAMERA_HELPER)		|| \
+		(flags & EN_PIPE_CLIENT_POINT_CLOUD_HELPER))
+	{
+		// make a pthread attribute for helper threads
+		pthread_attr_t attr;
+		pthread_attr_init(&attr);
 		c[ch].helper_enabled = 1;
-	}
-	else if((flags & EN_PIPE_CLIENT_POINT_CLOUD_HELPER)){
-				c[ch].buf = malloc(buf_len);
-		if(c[ch].buf==NULL){
-			perror("ERROR failed to malloc read buffer");
-		}
-		else{
-			if(en_debug) printf("starting point cloud helper\n");
-			c[ch].buf_len = buf_len;
-			pthread_create(&c[ch].helper_thread_id, &attr, _point_helper_func, (void*)(long)ch);
-			c[ch].helper_enabled = 1;
-		}
+		pthread_create(&c[ch].helper_thread_id, &attr, _helper_func, (void*)(long)ch);
+		if(en_debug) printf("destroying pthread attributes\n");
+		pthread_attr_destroy(&attr);
+
 	}
 	else{
 		// no helper enabled!!
 		c[ch].helper_enabled = 0;
 	}
-
-	if(en_debug) printf("destroying pthread attributes\n");
-	pthread_attr_destroy(&attr);
 
 	// all done setting up the struct
 	pthread_mutex_unlock(&mtx[ch]);
