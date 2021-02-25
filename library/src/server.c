@@ -290,7 +290,7 @@ int pipe_server_init_channel(int ch, const char* dir, int flags)
 	strcat(c[ch].request_path,"request");
 
 	// make the directory for pipes to exist in
-	if(_mkdir(c[ch].base_dir)){
+	if(_mkdir_recursive(c[ch].base_dir)){
 		fprintf(stderr, "Error in %s making directory\n", __FUNCTION__);
 		_wipe_channel(ch);
 		pthread_mutex_unlock(&mtx[ch]);

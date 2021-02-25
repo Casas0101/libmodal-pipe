@@ -152,7 +152,7 @@ int pipe_sink_init_channel(int ch, char* path, int flags, int buf_len)
 	}
 
 	// make any necessary parent directories
-	if(_mkdir(path)){
+	if(_mkdir_recursive(path)){
 		fprintf(stderr, "Error in %s making directory\n", __FUNCTION__);
 		return -1;
 	}

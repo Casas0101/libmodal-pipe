@@ -852,10 +852,12 @@ int pipe_client_get_info_string(int ch, char* buf, int buf_len)
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return -1;
 	}
+#ifndef __ANDROID__	
 	if(c[ch].data_path==0){
 		fprintf(stderr, "ERROR in %s, channel data path not available\n", __FUNCTION__);
 		return -1;
 	}
+#endif	
 
 	char info_path[PATH_LEN+16];
 	strcpy(info_path, c[ch].pipe_dir);
