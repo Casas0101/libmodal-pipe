@@ -46,8 +46,7 @@
 #define PROCESS_NAME	"modal-hello-server" // name of pid file
 
 // this is the directory used by the voxl-hello-server for named pipes
-#define CHANNEL1_DIR	(MODAL_PIPE_DEFAULT_BASE_DIR "hello/")
-#define CHANNEL2_DIR	(MODAL_PIPE_DEFAULT_BASE_DIR "hello2/")
+#define PIPE_DIR	(MODAL_PIPE_DEFAULT_BASE_DIR "hello/")
 
 // local vars
 static int en_debug;
@@ -164,18 +163,11 @@ int main(int argc, char* argv[])
 	if(en_debug) flags|=SERVER_FLAG_EN_DEBUG_PRINTS;
 
 	// start first channel
-	if(pipe_server_init_channel(0, CHANNEL1_DIR, flags)) return -1;
+	if(pipe_server_init_channel(0, PIPE_DIR, flags)) return -1;
 	pipe_server_set_control_cb(0, &control_pipe_handler, NULL);
 	pipe_server_set_request_cb(0, &request_pipe_handler, NULL);
 	pipe_server_set_disconnect_cb(0, &disconnect_handler, NULL);
-	pipe_server_set_info_string(0, "Hello from modal-hello-server channel 0!");
-
-	// start second channel
-	if(pipe_server_init_channel(1, CHANNEL2_DIR, flags)) return -1;
-	pipe_server_set_control_cb(1, &control_pipe_handler, NULL);
-	pipe_server_set_request_cb(1, &request_pipe_handler, NULL);
-	pipe_server_set_disconnect_cb(1, &disconnect_handler, NULL);
-	pipe_server_set_info_string(1, "Hello from modal-hello-server channel 1!");
+	pipe_server_set_info_string(0, "This is the info string from modal-hello-server!");
 
 	// make PID file to indicate your project is running
 	// due to the check made on the call to rc_kill_existing_process() above
@@ -202,10 +194,6 @@ int main(int argc, char* argv[])
 		// send to first channel
 		if(en_debug) printf("sending \"%s\" to channel 0\n", str);
 		pipe_server_send_to_channel(0, str, len+1);
-
-		// optionally send to second channel
-		if(en_debug) printf("sending \"%s\" to channel 1\n", str);
-		pipe_server_send_to_channel(1, str, len+1);
 
 		// run about 1hz
 		usleep(1000000);

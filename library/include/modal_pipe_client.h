@@ -46,18 +46,23 @@ extern "C" {
 #define PIPE_CLIENT_MAX_CHANNELS	16
 
 // error codes returned by pipe_client_init_channel()
-#define PIPE_ERROR_SERVER_NOT_AVAILABLE		-1
-#define PIPE_ERROR_REACHED_MAX_NAME_INDEX	-2
-#define PIPE_ERROR_FILE_IO					-3
-#define PIPE_ERROR_TIMEOUT					-4
-#define PIPE_ERROR_OTHER					-5
+#define PIPE_ERROR_OTHER					-1
+#define PIPE_ERROR_SERVER_NOT_AVAILABLE		-2
+#define PIPE_ERROR_REACHED_MAX_NAME_INDEX	-3
+#define PIPE_ERROR_FILE_IO					-4
+#define PIPE_ERROR_TIMEOUT					-5
 #define PIPE_ERROR_INVALID_ARG				-6
+#define PIPE_ERROR_NOT_CONNECTED			-7
+#define PIPE_ERROR_CTRL_NOT_AVAILABLE		-8
+#define PIPE_ERROR_INFO_NOT_AVAILABLE		-9
+#define PIPE_ERROR_CHANNEL_OOB				-10
 
 // Flags that can be passed to pipe_client_init_channel()
 #define EN_PIPE_CLIENT_SIMPLE_HELPER		(1<<0) // must provide a buffer length on init
 #define EN_PIPE_CLIENT_CAMERA_HELPER		(1<<1) // no need to choose a buffer length
 #define EN_PIPE_CLIENT_POINT_CLOUD_HELPER	(1<<2) // must provide a buffer length on init
 #define EN_PIPE_CLIENT_DEBUG_PRINTS			(1<<3) // turn on debug prints
+#define EN_PIPE_CLIENT_AUTO_RECONNECT		(1<<4) // turn on auto-reconnect
 
 /**
  * @brief      Initializes a new dedicated pipe from the server for this app and
@@ -320,6 +325,34 @@ int pipe_client_set_camera_helper_cb(int ch, client_camera_cb* cb, void* context
  */
 typedef void client_pc_cb(int ch, point_cloud_metadata_t meta, float* data, void* context);
 int pipe_client_set_point_cloud_helper_cb(int ch, client_pc_cb* cb, void* context);
+
+
+/**
+ * @brief      assign a callback function to be called when a connection is
+ *             established with a server
+ *
+ *             This is really only useful in auto-reconnect mode to indicate
+ *             when a connection has been re-established. however, in normal
+ *             mode, this will still be called if the user sets the callback
+ *             before initiating the connection and then a connection is
+ *             established with pipe_client_init_channel()
+ *
+ *             The user-defined callback should return void and take 2
+ *             arguments: the channel number and an optional context pointer
+ *
+ *             Although callback functions can be assigned individually for each
+ *             channel, having the channel argument allows a single callback to
+ *             be assigned for all channels and still be able to differentiate
+ *             which channel the message was received on.
+ *
+ * @param[in]  ch    channel to assign the callback to (0-15)
+ * @param[in]  func  The function pointer
+ *
+ * @return     0 on success, -1 on failure
+ */
+typedef void client_connect_cb(int ch, void* context);
+int pipe_client_set_connect_cb(int ch, client_connect_cb* cb, void* context);
+
 
 
 /**
