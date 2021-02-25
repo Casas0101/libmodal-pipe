@@ -51,7 +51,6 @@
 
 // local vars
 static int en_debug;
-static int second_ch_en;
 
 
 // printed if some invalid argument was given
@@ -65,7 +64,6 @@ stop the background service so you don't have to stop it manually\n\
 \n\
 -d, --debug                 print debug info\n\
 -h, --help                  print this help message\n\
--s, --second_channel        enable second channel\n\n\
 \n");
 	return;
 }
@@ -98,13 +96,12 @@ static int __parse_opts(int argc, char* argv[])
 	{
 		{"debug",				no_argument,	0,	'd'},
 		{"help",				no_argument,	0,	'h'},
-		{"second_channel",		no_argument,	0,	's'},
 		{0, 0, 0, 0}
 	};
 
 	while(1){
 		int option_index = 0;
-		int c = getopt_long(argc, argv, "dhs", long_options, &option_index);
+		int c = getopt_long(argc, argv, "dh", long_options, &option_index);
 
 		if(c == -1) break; // Detect the end of the options.
 
@@ -122,10 +119,6 @@ static int __parse_opts(int argc, char* argv[])
 		case 'h':
 			print_usage();
 			return -1;
-
-		case 's':
-			second_ch_en = 1;
-			break;
 
 		default:
 			print_usage();
@@ -177,15 +170,12 @@ int main(int argc, char* argv[])
 	pipe_server_set_disconnect_cb(0, &disconnect_handler, NULL);
 	pipe_server_set_info_string(0, "Hello from modal-hello-server channel 0!");
 
-	// start second channel if enabled
-	if(second_ch_en){
-		if(pipe_server_init_channel(1, CHANNEL2_DIR, flags)) return -1;
-		pipe_server_set_control_cb(1, &control_pipe_handler, NULL);
-		pipe_server_set_request_cb(1, &request_pipe_handler, NULL);
-		pipe_server_set_disconnect_cb(1, &disconnect_handler, NULL);
-		pipe_server_set_info_string(0, "Hello from modal-hello-server channel 1!");
-
-	}
+	// start second channel
+	if(pipe_server_init_channel(1, CHANNEL2_DIR, flags)) return -1;
+	pipe_server_set_control_cb(1, &control_pipe_handler, NULL);
+	pipe_server_set_request_cb(1, &request_pipe_handler, NULL);
+	pipe_server_set_disconnect_cb(1, &disconnect_handler, NULL);
+	pipe_server_set_info_string(1, "Hello from modal-hello-server channel 1!");
 
 	// make PID file to indicate your project is running
 	// due to the check made on the call to rc_kill_existing_process() above
@@ -214,10 +204,8 @@ int main(int argc, char* argv[])
 		pipe_server_send_to_channel(0, str, len+1);
 
 		// optionally send to second channel
-		if(second_ch_en){
-			if(en_debug) printf("sending \"%s\" to channel 1\n", str);
-			pipe_server_send_to_channel(1, str, len+1);
-		}
+		if(en_debug) printf("sending \"%s\" to channel 1\n", str);
+		pipe_server_send_to_channel(1, str, len+1);
 
 		// run about 1hz
 		usleep(1000000);
