@@ -57,7 +57,7 @@
 
 // struct to define the state of each channel
 typedef struct client_channel_t{
-	int					running;			///< each index set to 1 once a channel is running
+	int					running;			///< flag to indicate if helper thread should shut down
 	int					data_fd;			///< this is the file descriptor to read data from
 	int					control_fd;			///< one control pipe per channel, store fd here
 	char*				buf;				///< read buffers on heap
