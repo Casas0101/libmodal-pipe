@@ -323,6 +323,31 @@ int pipe_client_set_point_cloud_helper_cb(int ch, client_pc_cb* cb, void* contex
 
 
 /**
+ * @brief      assign a callback function to be called when one of the helpers
+ *             disconnects from the server
+ *
+ *             The user-defined callback should return void and take 2
+ *             arguments: the channel number and an optional context pointer
+ *
+ *             Although callback functions can be assigned individually for each
+ *             channel, having the channel argument allows a single callback to
+ *             be assigned for all channels and still be able to differentiate
+ *             which channel the message was received on.
+ *
+ *             Note that this callback will only get called if one of the read
+ *             helpers was enabled when the channel was initialized.
+ *             pipe_client_init_channel().
+ *
+ * @param[in]  ch    channel to assign the callback to (0-15)
+ * @param[in]  func  The function pointer
+ *
+ * @return     0 on success, -1 on failure
+ */
+typedef void client_disc_cb(int ch, void* context);
+int pipe_client_set_disconnect_cb(int ch, client_disc_cb* cb, void* context);
+
+
+/**
  * @brief      retrieve the data pipe file descriptor for the client to read
  *
  *             It is NOT recommended to use this function if the the read helper

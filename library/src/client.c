@@ -70,6 +70,7 @@ typedef struct client_channel_t{
 	client_simple_cb*	simple_cb;			///< callback for the simple helper
 	client_camera_cb*	camera_cb;			///< callback for the camera helper
 	client_pc_cb*		point_cb;			///< callback for the point cloud helper
+	client_disc_cb*		disconnect_cb;		///< optional callback set when server disconnects
 	void*				cb_context;			///< context pointer shared by all callbacks
 } client_channel_t;
 
@@ -148,26 +149,34 @@ static int _read_helper(int ch, char* buf, int bytes_to_read)
 	}
 
 	// do a little error handling
-	// TODO handle disconnect here
 	if(bytes_read<=0){
+
+		// helpful print showing read() actually told us
 		if(en_debug){
 			printf("read returned %d, errno: %d, server likely disconnected\n", bytes_read, errno);
 			perror("errno=");
 		}
-		// caught an interrupt signal, exit thread
-		if(errno==EINTR){
-			if(en_debug){
-				printf("helper read returned EINTR, exiting thread\n");
-			}
-			return -1;
+
+		// TODO I don't think this check is necessary?
+		// // caught an interrupt signal, exit thread
+		// if(errno==EINTR){
+		// 	if(en_debug){
+		// 		printf("helper read returned EINTR, exiting thread\n");
+		// 	}
+		// 	c[ch].running = 0;
+		// 	return -1;
+		// }
+
+		// server disconnected or some other unexpected error, if not in auto
+		// reconnect mode just exit the thread
+		//if(!(c[ch].flags & EN_CLIENT_AUTO_RECONNECT)){
+			c[ch].running = 0;
+		//}
+
+		if(c[ch].disconnect_cb){
+			c[ch].disconnect_cb(ch, c[ch].cb_context);
 		}
-		// server disconnected or some other unexpected error
-		// sleep before trying again so we don't spin
-		if(en_debug){
-			printf("helper thread got confused, going to sleep\n");
-		}
-		usleep(500000);
-		return -1; // go back to beginning of loop
+		return -1;
 	}
 
 	return bytes_read;
@@ -310,7 +319,7 @@ static void* _helper_func(void* context)
 		}
 
 		// go back to beginning of the loop if the read helper says to do so
-		if(bytes_read<0) continue;
+		if(bytes_read<=0) continue;
 
 		// simple helper is done here, send callback if requested
 		if(is_simple_helper){
@@ -753,6 +762,21 @@ int pipe_client_set_point_cloud_helper_cb(int ch, client_pc_cb* cb, void* contex
 	pthread_mutex_lock(&mtx[ch]);
 	c[ch].cb_context = context;
 	c[ch].point_cb = cb;
+	pthread_mutex_unlock(&mtx[ch]);
+	return 0;
+}
+
+
+int pipe_client_set_disconnect_cb(int ch, client_disc_cb* cb, void* context)
+{
+	// sanity checks
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
+		return -1;
+	}
+	pthread_mutex_lock(&mtx[ch]);
+	c[ch].cb_context = context;
+	c[ch].disconnect_cb = cb;
 	pthread_mutex_unlock(&mtx[ch]);
 	return 0;
 }

@@ -53,18 +53,14 @@ static int second_ch_en = 0;	// set with --second_channel argument
 
 
 
-static void __print_usage(void)
+static void _print_usage(void)
 {
 	printf("\n\
 By default this requests and opens a dedicated pipe from the\n\
-server on the first channel located at /tmp/voxl-hello\n\
-The new pipe will by default be called 'test' and therefore\n\
-the server will create the new pipe: /tmp/voxl-hello/test\n\
+server on the first channel located at /run/mpa/hello/\n\
 \n\
-If the hello-server was started with a second channel enabled,\n\
-then you can instruct this client to read both channels with\n\
-the --second_channel argument.\n\
-The second channel lives at /tmp/voxl-hello2/\n\
+If the hello-server was started with the second channel flag enabled,\n\
+it will read from /run/mpa/voxl-hello2/ instead.\n\
 \n\
 -d, --debug                 print debug info\n\
 -h, --help                  print this help message\n\
@@ -74,26 +70,22 @@ The second channel lives at /tmp/voxl-hello2/\n\
 }
 
 
-static void simple_cb(int ch, char* data, int bytes, __attribute__((unused)) void* context)
+static void _simple_cb(int ch, char* data, int bytes, __attribute__((unused)) void* context)
 {
-	// reading from a pipe will return 0 if the other end (server) closes
-	// check for this (and negative  numbers indicating error) and quit.
-	// your program doesn't need to quit, you can handle the server quitting
-	// however you like to suite your needs. We just quit for this example.
-	if(bytes<=0){
-		fprintf(stderr, "Server Disconnected from channel %d\n", ch);
-		fprintf(stderr, "quitting\n");
-		main_running = 0;
-		return;
-	}
-
 	// normal read with >0 bytes, print to the screen the result!
 	printf("received %d bytes on channel %d: %s\n", bytes, ch, data);
 	return;
 }
 
+static void _disconnect_cb(int ch, __attribute__((unused)) void* context)
+{
+	fprintf(stderr, "Server Disconnected from channel %d\n", ch);
+	main_running = 0;
+	return;
+}
 
-static int parse_opts(int argc, char* argv[])
+
+static int _parse_opts(int argc, char* argv[])
 {
 	static struct option long_options[] =
 	{
@@ -121,7 +113,7 @@ static int parse_opts(int argc, char* argv[])
 			break;
 
 		case 'h':
-			__print_usage();
+			_print_usage();
 			return -1;
 
 		case 's':
@@ -129,7 +121,7 @@ static int parse_opts(int argc, char* argv[])
 			break;
 
 		default:
-			__print_usage();
+			_print_usage();
 			return -1;
 		}
 	}
@@ -143,7 +135,7 @@ int main(int argc, char* argv[])
 	int ret;
 
 	// check for options
-	if(parse_opts(argc, argv)) return -1;
+	if(_parse_opts(argc, argv)) return -1;
 
 	// set some basic signal handling for safe shutdown.
 	// quitting without cleanup up the pipe can result in the pipe staying
@@ -151,51 +143,47 @@ int main(int argc, char* argv[])
 	enable_signal_handler();
 	main_running = 1;
 
-	// request a new pipe from the server and assign callback
+	// choose which pipe to connect to
+	char* pipe_dir;
+	if(second_ch_en)	pipe_dir = CHANNEL2_DIR;
+	else				pipe_dir = CHANNEL1_DIR;
+
+	// for this test we will use the simple helper with optional debug mode
 	int flags = EN_PIPE_CLIENT_SIMPLE_HELPER;
 	if(en_debug) flags |= EN_PIPE_CLIENT_DEBUG_PRINTS;
 
-	ret = pipe_client_init_channel(0, CHANNEL1_DIR, CLIENT_NAME, flags,\
-														 PIPE_READ_BUF_SIZE);
+	// init connection to server
+	ret = pipe_client_init_channel(0, pipe_dir, CLIENT_NAME, flags, PIPE_READ_BUF_SIZE);
+
+	// check for success
 	if(ret){
-		fprintf(stderr, "ERROR opening primary channel:\n");
+		fprintf(stderr, "ERROR opening channel:\n");
 		pipe_client_print_error(ret);
 		if(ret==PIPE_ERROR_SERVER_NOT_AVAILABLE){
 			fprintf(stderr, "make sure to start modal-hello-server first!\n");
 		}
 		return -1;
 	}
-	pipe_client_set_simple_helper_cb(0, &simple_cb, NULL);
 
-	// optionally start second channel
-	if(second_ch_en){
-		ret = pipe_client_init_channel(1, CHANNEL2_DIR, CLIENT_NAME,
-							EN_PIPE_CLIENT_SIMPLE_HELPER, PIPE_READ_BUF_SIZE);
-		if(ret){
-			fprintf(stderr, "ERROR opening second channel:\n");
-			pipe_client_print_error(ret);
-			if(ret==PIPE_ERROR_SERVER_NOT_AVAILABLE){
-				fprintf(stderr, "make sure to start modal-hello-server with the -s argument\n");
-			}
-			return -1;
-		}
-		pipe_client_set_simple_helper_cb(1, &simple_cb, NULL);
-	}
+	// assign simple helper data a disconnect callbacks
+	pipe_client_set_simple_helper_cb(0, _simple_cb, NULL);
+	pipe_client_set_disconnect_cb(0, _disconnect_cb, NULL);
 
-	// send a hello message back to server for fun
+	// send a hello message back to server (for fun)
 	printf("sending hello to server control pipe\n");
 	pipe_client_send_control_cmd(0, "hello from client!");
-	if(second_ch_en) pipe_client_send_control_cmd(0, "hello from client!");
 
+	// read info pipe from server (for fun)
 	char info_buffer[256];
+	if(pipe_client_get_info_string(0, info_buffer, 256)<0){
+		fprintf(stderr, "failed to read info from server\n");
+	}
+	else{
+		printf("Server gave info: \"%s\"\n", info_buffer);
+	}
 
 	// keep going until signal handler sets the main_running flag to 0
 	while(main_running){
-
-		pipe_client_get_info_string(0, info_buffer, 256);
-
-		printf("Server info sent: \"%s\"\n", info_buffer);
-
 		usleep(500000);
 	}
 
