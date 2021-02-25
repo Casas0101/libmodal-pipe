@@ -67,6 +67,7 @@ typedef struct server_channel_t{
 	pthread_t	request_thread;				///< thread ID reading the request pipe
 	pthread_t	control_thread;				///< thread ID reading the control pipe
 	pthread_t	info_thread;				///< thread ID writing to the info pipe
+	pthread_t	pid_thread;					///< thread ID writing to the pid pipe
 	int			n_clients;					///< counter of data pipes in each channel
 	int			data_fd[N_CLIENT];			///< 2D array of all file descriptors for data pipes
 	char		data_path[N_CLIENT][PATH_LEN];		///< store path of each data pipe to check for duplicates
@@ -219,18 +220,77 @@ static void* _info_writer_func(void* context)
 			return NULL;
 		}
 
-		//Blocking write, will return when SIGUSR is thrown
+		// Blocking write, will return when SIGUSR is thrown
 		int ret = write(fd, c[ch].info_string, c[ch].info_string_len + 1);
-		if(en_debug) fprintf(stderr, "write returned %d\n", ret);
+		if(en_debug){
+			printf("info thread write returned %d\n", ret);
+		}
 
-		//Close to tell user that there's no more info
+		// Close to tell user that there's no more info
 		close(fd);
-		//Wait to ensure that we don't write again before the user realizes
-		//that we've closed the pipe
-		usleep(10000);
+
+		// Wait to ensure that we don't write again before the user realizes
+		// that we've closed the pipe
+		if(c[ch].running){
+			usleep(10000);
+		}
 	}
 
 	if(en_debug) printf("channel %d control thread closing\n", ch);
+	return NULL;
+}
+
+static void* _pid_writer_func(void* context)
+{
+	int ch = (long)context;
+
+	// catch the SIGUSR1 signal which we use to quit the blocking read
+	struct sigaction sigusr_action = {.sa_handler=_sigusr_cb};
+	sigaction(SIGUSR1, &sigusr_action, 0);
+
+	// construct the path to pid pipe
+	char pid_path[PATH_LEN];
+	strcpy(pid_path,c[ch].base_dir);
+	strcat(pid_path,"pid");
+
+	// make pipe
+	if(mkfifo(pid_path, 0666)){
+		// if it already exists then don't worry
+		if(errno!=EEXIST){
+			perror("Error in PID thread calling mkfifo");
+			return NULL;
+		}
+	}
+
+	// construct data to write
+	char pid_string[16];
+	int string_len = sprintf(pid_string,"%d",(int)getpid());
+
+	// while running keep writing to the pipe as things read it
+	while(c[ch].running){
+		int fd = open(pid_path, O_WRONLY);
+		if(fd<0){
+			perror("Error opening pid path");
+			return NULL;
+		}
+
+		// Blocking write, will return when SIGUSR is thrown
+		int ret = write(fd, pid_string, string_len + 1);
+		if(en_debug){
+			printf("PID thread write returned %d\n", ret);
+		}
+
+		// Close to tell user that there's no more data
+		close(fd);
+
+		// Wait to ensure that we don't write again before the user realizes
+		// that we've closed the pipe
+		if(c[ch].running){
+			usleep(10000);
+		}
+	}
+
+	if(en_debug) printf("channel %d PID thread closing\n", ch);
 	return NULL;
 }
 
@@ -364,6 +424,9 @@ int pipe_server_init_channel(int ch, const char* dir, int flags)
 	pthread_attr_t attr;
 	pthread_attr_init(&attr);
 	pthread_create(&c[ch].request_thread, &attr, _request_listener_func, (void*)(long)ch);
+
+	// start pid thread
+	pthread_create(&c[ch].pid_thread, &attr, _pid_writer_func, (void*)(long)ch);
 
 	// optionally start the control thread
 	if(flags & SERVER_FLAG_EN_CONTROL_PIPE){
