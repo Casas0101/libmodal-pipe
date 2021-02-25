@@ -152,14 +152,9 @@ int pipe_sink_init_channel(int ch, char* path, int flags, int buf_len)
 	}
 
 	// make any necessary parent directories
-	if(_mkdir(path)){ 
-		// if it already exists then don't worry	
-		if(errno!=EEXIST){
-			fprintf(stderr, "Error in %s making directory %s\n", __FUNCTION__, path);
-			_wipe_channel(ch);
-			pthread_mutex_unlock(&mtx[ch]);
-			return -1;
-		}
+	if(_mkdir_recursive(path)){
+		fprintf(stderr, "Error in %s making directory\n", __FUNCTION__);
+		return -1;
 	}
 
 	// lock the mutex and make the new pipe
