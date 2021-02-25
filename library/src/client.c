@@ -157,22 +157,13 @@ static int _read_helper(int ch, char* buf, int bytes_to_read)
 			perror("errno=");
 		}
 
-		// TODO I don't think this check is necessary?
-		// // caught an interrupt signal, exit thread
-		// if(errno==EINTR){
-		// 	if(en_debug){
-		// 		printf("helper read returned EINTR, exiting thread\n");
-		// 	}
-		// 	c[ch].running = 0;
-		// 	return -1;
-		// }
-
-		// server disconnected or some other unexpected error, if not in auto
-		// reconnect mode just exit the thread
-		//if(!(c[ch].flags & EN_CLIENT_AUTO_RECONNECT)){
+		// server disconnected or some other unexpected error, if not in
+		// auto-reconnect mode just exit the thread
+		if(!(c[ch].flags & EN_CLIENT_AUTO_RECONNECT)){
 			c[ch].running = 0;
-		//}
+		}
 
+		// inform client of the disconnection
 		if(c[ch].disconnect_cb){
 			c[ch].disconnect_cb(ch, c[ch].cb_context);
 		}
@@ -411,6 +402,11 @@ int pipe_client_init_channel(int ch, char* dir, const char* name, int flags, int
 		fprintf(stderr, "ERROR in %s, can't enable multiple helpers\n", __FUNCTION__);
 		return PIPE_ERROR_INVALID_ARG;
 	}
+	// make sure auto-reconnect is not enabled without a helper
+	if((flags & EN_PIPE_CLIENT_AUTO_RECONNECT) && n_helpers<1){
+		fprintf(stderr, "ERROR in %s, can't enable multiple helpers\n", __FUNCTION__);
+		return PIPE_ERROR_INVALID_ARG;
+	}
 
 	// turn on debugging if requested
 	if(flags & EN_PIPE_CLIENT_DEBUG_PRINTS) en_debug = 1;
@@ -551,18 +547,13 @@ int pipe_client_init_channel(int ch, char* dir, const char* name, int flags, int
 	c[ch].buf_len = buf_len;
 
 	// start a helper if requested
-	if( (flags & EN_PIPE_CLIENT_SIMPLE_HELPER)		|| \
-		(flags & EN_PIPE_CLIENT_CAMERA_HELPER)		|| \
-		(flags & EN_PIPE_CLIENT_POINT_CLOUD_HELPER))
-	{
-		// make a pthread attribute for helper threads
+	if(n_helpers>0){
 		pthread_attr_t attr;
 		pthread_attr_init(&attr);
 		c[ch].helper_enabled = 1;
 		pthread_create(&c[ch].helper_thread_id, &attr, _helper_func, (void*)(long)ch);
 		if(en_debug) printf("destroying pthread attributes\n");
 		pthread_attr_destroy(&attr);
-
 	}
 	else{
 		// no helper enabled!!
