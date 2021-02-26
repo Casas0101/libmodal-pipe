@@ -269,7 +269,17 @@ static void* _pid_writer_func(void* context)
 	// while running keep writing to the pipe as things read it
 	while(c[ch].running){
 		int fd = open(pid_path, O_WRONLY);
-		if(fd<0){
+
+		// we got the interrupt indicating for us to shut down cleanly
+		if(fd<0 && errno==EINTR){
+			if(en_debug){
+				printf("info thread closing\n");
+			}
+			return NULL;
+		}
+
+		// some other unexpected error
+		if(fd<0 && errno!=EINTR){
 			perror("Error opening pid path");
 			return NULL;
 		}
@@ -1061,6 +1071,18 @@ void pipe_server_close_channel(int ch)
 		close(c[ch].control_fd);
 		remove(c[ch].control_path);
 	}
+
+	// join the pid pipe thread
+	pthread_kill(c[ch].pid_thread, SIGUSR1);
+
+#ifdef __ANDROID__
+	errno = pthread_join(c[ch].pid_thread, NULL);
+#else
+	// do a timed join, 1 second timeout
+	clock_gettime(CLOCK_REALTIME, &thread_timeout);
+	thread_timeout.tv_sec += 1;
+	errno = pthread_timedjoin_np(c[ch].pid_thread, NULL, &thread_timeout);
+#endif
 
 	// close the data pipes
 	for(int i=0; i<c[ch].n_clients; i++){

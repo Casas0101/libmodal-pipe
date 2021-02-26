@@ -288,7 +288,7 @@ imu_data_t* modal_imu_validate_pipe_data(char* data, int bytes, int* n_packets);
 
 typedef struct point_cloud_metadata_t{
 	uint32_t magic_number;		///< Unique 32-bit number used to signal the beginning of a VIO packet while parsing a data stream.
-	int64_t  timestamp_ns;		///< timestamp at the middle of the frame exposure in monotonic time
+	int64_t  timestamp_ns;		///< timestamp in nanoseconds
 	uint32_t n_points;			///< number of points following the metadata struct
 	uint32_t reserved;			///< reserved for future use
 } __attribute__((packed)) point_cloud_metadata_t;
