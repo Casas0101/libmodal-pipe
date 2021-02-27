@@ -127,6 +127,32 @@ int enable_signal_handler(void);
 int disable_signal_handler(void);
 
 
+
+
+
+/**
+ * @brief      This function is used to safely shutdown the server responsible
+ *             for creating a pipe directory.
+ *
+ *             This is particularly useful for voxl-replay which can stop the
+ *             camera and imu servers before publishing its own data to those
+ *             same directories.
+ *
+ *
+ * @param[in]  dir        The pipe directory of which to stop the owner of
+ * @param[in]  timeout_s  timeout period to wait for process to close cleanly,
+ *                        must be >=0.1, 2.0 seconds is usually good.
+ *
+ * @return     return values:
+ * - -4: invalid argument or other error
+ * - -3: insufficient privileges to kill existing process
+ * - -2: unreadable or invalid contents in the PID pipe
+ * - -1: existing process failed to close cleanly and had to be killed
+ * - 0: No existing process was running
+ * - 1: An existing process was running but it shut down cleanly.
+ */
+int kill_pipe_server_process(const char* dir, float timeout_s);
+
 #ifdef __cplusplus
 }
 #endif

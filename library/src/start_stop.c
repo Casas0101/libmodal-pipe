@@ -39,8 +39,10 @@
 #include <unistd.h>	// for access()
 #include <errno.h>
 #include <limits.h>	// for PATH_MAX
+#include <fcntl.h>
 
 #include <modal_start_stop.h>
+#include <modal_pipe_common.h>
 
 // this is an extern variable!!
 volatile int main_running=0; // main() while loop should check this for shutdown
@@ -146,7 +148,7 @@ int kill_existing_process(const char* name, float timeout_s)
 		return 0;
 	}
 
-	fprintf(stderr,"WARNING, exising instance of %s found, attempting to stop it\n", name);
+	printf("exising instance of %s found, attempting to stop it\n", name);
 
 	// process must be running, attempt a clean shutdown
 	if(kill((pid_t)old_pid, SIGINT)==-1){
@@ -327,4 +329,108 @@ int disable_signal_handler(void)
 		return -1;
 	}
 	return 0;
+}
+
+
+int kill_pipe_server_process(const char* dir, float timeout_s)
+{
+	// validity checking
+	int dirlen = strlen(dir);
+	if(dirlen<1){
+		fprintf(stderr, "ERROR in %s, empty directory string provided\n", __FUNCTION__);
+		return -4;
+	}
+	if(dirlen>=MODAL_PIPE_MAX_DIR_LEN){
+		fprintf(stderr, "ERROR in %s, directory string is too long\n", __FUNCTION__);
+		return -4;
+	}
+	if(dir[dirlen-1]!='/'){
+		fprintf(stderr, "ERROR in %s, directory string should end in '/'\n", __FUNCTION__);
+		return -4;
+	}
+	if(timeout_s<0.1f){
+		fprintf(stderr, "ERROR in %s timeout_s must be >= 0.1f\n", __FUNCTION__);
+		return -4;
+	}
+
+
+	// construct the path to pid pipe
+	char pid_path[MODAL_PIPE_MAX_PATH_LEN];
+	strcpy(pid_path, dir);
+	strcat(pid_path,"pid");
+
+	// start by checking if a pid file exists
+	if(access(pid_path, F_OK)){
+		// PID file missing, nothing is running
+		return 0;
+	}
+
+	// open pipe and check for error
+	int fd = open(pid_path, O_RDONLY);
+	if(fd < 0){
+		perror("failed to open pid pipe");
+		return -2;
+	}
+
+	// read data from the pipe
+	char buf[64];
+	int num_bytes = read(fd, buf, 64);
+	close(fd);
+	if(num_bytes<1){
+		fprintf(stderr, "WARNING in %s, PID pipe exists but contains unreadable data\n", __FUNCTION__);
+		return -2;
+	}
+
+	// try to read the current process ID
+	int old_pid;
+	int ret = sscanf(buf,"%d", &old_pid);
+	if(ret!=1){
+		// invalid contents, just delete pid file
+		fprintf(stderr, "WARNING in %s, PID pipe exists but contains unreadable data\n", __FUNCTION__);
+		return -2;
+	}
+
+	// now see if the process for the read pid is still running
+	if(getpgid(old_pid) < 0){
+		// process not running
+		fprintf(stderr, "WARNING in %s, PID pipe exists but value points to process that's not running\n", __FUNCTION__);
+		return 0;
+	}
+
+	// process must be running, attempt a clean shutdown
+	if(kill((pid_t)old_pid, SIGINT)==-1){
+		if(errno==EPERM){
+			fprintf(stderr, "ERROR in %s, insufficient permissions to stop\n", __FUNCTION__);
+			fprintf(stderr, "an existing process which is probably running as root.\n");
+			return -3;
+		}
+		return -2;
+	}
+
+	// check every 0.1 seconds to see if it closed
+	int num_checks=timeout_s/0.1f;
+	int i;
+	for(i=0; i<=num_checks; i++){
+		// check if PID has stopped
+		if(getpgid(old_pid)==-1){
+			// succcess, it shut down properly
+			return 1;
+		}
+		else usleep(100000);
+	}
+
+	// otherwise force kill the program if the PID file never got cleaned up
+	kill((pid_t)old_pid, SIGKILL);
+	for(i=0; i<=num_checks; i++){
+		// check if PID has stopped
+		if(getpgid(old_pid)==-1){
+			// succcess, it shut down properly
+			return 1;
+		}
+		else usleep(100000);
+	}
+
+	// return -1 indicating the program had to be killed
+	fprintf(stderr, "WARNING in %s, process failed to close cleanly and had to be killed.\n", __FUNCTION__);
+	return -1;
 }
