@@ -1,3 +1,5 @@
+1.7.4
+    * new function pipe_client_is_connected()
 1.7.3
     * servers now create a PID pipe to indicate what process owns the pipe dir
     * more client functions now return descriptive error codes

@@ -887,6 +887,28 @@ int pipe_client_set_disconnect_cb(int ch, client_disc_cb* cb, void* context)
 }
 
 
+int pipe_client_is_connected(int ch)
+{
+	// sanity checks
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
+		return 0;
+	}
+
+	// start assuming we are disconnected
+	int ret = 0;
+
+	// simple check if the pipe file descriptor is valid. If we disconnected
+	// then the helper thread would have set it to 0
+	pthread_mutex_lock(&mtx[ch]);
+	if(c[ch].data_fd>0){
+		ret=1;
+	}
+	pthread_mutex_unlock(&mtx[ch]);
+	return ret;
+}
+
+
 int pipe_client_get_fd(int ch)
 {
 	// sanity checks

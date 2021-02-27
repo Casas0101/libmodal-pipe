@@ -381,6 +381,20 @@ int pipe_client_set_disconnect_cb(int ch, client_disc_cb* cb, void* context);
 
 
 /**
+ * @brief      check if a channel is connected or not
+ *
+ *             This is mainly to be used with the EN_PIPE_CLIENT_AUTO_RECONNECT
+ *             auto reconnect feature to check if the channel is connected or
+ *             not without using the connect/disconnect callbacks.
+ *
+ * @param[in]  ch    channel to check (0-15)
+ *
+ * @return     1 if connected, 0 if not
+ */
+int pipe_client_is_connected(int ch);
+
+
+/**
  * @brief      retrieve the data pipe file descriptor for the client to read
  *
  *             It is NOT recommended to use this function if the the read helper
