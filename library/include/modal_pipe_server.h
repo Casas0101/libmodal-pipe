@@ -450,13 +450,12 @@ int pipe_server_get_client_state(int ch, int client_id);
 
 
 /**
- * @brief      fetch the number of clients connected to a particular channel
- *
- *             This includes Connected and disconnected clients.
+ * @brief      fetch the number of clients currently connected to a particular
+ *             channel
  *
  * @param[in]  ch    channel to check
  *
- * @return     The total number of Connected AND Disconnected clients
+ * @return     The total number of connected clients
  */
 int pipe_server_get_num_clients(int ch);
 
@@ -503,6 +502,17 @@ void pipe_server_close_channel(int ch);
  *             informed the server has closed. If a client want to reconnect to
  *             the server after this they must send a new request.
  */
+void pipe_server_close_all(void);
+
+
+/**
+ * @brief      closes and deinitializes all channels
+ *
+ *             This removes the named pipes from the file system so clients are
+ *             informed the server has closed. If a client want to reconnect to
+ *             the server after this they must send a new request.
+ */
+__attribute__((deprecated("\nPlease use pipe_server_close_all() instead")))
 void pipe_server_close_all_channels(void);
 
 

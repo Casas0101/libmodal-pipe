@@ -1,5 +1,8 @@
 1.7.4
     * new function pipe_client_is_connected()
+    * pipe_server_get_num_clients() only counts connected clients now
+    * new function pipe_server_close_all() to match equivalent client function
+    * deprecated pipe_server_close_all_channels()
 1.7.3
     * servers now create a PID pipe to indicate what process owns the pipe dir
     * more client functions now return descriptive error codes

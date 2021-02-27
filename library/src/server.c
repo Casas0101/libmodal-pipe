@@ -68,14 +68,14 @@ typedef struct server_channel_t{
 	pthread_t	control_thread;				///< thread ID reading the control pipe
 	pthread_t	info_thread;				///< thread ID writing to the info pipe
 	pthread_t	pid_thread;					///< thread ID writing to the pid pipe
-	int			n_clients;					///< counter of data pipes in each channel
+	int			n_clients;					///< number of clients in any state
 	int			data_fd[N_CLIENT];			///< 2D array of all file descriptors for data pipes
 	char		data_path[N_CLIENT][PATH_LEN];		///< store path of each data pipe to check for duplicates
 	char		client_names[N_CLIENT][NAME_LEN];	///< store name of each client
 	int			client_state[N_CLIENT];		///< keep track as clients connect and disconnect
 	int			default_size;				///< 0 means use the kernel default, otherwise use this
 	char*		info_string;				///< Pointer to the user's info string, must be null terminated
-	int 		info_string_len;			///< Length of the user's info string
+	int			info_string_len;			///< Length of the user's info string
 
 	// callback functions and their context pointers
 	server_control_cb*		control_cb_func;
@@ -958,7 +958,15 @@ int pipe_server_get_num_clients(int ch)
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return -1;
 	}
-	return c[ch].n_clients;
+	pthread_mutex_lock(&mtx[ch]);
+	int n_connected = 0;
+	for(int i=0;i<c[ch].n_clients;i++){
+		if(c[ch].client_state[i]==CLIENT_CONNECTED){
+			n_connected++;
+		}
+	}
+	pthread_mutex_unlock(&mtx[ch]);
+	return n_connected;
 }
 
 
@@ -1100,9 +1108,18 @@ void pipe_server_close_channel(int ch)
 
 
 
-void pipe_server_close_all_channels(void)
+void pipe_server_close_all(void)
 {
 	for(int i=0; i<N_CH; i++) pipe_server_close_channel(i);
+	return;
+}
+
+
+// deprecated, please use pipe_server_close_all() instead
+// changed to match the naming convention of the client function because OCD
+void pipe_server_close_all_channels(void)
+{
+	pipe_server_close_all();
 	return;
 }
 
