@@ -41,99 +41,115 @@
 
 
 // this is the directory used by the voxl-hello-server for named pipes
-#define CHANNEL1_DIR	(MODAL_PIPE_DEFAULT_BASE_DIR "hello/")
-#define CHANNEL2_DIR	(MODAL_PIPE_DEFAULT_BASE_DIR "hello2/")
+#define PIPE_DIR	(MODAL_PIPE_DEFAULT_BASE_DIR "hello/")
 
 // you may need a larger buffer for your application!
 #define PIPE_READ_BUF_SIZE	1024
 #define CLIENT_NAME	"modal-hello-client"
 
 static int en_debug;
-static int second_ch_en = 0;	// set with --second_channel argument
+static int en_auto_reconnect = 0;	// set with --auto-reconnect arg
 
 
-
-static void __print_usage(void)
+static void _print_usage(void)
 {
 	printf("\n\
-By default this requests and opens a dedicated pipe from the\n\
-server on the first channel located at /tmp/voxl-hello\n\
-The new pipe will by default be called 'test' and therefore\n\
-the server will create the new pipe: /tmp/voxl-hello/test\n\
+This is a test of libmodal_pipe. It connects to the pipe dir /run/mpa/hello/\n\
+created by modal-hello-server.\n\
 \n\
-If the hello-server was started with a second channel enabled,\n\
-then you can instruct this client to read both channels with\n\
-the --second_channel argument.\n\
-The second channel lives at /tmp/voxl-hello2/\n\
+Run this in debug mode to enable debug prints in the libmodal_pipe client code.\n\
+You can also try the auto-reconnect mode which is useful for some projects but\n\
+not all. This is a good example of using the simple helper feature.\n\
 \n\
+See the voxl-inspect-* examples in the voxl-mpa-tools repository for examples on\n\
+reading other sorts of MPA data such as camera and IMU data\n\
+\n\
+-a, --auto-reconnect        enable auto-reconnect mode\n\
 -d, --debug                 print debug info\n\
 -h, --help                  print this help message\n\
--s, --second_channel        enable second channel\n\
 \n");
 	return;
 }
 
-
-static void simple_cb(int ch, char* data, int bytes, __attribute__((unused)) void* context)
+// called whenever the simple helper has data for us to process
+static void _simple_cb(int ch, char* data, int bytes, __attribute__((unused)) void* context)
 {
-	// reading from a pipe will return 0 if the other end (server) closes
-	// check for this (and negative  numbers indicating error) and quit.
-	// your program doesn't need to quit, you can handle the server quitting
-	// however you like to suite your needs. We just quit for this example.
-	if(bytes<=0){
-		fprintf(stderr, "Server Disconnected from channel %d\n", ch);
-		fprintf(stderr, "quitting\n");
-		main_running = 0;
-		return;
-	}
-
-	// normal read with >0 bytes, print to the screen the result!
 	printf("received %d bytes on channel %d: %s\n", bytes, ch, data);
 	return;
 }
 
+// called whenever we connect or reconnect to the server
+static void _connect_cb(int ch, __attribute__((unused)) void* context)
+{
+	int ret;
+	fprintf(stderr, "channel %d connected to server\n", ch);
 
-static int parse_opts(int argc, char* argv[])
+	// send a hello message back to server via the control pipe (for fun)
+	// not all servers will have a control pie, it's optional
+	printf("sending hello to server control pipe\n");
+	ret = pipe_client_send_control_cmd(0, "hello from client!");
+	if(ret<0){
+		fprintf(stderr, "failed to send control command to server\n");
+		pipe_client_print_error(ret);
+	}
+
+	// read info pipe from server (for fun).
+	// not all servers will have an info pipe, it's optional
+	char info_buffer[256];
+	ret = pipe_client_get_info_string(0, info_buffer, 256);
+	if(ret<0){
+		fprintf(stderr, "failed to read info from server\n");
+		pipe_client_print_error(ret);
+		return;
+	}
+	printf("Server info: \"%s\"\n", info_buffer);
+
+	return;
+}
+
+
+// called whenever we disconnect from the server
+static void _disconnect_cb(int ch, __attribute__((unused)) void* context)
+{
+	fprintf(stderr, "channel %d disconnected from server\n", ch);
+	return;
+}
+
+
+// not many command line arguments
+static int _parse_opts(int argc, char* argv[])
 {
 	static struct option long_options[] =
 	{
+		{"auto-reconnect",	no_argument,		0,	'a'},
 		{"debug",			no_argument,		0,	'd'},
 		{"help",			no_argument,		0,	'h'},
-		{"second_channel",	no_argument,		0,	's'},
 		{0, 0, 0, 0}
 	};
-
 	while(1){
 		int option_index = 0;
-		int c = getopt_long(argc, argv, "dhs", long_options, &option_index);
-
+		int c = getopt_long(argc, argv, "adh", long_options, &option_index);
 		if(c == -1) break; // Detect the end of the options.
-
 		switch(c){
 		case 0:
 			// for long args without short equivalent that just set a flag
 			// nothing left to do so just break.
 			if (long_options[option_index].flag != 0) break;
 			break;
-
+		case 'a':
+			en_auto_reconnect = 1;
+			break;
 		case 'd':
 			en_debug = 1;
 			break;
-
 		case 'h':
-			__print_usage();
+			_print_usage();
 			return -1;
-
-		case 's':
-			second_ch_en = 1;
-			break;
-
 		default:
-			__print_usage();
+			_print_usage();
 			return -1;
 		}
 	}
-
 	return 0;
 }
 
@@ -143,7 +159,7 @@ int main(int argc, char* argv[])
 	int ret;
 
 	// check for options
-	if(parse_opts(argc, argv)) return -1;
+	if(_parse_opts(argc, argv)) return -1;
 
 	// set some basic signal handling for safe shutdown.
 	// quitting without cleanup up the pipe can result in the pipe staying
@@ -151,59 +167,45 @@ int main(int argc, char* argv[])
 	enable_signal_handler();
 	main_running = 1;
 
-	// request a new pipe from the server and assign callback
-	int flags = EN_PIPE_CLIENT_SIMPLE_HELPER;
-	if(en_debug) flags |= EN_PIPE_CLIENT_DEBUG_PRINTS;
+	// for this test we will use the simple helper with optional debug mode
+	int flags 						= EN_PIPE_CLIENT_SIMPLE_HELPER;
+	if(en_debug)			flags  |= EN_PIPE_CLIENT_DEBUG_PRINTS;
 
-	ret = pipe_client_init_channel(0, CHANNEL1_DIR, CLIENT_NAME, flags,\
-														 PIPE_READ_BUF_SIZE);
+	// enable auto reconnect flag if requested
+	if(en_auto_reconnect){
+		flags  |= EN_PIPE_CLIENT_AUTO_RECONNECT;
+		printf("waiting for server\n");
+	}
+
+	// assign callabcks for data, connection, and disconnect. the "NULL" arg
+	// here can be an optional void* context pointer passed back to the callbacks
+	pipe_client_set_simple_helper_cb(0, _simple_cb, NULL);
+	pipe_client_set_connect_cb(0, _connect_cb, NULL);
+	pipe_client_set_disconnect_cb(0, _disconnect_cb, NULL);
+
+	// init connection to server. In auto-reconnect mode this will "succeed"
+	// even if the server is offline, but it will connect later on automatically
+	ret = pipe_client_init_channel(0, PIPE_DIR, CLIENT_NAME, flags, PIPE_READ_BUF_SIZE);
+
+	// check for success
 	if(ret){
-		fprintf(stderr, "ERROR opening primary channel:\n");
+		fprintf(stderr, "ERROR opening channel:\n");
 		pipe_client_print_error(ret);
 		if(ret==PIPE_ERROR_SERVER_NOT_AVAILABLE){
 			fprintf(stderr, "make sure to start modal-hello-server first!\n");
 		}
 		return -1;
 	}
-	pipe_client_set_simple_helper_cb(0, &simple_cb, NULL);
-
-	// optionally start second channel
-	if(second_ch_en){
-		ret = pipe_client_init_channel(1, CHANNEL2_DIR, CLIENT_NAME,
-							EN_PIPE_CLIENT_SIMPLE_HELPER, PIPE_READ_BUF_SIZE);
-		if(ret){
-			fprintf(stderr, "ERROR opening second channel:\n");
-			pipe_client_print_error(ret);
-			if(ret==PIPE_ERROR_SERVER_NOT_AVAILABLE){
-				fprintf(stderr, "make sure to start modal-hello-server with the -s argument\n");
-			}
-			return -1;
-		}
-		pipe_client_set_simple_helper_cb(1, &simple_cb, NULL);
-	}
-
-	// send a hello message back to server for fun
-	printf("sending hello to server control pipe\n");
-	pipe_client_send_control_cmd(0, "hello from client!");
-	if(second_ch_en) pipe_client_send_control_cmd(0, "hello from client!");
-
-	char info_buffer[256];
 
 	// keep going until signal handler sets the main_running flag to 0
 	while(main_running){
-
-		pipe_client_get_info_string(0, info_buffer, 256);
-
-		printf("Server info sent: \"%s\"\n", info_buffer);
-
 		usleep(500000);
 	}
 
 	// all done, signal pipe read threads to stop
-	printf("attempting to close pipes\n");
+	printf("closing\n");
 	fflush(stdout);
 	pipe_client_close_all();
 
-	printf("exiting cleanly\n");
 	return 0;
 }

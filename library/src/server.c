@@ -67,14 +67,15 @@ typedef struct server_channel_t{
 	pthread_t	request_thread;				///< thread ID reading the request pipe
 	pthread_t	control_thread;				///< thread ID reading the control pipe
 	pthread_t	info_thread;				///< thread ID writing to the info pipe
-	int			n_clients;					///< counter of data pipes in each channel
+	pthread_t	pid_thread;					///< thread ID writing to the pid pipe
+	int			n_clients;					///< number of clients in any state
 	int			data_fd[N_CLIENT];			///< 2D array of all file descriptors for data pipes
 	char		data_path[N_CLIENT][PATH_LEN];		///< store path of each data pipe to check for duplicates
 	char		client_names[N_CLIENT][NAME_LEN];	///< store name of each client
 	int			client_state[N_CLIENT];		///< keep track as clients connect and disconnect
 	int			default_size;				///< 0 means use the kernel default, otherwise use this
 	char*		info_string;				///< Pointer to the user's info string, must be null terminated
-	int 		info_string_len;			///< Length of the user's info string
+	int			info_string_len;			///< Length of the user's info string
 
 	// callback functions and their context pointers
 	server_control_cb*		control_cb_func;
@@ -107,18 +108,6 @@ static void _sigpipe_handler(__attribute__((unused)) int signum)
 {
 	if(en_debug) printf("received sigpipe\n");
 	return;
-}
-
-static int _unlink_cb(const char *fpath, __attribute__((unused))const struct stat *sb, __attribute__((unused))int typeflag, __attribute__((unused))struct FTW *ftwbuf)
-{
-	int rv = remove(fpath);
-	if(rv) perror(fpath);
-	return rv;
-}
-
-static int _rmrf(char *path)
-{
-	return nftw(path, _unlink_cb, 64, FTW_DEPTH | FTW_PHYS);
 }
 
 
@@ -219,18 +208,87 @@ static void* _info_writer_func(void* context)
 			return NULL;
 		}
 
-		//Blocking write, will return when SIGUSR is thrown
+		// Blocking write, will return when SIGUSR is thrown
 		int ret = write(fd, c[ch].info_string, c[ch].info_string_len + 1);
-		if(en_debug) fprintf(stderr, "write returned %d\n", ret);
+		if(en_debug){
+			printf("info thread write returned %d\n", ret);
+		}
 
-		//Close to tell user that there's no more info
+		// Close to tell user that there's no more info
 		close(fd);
-		//Wait to ensure that we don't write again before the user realizes
-		//that we've closed the pipe
-		usleep(10000);
+
+		// Wait to ensure that we don't write again before the user realizes
+		// that we've closed the pipe
+		if(c[ch].running){
+			usleep(10000);
+		}
 	}
 
 	if(en_debug) printf("channel %d control thread closing\n", ch);
+	return NULL;
+}
+
+static void* _pid_writer_func(void* context)
+{
+	int ch = (long)context;
+
+	// catch the SIGUSR1 signal which we use to quit the blocking read
+	struct sigaction sigusr_action = {.sa_handler=_sigusr_cb};
+	sigaction(SIGUSR1, &sigusr_action, 0);
+
+	// construct the path to pid pipe
+	char pid_path[PATH_LEN];
+	strcpy(pid_path,c[ch].base_dir);
+	strcat(pid_path,"pid");
+
+	// make pipe
+	if(mkfifo(pid_path, 0666)){
+		// if it already exists then don't worry
+		if(errno!=EEXIST){
+			perror("Error in PID thread calling mkfifo");
+			return NULL;
+		}
+	}
+
+	// construct data to write
+	char pid_string[16];
+	int string_len = sprintf(pid_string,"%d",(int)getpid());
+
+	// while running keep writing to the pipe as things read it
+	while(c[ch].running){
+		int fd = open(pid_path, O_WRONLY);
+
+		// we got the interrupt indicating for us to shut down cleanly
+		if(fd<0 && errno==EINTR){
+			if(en_debug){
+				printf("info thread closing\n");
+			}
+			return NULL;
+		}
+
+		// some other unexpected error
+		if(fd<0 && errno!=EINTR){
+			perror("Error opening pid path");
+			return NULL;
+		}
+
+		// Blocking write, will return when SIGUSR is thrown
+		int ret = write(fd, pid_string, string_len + 1);
+		if(en_debug){
+			printf("PID thread write returned %d\n", ret);
+		}
+
+		// Close to tell user that there's no more data
+		close(fd);
+
+		// Wait to ensure that we don't write again before the user realizes
+		// that we've closed the pipe
+		if(c[ch].running){
+			usleep(10000);
+		}
+	}
+
+	if(en_debug) printf("channel %d PID thread closing\n", ch);
 	return NULL;
 }
 
@@ -290,7 +348,7 @@ int pipe_server_init_channel(int ch, const char* dir, int flags)
 	strcat(c[ch].request_path,"request");
 
 	// make the directory for pipes to exist in
-	if(_mkdir(c[ch].base_dir)){
+	if(_mkdir_recursive(c[ch].base_dir)){
 		fprintf(stderr, "Error in %s making directory\n", __FUNCTION__);
 		_wipe_channel(ch);
 		pthread_mutex_unlock(&mtx[ch]);
@@ -364,6 +422,9 @@ int pipe_server_init_channel(int ch, const char* dir, int flags)
 	pthread_attr_t attr;
 	pthread_attr_init(&attr);
 	pthread_create(&c[ch].request_thread, &attr, _request_listener_func, (void*)(long)ch);
+
+	// start pid thread
+	pthread_create(&c[ch].pid_thread, &attr, _pid_writer_func, (void*)(long)ch);
 
 	// optionally start the control thread
 	if(flags & SERVER_FLAG_EN_CONTROL_PIPE){
@@ -757,6 +818,111 @@ int pipe_server_send_to_client(int ch, int client_id, char* data, int bytes)
 }
 
 
+int pipe_server_send_camera_frame_to_channel(int ch, camera_image_metadata_t meta, char* data)
+{
+	// sanity checks
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
+		return -1;
+	}
+	if(data==NULL){
+		fprintf(stderr, "ERROR in %s, received NULL data pointer\n", __FUNCTION__);
+		return -1;
+	}
+	if(meta.size_bytes<=0){
+		fprintf(stderr, "ERROR in %s, metadata must specify a positive frame size in bytes\n", __FUNCTION__);
+		return -1;
+	}
+
+	// set the magic number so the user doesn't have to
+	meta.magic_number = CAMERA_MAGIC_NUMBER;
+
+	// go through all clients, some may be disconnected, and that's okay.
+	for(int i=0; i<c[ch].n_clients; i++){
+		// first try writing metadata
+		int ret = pipe_server_send_to_client(ch, i, (char*)&meta, sizeof(camera_image_metadata_t));
+		// only write the camera frame if the metadata succeeded
+		if(ret==0){
+			pipe_server_send_to_client(ch, i, data, meta.size_bytes);
+		}
+	}
+	return 0;
+}
+
+
+int pipe_server_send_stereo_frame_to_channel(int ch, camera_image_metadata_t meta, char* left, char* right)
+{
+	// sanity checks
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
+		return -1;
+	}
+	if(left==NULL){
+		fprintf(stderr, "ERROR in %s, received NULL data pointer\n", __FUNCTION__);
+		return -1;
+	}
+	if(right==NULL){
+		fprintf(stderr, "ERROR in %s, received NULL data pointer\n", __FUNCTION__);
+		return -1;
+	}
+	if(meta.size_bytes<=0){
+		fprintf(stderr, "ERROR in %s, metadata must specify a positive frame size in bytes\n", __FUNCTION__);
+		return -1;
+	}
+	if(meta.size_bytes%2){
+		fprintf(stderr, "ERROR in %s, metadata must specify an even number of bytes\n", __FUNCTION__);
+		return -1;
+	}
+
+	// set the magic number so the user doesn't have to
+	meta.magic_number = CAMERA_MAGIC_NUMBER;
+
+	// go through all clients, some may be disconnected, and that's okay.
+	for(int i=0; i<c[ch].n_clients; i++){
+		// first try writing metadata
+		int ret = pipe_server_send_to_client(ch, i, (char*)&meta, sizeof(camera_image_metadata_t));
+		// only write the camera frame if the metadata succeeded
+		if(ret==0){
+			ret = pipe_server_send_to_client(ch, i, left, meta.size_bytes);
+		}
+		// only write the right camera frame if the left succeeded
+		if(ret==0){
+			ret = pipe_server_send_to_client(ch, i, right, meta.size_bytes);
+		}
+	}
+	return 0;
+}
+
+
+int pipe_server_send_point_cloud_to_channel(int ch, point_cloud_metadata_t meta, float* data)
+{
+	// sanity checks
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
+		return -1;
+	}
+	if(data==NULL){
+		fprintf(stderr, "ERROR in %s, received NULL data pointer\n", __FUNCTION__);
+		return -1;
+	}
+
+	// set the magic number so the user doesn't have to
+	meta.magic_number = POINT_CLOUD_MAGIC_NUMBER;
+
+	// go through all clients, some may be disconnected, and that's okay.
+	for(int i=0; i<c[ch].n_clients; i++){
+		// first try writing metadata
+		int ret = pipe_server_send_to_client(ch, i, (char*)&meta, sizeof(camera_image_metadata_t));
+		// only write the points if the metadata succeeded and more than 1 point is present
+		if(ret==0 && meta.n_points>0){
+			pipe_server_send_to_client(ch, i, (char*)data, 3*sizeof(float)*meta.n_points);
+		}
+	}
+	return 0;
+}
+
+
+
 int pipe_server_get_client_state(int ch, int client_id)
 {
 	// sanity checks
@@ -780,7 +946,15 @@ int pipe_server_get_num_clients(int ch)
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return -1;
 	}
-	return c[ch].n_clients;
+	pthread_mutex_lock(&mtx[ch]);
+	int n_connected = 0;
+	for(int i=0;i<c[ch].n_clients;i++){
+		if(c[ch].client_state[i]==CLIENT_CONNECTED){
+			n_connected++;
+		}
+	}
+	pthread_mutex_unlock(&mtx[ch]);
+	return n_connected;
 }
 
 
@@ -894,13 +1068,25 @@ void pipe_server_close_channel(int ch)
 		remove(c[ch].control_path);
 	}
 
+	// join the pid pipe thread
+	pthread_kill(c[ch].pid_thread, SIGUSR1);
+
+#ifdef __ANDROID__
+	errno = pthread_join(c[ch].pid_thread, NULL);
+#else
+	// do a timed join, 1 second timeout
+	clock_gettime(CLOCK_REALTIME, &thread_timeout);
+	thread_timeout.tv_sec += 1;
+	errno = pthread_timedjoin_np(c[ch].pid_thread, NULL, &thread_timeout);
+#endif
+
 	// close the data pipes
 	for(int i=0; i<c[ch].n_clients; i++){
 		close(c[ch].data_fd[i]);
 	}
 
-	// free and close the root directory
-	_rmrf(c[ch].base_dir);
+	// delete the pipe directory form the file system
+	_remove_recursive(c[ch].base_dir);
 
 	// all done, wipe the channel's data struct back to 0 and release the mutex
 	_wipe_channel(ch);
@@ -910,9 +1096,18 @@ void pipe_server_close_channel(int ch)
 
 
 
-void pipe_server_close_all_channels(void)
+void pipe_server_close_all(void)
 {
 	for(int i=0; i<N_CH; i++) pipe_server_close_channel(i);
+	return;
+}
+
+
+// deprecated, please use pipe_server_close_all() instead
+// changed to match the naming convention of the client function because OCD
+void pipe_server_close_all_channels(void)
+{
+	pipe_server_close_all();
 	return;
 }
 

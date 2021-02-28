@@ -82,8 +82,8 @@
  *
  *             For example:
  *
- *             _mkdir("/tmp/folder1/folder2/"
- *             _mkdir("/tmp/folder1/folder2/file1"
+ *             _mkdir_recursive("/tmp/folder1/folder2/"
+ *             _mkdir_recursive("/tmp/folder1/folder2/file1"
  *
  *             will BOTH create: /tmp/ /tmp/folder1/ and /tmp/folder1/folder2/
  *
@@ -93,6 +93,16 @@
  *
  * @return     0 on success, -1 on failure
  */
-int _mkdir(char* dir);
+int _mkdir_recursive(const char* dir);
+
+
+/**
+ * @brief      equivalent to rm -r
+ *
+ * @param      path  The directory to remove
+ *
+ * @return     0 on success, -1 on failure
+ */
+int _remove_recursive(const char *path);
 
 #endif // PIPE_MISC_H

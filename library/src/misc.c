@@ -31,12 +31,13 @@
  * POSSIBILITY OF SUCH DAMAGE.
  ******************************************************************************/
 
-
-#include <stdio.h>	// for fprintf
+#define _GNU_SOURCE		// for nftw
+#include <stdio.h>		// for fprintf
 #include <limits.h>		// for PATH_MAX
 #include <errno.h>
 #include <sys/stat.h>	// for mkdir
 #include <sys/types.h>	// for mode_t in mkdir
+#include <ftw.h>		// for file tree walk
 
 #include "misc.h"
 
@@ -51,8 +52,8 @@
  *
  *             For example:
  *
- *             _mkdir("/tmp/folder1/folder2/"
- *             _mkdir("/tmp/folder1/folder2/file1"
+ *             _mkdir_recursive("/tmp/folder1/folder2/"
+ *             _mkdir_recursive("/tmp/folder1/folder2/file1"
  *
  *             will BOTH create: /tmp/ /tmp/folder1/ and /tmp/folder1/folder2/
  *
@@ -62,7 +63,7 @@
  *
  * @return     0 on success, -1 on failure
  */
-int _mkdir(char* dir)
+int _mkdir_recursive(const char* dir)
 {
 	char tmp[PATH_MAX];
 	char* p = NULL;
@@ -80,4 +81,26 @@ int _mkdir(char* dir)
 		}
 	}
 	return 0;
+}
+
+
+// only used by _remove_recursive
+static int _unlink_cb(const char *fpath, __attribute__((unused))const struct stat *sb, __attribute__((unused))int typeflag, __attribute__((unused))struct FTW *ftwbuf)
+{
+	int rv = remove(fpath);
+	if(rv) perror(fpath);
+	return rv;
+}
+
+
+/**
+ * @brief      equivalent to rm -rf
+ *
+ * @param      path  The path to remove
+ *
+ * @return     0 on success, -1 on failure
+ */
+int _remove_recursive(const char *path)
+{
+	return nftw(path, _unlink_cb, 64, FTW_DEPTH | FTW_PHYS);
 }

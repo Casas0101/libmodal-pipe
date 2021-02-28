@@ -1,3 +1,19 @@
+1.7.5
+    * new function kill_pipe_server_process
+    * new utility modal-kill-pipe
+1.7.4
+    * new function pipe_client_is_connected()
+    * pipe_server_get_num_clients() only counts connected clients now
+    * new function pipe_server_close_all() to match equivalent client function
+    * deprecated pipe_server_close_all_channels()
+1.7.3
+    * servers now create a PID pipe to indicate what process owns the pipe dir
+    * more client functions now return descriptive error codes
+    * client helper restructure
+    * New mode: EN_PIPE_CLIENT_AUTO_RECONNECT
+    * new connect and disconnect callbacks
+1.7.2
+    * new server helpers for writing camera and point cloud data
 1.7.1
     * prevent hangup when opening dangling request pipe
 1.7.0
