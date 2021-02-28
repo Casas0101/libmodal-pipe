@@ -1,4 +1,6 @@
 cmake_minimum_required(VERSION 3.3)
+project(libmodal_pipe)
+
 
 set(LIBNAME modal_pipe)
 

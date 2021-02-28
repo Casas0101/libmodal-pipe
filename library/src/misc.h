@@ -93,6 +93,16 @@
  *
  * @return     0 on success, -1 on failure
  */
-int _mkdir_recursive(char* dir);
+int _mkdir_recursive(const char* dir);
+
+
+/**
+ * @brief      equivalent to rm -r
+ *
+ * @param      path  The directory to remove
+ *
+ * @return     0 on success, -1 on failure
+ */
+int _remove_recursive(const char *path);
 
 #endif // PIPE_MISC_H

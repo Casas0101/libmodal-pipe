@@ -132,12 +132,25 @@ int disable_signal_handler(void);
 
 /**
  * @brief      This function is used to safely shutdown the server responsible
- *             for creating a pipe directory.
+ *             for creating a pipe directory and clean up any dangling pipes
+ *             that may remain.
  *
  *             This is particularly useful for voxl-replay which can stop the
  *             camera and imu servers before publishing its own data to those
  *             same directories.
  *
+ *             This will first send SIGINT to simulate ctrl-C and wait for the
+ *             specified timeout (default 2 seconds). If the process does not
+ *             exit gracefully in the timeout, it will be sent SIGKILL to force
+ *             the process to stop with blind and barbaric fury.
+ *
+ *             If the process does not exit gracefully, it may leave the
+ *             specified pipe dangling in the file system. If that were to
+ *             occur, this will cleanup the pipe from the file system.
+ *
+ *             The command line utility modal_kill_pipe exists so you can
+ *             quickly use this function without integrating into a custom
+ *             program.
  *
  * @param[in]  dir        The pipe directory of which to stop the owner of
  * @param[in]  timeout_s  timeout period to wait for process to close cleanly,

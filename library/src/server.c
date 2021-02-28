@@ -110,18 +110,6 @@ static void _sigpipe_handler(__attribute__((unused)) int signum)
 	return;
 }
 
-static int _unlink_cb(const char *fpath, __attribute__((unused))const struct stat *sb, __attribute__((unused))int typeflag, __attribute__((unused))struct FTW *ftwbuf)
-{
-	int rv = remove(fpath);
-	if(rv) perror(fpath);
-	return rv;
-}
-
-static int _rmrf(char *path)
-{
-	return nftw(path, _unlink_cb, 64, FTW_DEPTH | FTW_PHYS);
-}
-
 
 // reset a channel to all 0's as if the program just started
 static void _wipe_channel(int i)
@@ -1097,8 +1085,8 @@ void pipe_server_close_channel(int ch)
 		close(c[ch].data_fd[i]);
 	}
 
-	// free and close the root directory
-	_rmrf(c[ch].base_dir);
+	// delete the pipe directory form the file system
+	_remove_recursive(c[ch].base_dir);
 
 	// all done, wipe the channel's data struct back to 0 and release the mutex
 	_wipe_channel(ch);

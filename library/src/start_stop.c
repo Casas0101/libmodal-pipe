@@ -44,6 +44,9 @@
 #include <modal_start_stop.h>
 #include <modal_pipe_common.h>
 
+#include "misc.h"
+
+
 // this is an extern variable!!
 volatile int main_running=0; // main() while loop should check this for shutdown
 
@@ -362,6 +365,7 @@ int kill_pipe_server_process(const char* dir, float timeout_s)
 	// start by checking if a pid file exists
 	if(access(pid_path, F_OK)){
 		// PID file missing, nothing is running
+		_remove_recursive(dir);
 		return 0;
 	}
 
@@ -369,6 +373,7 @@ int kill_pipe_server_process(const char* dir, float timeout_s)
 	int fd = open(pid_path, O_RDONLY);
 	if(fd < 0){
 		perror("failed to open pid pipe");
+		_remove_recursive(dir);
 		return -2;
 	}
 
@@ -378,6 +383,7 @@ int kill_pipe_server_process(const char* dir, float timeout_s)
 	close(fd);
 	if(num_bytes<1){
 		fprintf(stderr, "WARNING in %s, PID pipe exists but contains unreadable data\n", __FUNCTION__);
+		_remove_recursive(dir);
 		return -2;
 	}
 
@@ -387,6 +393,7 @@ int kill_pipe_server_process(const char* dir, float timeout_s)
 	if(ret!=1){
 		// invalid contents, just delete pid file
 		fprintf(stderr, "WARNING in %s, PID pipe exists but contains unreadable data\n", __FUNCTION__);
+		_remove_recursive(dir);
 		return -2;
 	}
 
@@ -394,6 +401,7 @@ int kill_pipe_server_process(const char* dir, float timeout_s)
 	if(getpgid(old_pid) < 0){
 		// process not running
 		fprintf(stderr, "WARNING in %s, PID pipe exists but value points to process that's not running\n", __FUNCTION__);
+		_remove_recursive(dir);
 		return 0;
 	}
 
@@ -402,8 +410,10 @@ int kill_pipe_server_process(const char* dir, float timeout_s)
 		if(errno==EPERM){
 			fprintf(stderr, "ERROR in %s, insufficient permissions to stop\n", __FUNCTION__);
 			fprintf(stderr, "an existing process which is probably running as root.\n");
+			_remove_recursive(dir);
 			return -3;
 		}
+		_remove_recursive(dir);
 		return -2;
 	}
 
@@ -414,6 +424,7 @@ int kill_pipe_server_process(const char* dir, float timeout_s)
 		// check if PID has stopped
 		if(getpgid(old_pid)==-1){
 			// succcess, it shut down properly
+			_remove_recursive(dir);
 			return 1;
 		}
 		else usleep(100000);
@@ -425,6 +436,7 @@ int kill_pipe_server_process(const char* dir, float timeout_s)
 		// check if PID has stopped
 		if(getpgid(old_pid)==-1){
 			// succcess, it shut down properly
+			_remove_recursive(dir);
 			return 1;
 		}
 		else usleep(100000);
@@ -432,5 +444,6 @@ int kill_pipe_server_process(const char* dir, float timeout_s)
 
 	// return -1 indicating the program had to be killed
 	fprintf(stderr, "WARNING in %s, process failed to close cleanly and had to be killed.\n", __FUNCTION__);
+	_remove_recursive(dir);
 	return -1;
 }
