@@ -1,3 +1,6 @@
+1.7.5
+    * new function kill_pipe_server_process
+    * new utility modal-kill-pipe
 1.7.4
     * new function pipe_client_is_connected()
     * pipe_server_get_num_clients() only counts connected clients now
