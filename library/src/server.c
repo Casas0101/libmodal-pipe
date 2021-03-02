@@ -912,7 +912,7 @@ int pipe_server_send_point_cloud_to_channel(int ch, point_cloud_metadata_t meta,
 	// go through all clients, some may be disconnected, and that's okay.
 	for(int i=0; i<c[ch].n_clients; i++){
 		// first try writing metadata
-		int ret = pipe_server_send_to_client(ch, i, (char*)&meta, sizeof(camera_image_metadata_t));
+		int ret = pipe_server_send_to_client(ch, i, (char*)&meta, sizeof(point_cloud_metadata_t));
 		// only write the points if the metadata succeeded and more than 1 point is present
 		if(ret==0 && meta.n_points>0){
 			pipe_server_send_to_client(ch, i, (char*)data, 3*sizeof(float)*meta.n_points);
