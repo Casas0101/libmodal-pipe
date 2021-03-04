@@ -34,10 +34,6 @@
 #ifndef MODAL_PIPE_COMMON_H
 #define MODAL_PIPE_COMMON_H
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
 
 /**
  * This is the recommended location for pipes to be created. It is not enforced
@@ -68,8 +64,5 @@ extern "C" {
 #define MODAL_PIPE_MAX_PATH_LEN		128
 
 
-#ifdef __cplusplus
-}
-#endif
 
 #endif // MODAL_PIPE_COMMON_H

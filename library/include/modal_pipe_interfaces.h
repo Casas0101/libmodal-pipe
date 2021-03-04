@@ -35,6 +35,10 @@
 #ifndef MODAL_PIPE_INTERFACES_H
 #define MODAL_PIPE_INTERFACES_H
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #include <stdint.h>
 
 
@@ -680,6 +684,8 @@ void modal_vio_print_state(int s);
 void modal_vio_print_error_code(int e);
 
 
-
+#ifdef __cplusplus
+}
+#endif
 
 #endif // MODAL_PIPE_INTERFACES_H
