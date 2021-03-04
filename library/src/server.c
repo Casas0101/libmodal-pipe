@@ -948,8 +948,14 @@ int pipe_server_get_num_clients(int ch)
 	}
 	pthread_mutex_lock(&mtx[ch]);
 	int n_connected = 0;
+
+	// count the number of clients that are either connected or initialized.
+	// This is because a client is not marked as connected until AFTER the first
+	// successful transfer. Between the client sending the request and reading
+	// the first packet they are instead "initialized".
 	for(int i=0;i<c[ch].n_clients;i++){
-		if(c[ch].client_state[i]==CLIENT_CONNECTED){
+		if( c[ch].client_state[i]==CLIENT_CONNECTED ||
+			c[ch].client_state[i]==CLIENT_INITIALIZED ){
 			n_connected++;
 		}
 	}

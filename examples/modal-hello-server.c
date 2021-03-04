@@ -192,7 +192,10 @@ int main(int argc, char* argv[])
 		i++;
 
 		// send to first channel
-		if(en_debug) printf("sending \"%s\" to channel 0\n", str);
+		if(en_debug){
+			int n = pipe_server_get_num_clients(0);
+			printf("sending \"%s\" to %d connected clients\n", str, n);
+		}
 		pipe_server_send_to_channel(0, str, len+1);
 
 		// run about 1hz

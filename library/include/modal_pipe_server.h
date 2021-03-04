@@ -453,6 +453,9 @@ int pipe_server_get_client_state(int ch, int client_id);
  * @brief      fetch the number of clients currently connected to a particular
  *             channel
  *
+ *             This includes clients that have sent a request but have not yet
+ *             received their first packet.
+ *
  * @param[in]  ch    channel to check
  *
  * @return     The total number of connected clients
