@@ -631,13 +631,17 @@ int pipe_client_init_channel(int ch, char* dir, const char* name, int flags, int
 		}
 	}
 
+	// mark channel as running, switch to 0 to tell potential helper threads
+	// that we should shut down. This also indicates the channel has been
+	// initialized
+	c[ch].running = 1;
+
 	// start a helper if requested
 	if(n_helpers>0){
 		pthread_mutex_lock(&mtx[ch]);
 		pthread_attr_t attr;
 		pthread_attr_init(&attr);
 		c[ch].helper_enabled = 1;
-		c[ch].running = 1;
 		if(en_debug) printf("spawning helper pthread\n");
 		pthread_create(&c[ch].helper_thread_id, &attr, _helper_func, (void*)(long)ch);
 		pthread_attr_destroy(&attr);
@@ -1022,7 +1026,7 @@ void pipe_client_close_channel(int ch)
 	}
 
 	// nothing to do if not initialized
-	if(c[ch].data_path[0]==0) return;
+	if(c[ch].running==0) return;
 
 	pthread_mutex_lock(&mtx[ch]);
 
