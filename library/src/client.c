@@ -1022,7 +1022,7 @@ void pipe_client_close_channel(int ch)
 	}
 
 	// nothing to do if not initialized
-	if(c[ch].data_path[0]!=0) return;
+	if(c[ch].data_path[0]==0) return;
 
 	pthread_mutex_lock(&mtx[ch]);
 
