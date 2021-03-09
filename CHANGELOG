@@ -1,5 +1,6 @@
 1.7.8
     * fix extern "C" macros in headers
+    * fix running check in cleanup
 1.7.7
     * pipe_server_get_num_clients includes initialized clients too
 1.7.6
