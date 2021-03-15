@@ -114,7 +114,47 @@ const char* modal_image_format_name(int i)
 	}
 }
 
+tof_data_t* modal_tof_validate_pipe_data(char* data, int bytes, int* n_packets)
+{
+	// cast raw data from buffer to an tof_data_t array so we can read data
+	// without memcpy. Also write out packets read as 0 until we validate data.
+	tof_data_t* new_ptr = (tof_data_t*) data;
+	*n_packets = 0;
 
+	// basic sanity checks
+	if(bytes<0){
+		fprintf(stderr, "ERROR validating TOF data received through pipe: number of bytes = %d\n", bytes);
+		return NULL;
+	}
+	if(data==NULL){
+		fprintf(stderr, "ERROR validating TOF data received through pipe: got NULL data pointer\n");
+		return NULL;
+	}
+	if(bytes%sizeof(tof_data_t)){
+		fprintf(stderr, "ERROR validating TOF data received through pipe: read partial packet\n");
+		fprintf(stderr, "read %d bytes, but it should be a multiple of %zu\n", bytes, sizeof(tof_data_t));
+		return NULL;
+	}
+
+	// calculate number of packets locally until we validate each packet
+	int n_packets_tmp = bytes/sizeof(tof_data_t);
+
+	// check if any packets failed the magic number check
+	int i, n_failed = 0;
+	for(i=0;i<n_packets_tmp;i++){
+		if(new_ptr[i].magic_number != TOF_MAGIC_NUMBER) n_failed++;
+	}
+	if(n_failed>0){
+		fprintf(stderr, "ERROR validating TOF data received through pipe: %d of %d packets failed\n", n_failed, n_packets_tmp);
+		return NULL;
+	}
+
+	// if we get here, all good. Write out the number of packets read and return
+	// the new cast pointer. It's the same pointer the user provided but cast to
+	// the right type for simplicity and easy of use.
+	*n_packets = n_packets_tmp;
+	return new_ptr;
+}
 
 
 imu_data_t* modal_imu_validate_pipe_data(char* data, int bytes, int* n_packets)

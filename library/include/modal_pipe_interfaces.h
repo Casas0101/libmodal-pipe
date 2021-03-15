@@ -172,6 +172,89 @@ const char* modal_image_format_name(int i);
 
 
 
+////////////////////////////////////////////////////////////////////////////////
+// TOF
+////////////////////////////////////////////////////////////////////////////////
+
+/**
+ * TOF data output
+ *
+ * This packet is 693516 bytes long
+ */
+
+
+/**
+ * Unique 32-bit number used to signal the beginning of a data packet while
+ * parsing a data stream. If this were to be cast as a float it would have a
+ * value of 5.7x10^13 which is an impossible value for translations/rotation
+ * readings making it unique as an identifier.
+ *
+ * Also it spells "VOXL" in ASCII
+ */
+#define TOF_MAGIC_NUMBER (0x564F584C)
+
+#define MPA_TOF_WIDTH  224
+#define MPA_TOF_HEIGHT 172
+#define MPA_TOF_SIZE   (MPA_TOF_WIDTH * MPA_TOF_HEIGHT)
+
+typedef struct tof_data_t{
+	uint32_t magic_number;					///< Unique 32-bit number used to signal the beginning of a packet while parsing a data stream.
+	int64_t  timestamp_ns;					///< timestamp in nanoseconds
+	float    points      [MPA_TOF_SIZE][3];	///< Point cloud
+	float    noises      [MPA_TOF_SIZE];	///< noise value for each point
+	uint8_t  grayValues  [MPA_TOF_SIZE];	///< IR grayvalue for each point
+	uint8_t  confidences [MPA_TOF_SIZE];	///< Confidence value for each point
+} __attribute__((packed)) tof_data_t;
+
+
+/**
+ * You don't have to use this read buffer size, but it is HIGHLY recommended to
+ * use a multiple of the packet size so that you never read a partial packet
+ * which would throw the reader out of sync. Here we use 1 packet because the 
+ * tof data packet is massive and we wont be expecting to get them at more than
+ * 15-30 hz
+ *
+ * Note this is NOT the size of the pipe which can hold more. This is just
+ * the read buffer size allocated on the heap into which data from the pipe is
+ * read.
+ */
+#define TOF_RECOMMENDED_READ_BUF_SIZE	(sizeof(tof_data_t))
+
+
+/**
+ * We recommend tof servers use a pipe size of 52013700. This allows 5 seconds
+ * of tof data at 15 hz to be stored, and begins to approach the 64 mb limit 
+ * on pipes.
+ */
+#define TOF_RECOMMENDED_PIPE_SIZE	(sizeof(tof_data_t) * 15 * 5)
+
+
+/**
+ * @brief      Use this to simultaneously validate that the bytes from a pipe
+ *             contains valid data, find the number of valid packets
+ *             contained in a single read from the pipe, and cast the raw data
+ *             buffer as a pose_4dof_t* for easy access.
+ *
+ *             This does NOT copy any data and the user does not need to
+ *             allocate a pose_4dof_t array separate from the pipe read buffer.
+ *             The data can be read straight out of the pipe read buffer, much
+ *             like reading data directly out of a mavlink_message_t message.
+ *
+ *             However, this does mean the user should finish processing this
+ *             data before returning the pipe data callback which triggers a new
+ *             read() of the data pipe.
+ *
+ * @param[in]  data       pointer to pipe read data buffer
+ * @param[in]  bytes      number of bytes read into that buffer
+ * @param[out] n_packets  number of valid packets received
+ *
+ * @return     Returns the same data pointer provided by the first argument, but
+ *             cast to an pose_4dof_t* struct for convenience. If there was an
+ *             error then NULL is returned and n_packets is set to 0
+ */
+tof_data_t* modal_tof_validate_pipe_data(char* data, int bytes, int* n_packets);
+
+
 
 ////////////////////////////////////////////////////////////////////////////////
 // IMU
@@ -291,7 +374,7 @@ imu_data_t* modal_imu_validate_pipe_data(char* data, int bytes, int* n_packets);
 
 
 typedef struct point_cloud_metadata_t{
-	uint32_t magic_number;		///< Unique 32-bit number used to signal the beginning of a VIO packet while parsing a data stream.
+	uint32_t magic_number;		///< Unique 32-bit number used to signal the beginning of a packet while parsing a data stream.
 	int64_t  timestamp_ns;		///< timestamp in nanoseconds
 	uint32_t n_points;			///< number of points following the metadata struct
 	uint32_t reserved;			///< reserved for future use
