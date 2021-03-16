@@ -200,8 +200,8 @@ const char* modal_image_format_name(int i);
 typedef struct tof_data_t{
 	uint32_t magic_number;					///< Unique 32-bit number used to signal the beginning of a packet while parsing a data stream.
 	int64_t  timestamp_ns;					///< timestamp in nanoseconds
-	float    points      [MPA_TOF_SIZE][3];	///< Point cloud
-	float    noises      [MPA_TOF_SIZE];	///< noise value for each point
+	float    points      [MPA_TOF_SIZE][3];	///< Point cloud (x,y,z in meters)
+	float    noises      [MPA_TOF_SIZE];	///< noise value for each point (meters)
 	uint8_t  grayValues  [MPA_TOF_SIZE];	///< IR grayvalue for each point
 	uint8_t  confidences [MPA_TOF_SIZE];	///< Confidence value for each point
 } __attribute__((packed)) tof_data_t;
@@ -210,7 +210,7 @@ typedef struct tof_data_t{
 /**
  * You don't have to use this read buffer size, but it is HIGHLY recommended to
  * use a multiple of the packet size so that you never read a partial packet
- * which would throw the reader out of sync. Here we use 1 packet because the 
+ * which would throw the reader out of sync. Here we use 4 packets because the 
  * tof data packet is massive and we wont be expecting to get them at more than
  * 15-30 hz
  *
@@ -218,15 +218,14 @@ typedef struct tof_data_t{
  * the read buffer size allocated on the heap into which data from the pipe is
  * read.
  */
-#define TOF_RECOMMENDED_READ_BUF_SIZE	(sizeof(tof_data_t))
+#define TOF_RECOMMENDED_READ_BUF_SIZE	(sizeof(tof_data_t) * 4)
 
 
 /**
- * We recommend tof servers use a pipe size of 52013700. This allows 5 seconds
- * of tof data at 15 hz to be stored, and begins to approach the 64 mb limit 
- * on pipes.
+ * We recommend tof servers use a pipe size of 64 mb. This allows 5 seconds
+ * of tof data at 15 hz to be stored
  */
-#define TOF_RECOMMENDED_PIPE_SIZE	(sizeof(tof_data_t) * 15 * 5)
+#define TOF_RECOMMENDED_PIPE_SIZE	(1024 * 1024 * 64)
 
 
 /**
