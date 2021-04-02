@@ -60,25 +60,42 @@ extern "C" {
 
 
 /**
- * @brief      Initialize an set up a single channel. Up to 16 channels are
- *             supported for simultaneous use. This channel number has nothing
- *             to do with the client channel. It is only a way to index and
- *             differentiate between multiple open interfaces.
+ * @brief      Initialize an set up a single channel to advertize a specified
+ *             topic.
  *
- *             This will create the user-specified directory and within it
- *             create a request pipe for clients to send requests to. This also
- *             starts a lightweight pthread to service the request pipe.
+ *             The provided topic name can be a short name or a complete path.
  *
- *             The topic path string is a directory and MUST end in a trailing
- *             '/' character followed by the usual null terminator. This
- *             function will create all necessary parent directories if missing.
+ *             A short name, e.g. "imu0", will be automatically expanded to a
+ *             complete path "/run/mpa/imu0/" if the string does not begin with
+ *             a "/". If you are on a platform such as Android that doesn't have
+ *             a /run/ directory or you wish to put the topic somewhere else in
+ *             the file system, then you can provide a complete path beginning
+ *             and ending with "/".
+ *
+ *             This will create the complete topic directory including all
+ *             necessary parent directories.
+ *
+ *             Up to 16 channels are supported for simultaneous use. This
+ *             channel number has nothing to do with the client channel. It is
+ *             only a way to index and differentiate between multiple open
+ *             topics.
+ *
+ *             Within the complete topic directory this function will create a
+ *             request pipe for clients to send requests to. This also starts a
+ *             lightweight pthread to service the request pipe.
+ *
+ *             This will also create a "pid" pipe in the topic directory and a
+ *             thread to service it. From that pipe, other users or clients can
+ *             read the PID of the process that created the topic, allowing them
+ *             to shut down or monitor the state of the topic. See
+ *             modal-kill-pipe.
  *
  *             Extra features can be turned on/off with the flags field.
  *             Currently only one extra feature is supported: the control pipe:
  *
  *             SERVER_FLAG_EN_CONTROL_PIPE
  *
- *             By enabling the control pipe, a an extra pipe is opened alongside
+ *             By enabling the control pipe, an extra pipe is opened alongside
  *             the "request" pipe with the static name "control". Clients can
  *             send anything into this control pipe and the server can read the
  *             data via callback set by pipe_server_set_control_cb(). An example
@@ -86,13 +103,24 @@ extern "C" {
  *             voxl-imu-server to go into calibration mode by sending the
  *             "START_CALIBRATION" string into a control pipe.
  *
- * @param[in]  ch          channel to init (0-15)
- * @param[in]  topic_path  Path to the topic directory to create
- * @param[in]  flags       extra feature flags
+ *             SERVER_FLAG_EN_DEBUG_PRINTS
+ *
+ *             Enables extra debug info to be printed for debugging of the pipe
+ *             interface.
+ *
+ *             SERVER_FLAG_EN_INFO_PIPE
+ *
+ *             Enables an extra "info" pipe where client can read static
+ *             information. Set this information string with
+ *             pipe_server_set_info_string().
+ *
+ * @param[in]  ch     channel to init (0-15)
+ * @param[in]  topic  short topic name or complete path
+ * @param[in]  flags  extra feature flags
  *
  * @return     0 on success, -1 on failure
  */
-int pipe_server_init_channel(int ch, const char* topic_path, int flags);
+int pipe_server_init_channel(int ch, const char* topic, int flags);
 
 
 /**
