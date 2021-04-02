@@ -74,7 +74,11 @@ typedef struct client_channel_t{
 	client_pc_cb*		point_cb;			///< callback for the point cloud helper
 	client_connect_cb*	connect_cb;			///< optional callback set when server connects
 	client_disc_cb*		disconnect_cb;		///< optional callback set when server disconnects
-	void*				cb_context;			///< context pointer shared by all callbacks
+	void*				cb_context_simple;	///< context pointer for simple callback
+	void*				cb_context_camera;	///< context pointer for camera callback
+	void*				cb_context_point;	///< context pointer for point callback
+	void*				cb_context_connect;	///< context pointer for connect callback
+	void*				cb_context_dc;		///< context pointer for disconnect
 } client_channel_t;
 
 // array of structs defining the state of each channel
@@ -210,7 +214,7 @@ static int _read_helper(int ch, char* buf, int bytes_to_read)
 
 		// inform client of the disconnect
 		if(c[ch].disconnect_cb){
-			c[ch].disconnect_cb(ch, c[ch].cb_context);
+			c[ch].disconnect_cb(ch, c[ch].cb_context_dc);
 		}
 		return -1;
 	}
@@ -403,7 +407,7 @@ static int _connect_to_server(int ch)
 
 	// run the connect callback if set
 	if(c[ch].connect_cb){
-		c[ch].connect_cb(ch, c[ch].cb_context);
+		c[ch].connect_cb(ch, c[ch].cb_context_connect);
 	}
 
 	return 0;
@@ -479,7 +483,7 @@ static void* _helper_func(void* context)
 		// simple helper is done here, send callback if requested
 		if(is_simple_helper){
 			if(c[ch].simple_cb){
-				c[ch].simple_cb(ch, c[ch].buf, bytes_read, c[ch].cb_context);
+				c[ch].simple_cb(ch, c[ch].buf, bytes_read, c[ch].cb_context_simple);
 			}
 			continue;
 		}
@@ -517,10 +521,10 @@ static void* _helper_func(void* context)
 
 		// send callbacks if set!
 		if(is_camera_helper && c[ch].camera_cb){
-			c[ch].camera_cb(ch, cam_meta, c[ch].buf, c[ch].cb_context);
+			c[ch].camera_cb(ch, cam_meta, c[ch].buf, c[ch].cb_context_camera);
 		}
 		else if(is_point_helper && c[ch].point_cb){
-			c[ch].point_cb(ch, point_meta, (float*)c[ch].buf, c[ch].cb_context);
+			c[ch].point_cb(ch, point_meta, (float*)c[ch].buf, c[ch].cb_context_point);
 		}
 
 	} // end of helper while loop!
@@ -537,7 +541,7 @@ static void* _helper_func(void* context)
 
 
 
-int pipe_client_init_channel(int ch, char* dir, const char* name, int flags, int buf_len)
+int pipe_client_init_channel(int ch, char* topic, const char* name, int flags, int buf_len)
 {
 	// sanity checks
 	if(ch<0 || ch>=N_CH){
@@ -576,19 +580,13 @@ int pipe_client_init_channel(int ch, char* dir, const char* name, int flags, int
 	if(flags & EN_PIPE_CLIENT_DEBUG_PRINTS) en_debug = 1;
 
 	// validity checking
-	int dirlen = strlen(dir);
-	if(dirlen<1){
-		fprintf(stderr, "ERROR in %s, empty directory string provided\n", __FUNCTION__);
+	char dir[MODAL_PIPE_MAX_DIR_LEN];
+	if(pipe_client_construct_full_path(topic, dir)<0){
+		fprintf(stderr, "ERROR in %s, invalid topic name: %s\n", __FUNCTION__, topic);
 		return PIPE_ERROR_INVALID_ARG;
 	}
-	if(dirlen>=PATH_LEN){
-		fprintf(stderr, "ERROR in %s, directory string is too long\n", __FUNCTION__);
-		return PIPE_ERROR_INVALID_ARG;
-	}
-	if(dir[dirlen-1]!='/'){
-		fprintf(stderr, "ERROR in %s, directory string should end in '/'\n", __FUNCTION__);
-		return PIPE_ERROR_INVALID_ARG;
-	}
+
+	// validate the client's name string
 	int namelen = strlen(name);
 	if(namelen<1){
 		fprintf(stderr, "ERROR in %s, empty name string provided\n", __FUNCTION__);
@@ -825,7 +823,7 @@ int pipe_client_set_simple_helper_cb(int ch, client_simple_cb* cb, void* context
 		return PIPE_ERROR_CHANNEL_OOB;
 	}
 	pthread_mutex_lock(&mtx[ch]);
-	c[ch].cb_context = context;
+	c[ch].cb_context_simple = context;
 	c[ch].simple_cb = cb;
 	pthread_mutex_unlock(&mtx[ch]);
 	return 0;
@@ -840,7 +838,7 @@ int pipe_client_set_camera_helper_cb(int ch, client_camera_cb* cb, void* context
 		return PIPE_ERROR_CHANNEL_OOB;
 	}
 	pthread_mutex_lock(&mtx[ch]);
-	c[ch].cb_context = context;
+	c[ch].cb_context_camera = context;
 	c[ch].camera_cb = cb;
 	pthread_mutex_unlock(&mtx[ch]);
 	return 0;
@@ -855,7 +853,7 @@ int pipe_client_set_point_cloud_helper_cb(int ch, client_pc_cb* cb, void* contex
 		return PIPE_ERROR_CHANNEL_OOB;
 	}
 	pthread_mutex_lock(&mtx[ch]);
-	c[ch].cb_context = context;
+	c[ch].cb_context_point = context;
 	c[ch].point_cb = cb;
 	pthread_mutex_unlock(&mtx[ch]);
 	return 0;
@@ -869,7 +867,7 @@ int pipe_client_set_connect_cb(int ch, client_connect_cb* cb, void* context)
 		return PIPE_ERROR_CHANNEL_OOB;
 	}
 	pthread_mutex_lock(&mtx[ch]);
-	c[ch].cb_context = context;
+	c[ch].cb_context_connect = context;
 	c[ch].connect_cb = cb;
 	pthread_mutex_unlock(&mtx[ch]);
 	return 0;
@@ -884,7 +882,7 @@ int pipe_client_set_disconnect_cb(int ch, client_disc_cb* cb, void* context)
 		return PIPE_ERROR_CHANNEL_OOB;
 	}
 	pthread_mutex_lock(&mtx[ch]);
-	c[ch].cb_context = context;
+	c[ch].cb_context_dc = context;
 	c[ch].disconnect_cb = cb;
 	pthread_mutex_unlock(&mtx[ch]);
 	return 0;

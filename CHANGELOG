@@ -1,3 +1,6 @@
+1.8.0
+    * client and server inits can now take a base topic name
+    * clients has dedicated context pointers for all 5 callbacks
 1.7.9
     * add all-in-one tof data packet type
 1.7.8

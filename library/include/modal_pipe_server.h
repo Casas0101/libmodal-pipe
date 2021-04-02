@@ -69,9 +69,9 @@ extern "C" {
  *             create a request pipe for clients to send requests to. This also
  *             starts a lightweight pthread to service the request pipe.
  *
- *             The directory string dir MUST end in a trailing '/' character
- *             followed by the usual null terminator. This function will create
- *             all necessary parent directories if missing.
+ *             The topic path string is a directory and MUST end in a trailing
+ *             '/' character followed by the usual null terminator. This
+ *             function will create all necessary parent directories if missing.
  *
  *             Extra features can be turned on/off with the flags field.
  *             Currently only one extra feature is supported: the control pipe:
@@ -86,13 +86,13 @@ extern "C" {
  *             voxl-imu-server to go into calibration mode by sending the
  *             "START_CALIBRATION" string into a control pipe.
  *
- * @param[in]  ch     channel to init (0-15)
- * @param[in]  dir    The directory to create to house the pipes
- * @param[in]  flags  extra feature flags
+ * @param[in]  ch          channel to init (0-15)
+ * @param[in]  topic_path  Path to the topic directory to create
+ * @param[in]  flags       extra feature flags
  *
  * @return     0 on success, -1 on failure
  */
-int pipe_server_init_channel(int ch, const char* dir, int flags);
+int pipe_server_init_channel(int ch, const char* topic_path, int flags);
 
 
 /**

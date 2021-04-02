@@ -45,6 +45,10 @@
 #include <ftw.h>		// for file tree walk
 
 #include <modal_pipe_server.h>
+
+// only for pipe_client_construct_full_path, TODO remove this and put that
+// function in misc.c perhaps?
+#include <modal_pipe_client.h>
 #include "misc.h"
 
 // shorten these names to improve code readability
@@ -293,7 +297,7 @@ static void* _pid_writer_func(void* context)
 }
 
 
-int pipe_server_init_channel(int ch, const char* dir, int flags)
+int pipe_server_init_channel(int ch, const char* topic, int flags)
 {
 	// sanity checks
 	if(ch<0 || ch>=N_CH){
@@ -305,18 +309,10 @@ int pipe_server_init_channel(int ch, const char* dir, int flags)
 		return -1;
 	}
 
-	// validity checking
-	int dirlen = strlen(dir);
-	if(dirlen<1){
-		fprintf(stderr, "ERROR in %s, empty directory string provided\n", __FUNCTION__);
-		return -1;
-	}
-	if(dirlen>=DIR_LEN){
-		fprintf(stderr, "ERROR in %s, directory string is too long\n", __FUNCTION__);
-		return -1;
-	}
-	if(dir[dirlen-1]!='/'){
-		fprintf(stderr, "ERROR in %s, directory string should end in '/'\n", __FUNCTION__);
+	// construct the full topic path
+	char dir[MODAL_PIPE_MAX_DIR_LEN];
+	if(pipe_client_construct_full_path((char*)topic, dir)<0){
+		fprintf(stderr, "ERROR in %s, invalid topic name: %s\n", __FUNCTION__, topic);
 		return -1;
 	}
 

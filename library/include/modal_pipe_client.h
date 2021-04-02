@@ -65,13 +65,23 @@ extern "C" {
 #define EN_PIPE_CLIENT_AUTO_RECONNECT		(1<<4) // turn on auto-reconnect
 
 /**
- * @brief      Initializes a new dedicated pipe from the server for this app and
- *             starts a background pthread to read it.
+ * @brief      Connect to a pipe server and optionally start a background helper
+ *             thread to read it.
+ *
+ *             The topic string should ideally be the full path in the file
+ *             system where the pipe server publishes: e.g. /run/mpa/imu1/
+ *             However, you can provide the short topic name (e.g. "imu1") and
+ *             this function will expand this to the full path assuming it is
+ *             a topic located in /run/mpa/
+ *
+ *             If you are subscribing to a topic being published outside of
+ *             /run/mpa/ (for example Android doesn't have a /run/ folder) then
+ *             you must specify the entire path beginning at root "/".
  *
  *             First, this sends the client-specific "name" string to the
- *             server's request pipe at pipe_DIR/request. The server will
+ *             server's request pipe at topic_dir/request. The server will
  *             respond by opening a new dedicated pipe for this client at the
- *             location pipe_dir/name
+ *             location topic_dir/name
  *
  *             This function waits up to a second for the server to make this
  *             pipe. It is then opened with the O_RDONLY for blocking reads and
@@ -113,14 +123,14 @@ extern "C" {
  *             between multiple open pipes.
  *
  * @param[in]  ch       channel to initialize (0-15)
- * @param      dir      base directory for the channel you wish to read from
+ * @param      topic      base directory for the channel you wish to read from
  * @param      name     desired name of the dedicated pipe to be created
  * @param[in]  flags    flags to configure optional features
  * @param[in]  buf_len  The buffer size (bytes) used by the read helper thread
  *
  * @return     0 on success, -1 on failure
  */
-int pipe_client_init_channel(int ch, char* dir, const char* name, int flags, int buf_len);
+int pipe_client_init_channel(int ch, char* topic, const char* name, int flags, int buf_len);
 
 
 /**
@@ -139,13 +149,15 @@ void pipe_client_print_error(int e);
 
 
 /**
- * @brief      take a partial (or full) pipe directory string, and write out the
- *             full and correct version
+ * @brief      Take a partial or complete topic string, and write out the full
+ *             and correct path to the topic directory.
  *
- *             pipe_client_init_channel expects a full directory path ending in
- *             '/' containing the pipe channel it should subscribe to. For
- *             example, the path to the imu0 channel the voxl-imu-server
- *             publishes is: /run/mpa/imu0/
+ *             This is not strictly necessary since pipe_client_init_channel
+ *             provides this same functionality. You can give "imu0" to
+ *             pipe_client_init_channel and it will automatically expand the
+ *             topic name to the full topic path /run/mpa/imu0/. However, if you
+ *             want to do this expansion for yourself for whatever reason, this
+ *             function is made available.
  *
  *             However, a user may just want to provide the short name "imu0" or
  *             "imu0/" as a command line argument to a program such as
