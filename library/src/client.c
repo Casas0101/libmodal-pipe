@@ -350,6 +350,8 @@ static int _connect_to_server(int ch)
 		perror("ERROR in pipe_client_init_channel opening request pipe");
 		if(errno==ENXIO){
 			fprintf(stderr, "Most likely the server stopped without cleaning up\n");
+			fprintf(stderr, "Client is cleaning up pipes for the server\n");
+			_remove_recursive(c[ch].pipe_dir);
 		}
 		pthread_mutex_unlock(&mtx[ch]);
 		return PIPE_ERROR_FILE_IO;
