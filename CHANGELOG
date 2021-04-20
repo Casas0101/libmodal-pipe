@@ -1,3 +1,6 @@
+1.8.1
+    * improve robustness when servers publish infrequently
+    * improve robustness when servers crash and don't clean up
 1.8.0
     * client and server inits can now take a base topic name
     * clients has dedicated context pointers for all 5 callbacks
