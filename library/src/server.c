@@ -472,11 +472,6 @@ int pipe_server_add_client(int ch, const char* name)
 	// check if client already exists before making a new one
 	for(int i=0; i<c[ch].n_clients; i++){
 		if(strcmp(name, c[ch].client_names[i])==0){
-			if(c[ch].client_state[i]!=CLIENT_DISCONNECTED){
-				fprintf(stderr, "ERROR, can't add client %s to channel %d, already connected\n", name, ch);
-				pthread_mutex_unlock(&mtx[ch]);
-				return -1;
-			}
 			if(en_debug) printf("client %s (id %d) reconnecting to channel %d\n", name, i, ch);
 			new_client_id = i;
 		}
