@@ -464,18 +464,6 @@ int pipe_client_send_control_cmd_bytes(int ch, char* data, int bytes);
 
 
 /**
- * @brief      Requests up to buf_len bytes from the server's info pipe
- *             and stores it in buf.
- *
- * @param[in]  ch       channel to recieve from
- * @param      buf      The buffer
- * @param[in]  buf_len  The buffer length
- *
- * @return     number of bytes read or -1 on failure
- */
-int pipe_client_get_info_string(int ch, char* buf, int buf_len);
-
-/**
  * @brief      closes and deinitializes a single channel
  *
  *             If the read helper thread is enabled, this functions signals the
@@ -493,6 +481,20 @@ void pipe_client_close_channel(int ch);
  */
 void pipe_client_close_all(void);
 
+
+
+/**
+ * @brief      Requests up to buf_len bytes from the server's info pipe
+ *             and stores it in buf.
+ *
+ * @param[in]  ch       channel to recieve from
+ * @param      buf      The buffer
+ * @param[in]  buf_len  The buffer length
+ *
+ * @return     number of bytes read or -1 on failure
+ */
+__attribute__((deprecated("\nplease use pipe_get_info_struct() or pipe_get_info_json() instead")))
+int pipe_client_get_info_string(int ch, char* buf, int buf_len);
 
 
 #ifdef __cplusplus
