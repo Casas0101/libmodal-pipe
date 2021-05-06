@@ -40,6 +40,7 @@ extern "C" {
 #endif
 
 #include <stdint.h>
+#include <mavlink/c_library_v2/common/mavlink.h>
 
 
 
@@ -210,7 +211,7 @@ typedef struct tof_data_t{
 /**
  * You don't have to use this read buffer size, but it is HIGHLY recommended to
  * use a multiple of the packet size so that you never read a partial packet
- * which would throw the reader out of sync. Here we use 4 packets because the 
+ * which would throw the reader out of sync. Here we use 4 packets because the
  * tof data packet is massive and we wont be expecting to get them at more than
  * 15-30 hz
  *

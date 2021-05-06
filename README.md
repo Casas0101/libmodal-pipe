@@ -1,6 +1,6 @@
 # libmodal_pipe
 
-This is a library to support named-pipe communication between a local server and multiple local clients. This is used for the voxl-imu-server.
+This is a library to support named-pipe communication between a local server and multiple local clients.
 
 To test and demonstrate its function, this includes an example "modal-hello-server" and "modal-hello-client" that can be tried for fun. The server simple sends "hello" to the client once a second. This can be used to test the pipe behavior of multiple clients starting and stopping.
 
@@ -13,11 +13,16 @@ Follow the instructions here to build and install the voxl-cross docker image:
 
 https://gitlab.com/voxl-public/voxl-docker
 
-
-2) Launch the voxl-cross docker and make sure this project directory is mounted inside the Docker.
+2) load the git submodule(s).
 
 ```bash
-~/git/libmodal_json$ voxl-docker -i voxl-cross
+git submodule update --init --recursive
+```
+
+3) Launch the voxl-cross docker and make sure this project directory is mounted inside the Docker.
+
+```bash
+~/git/libmodal_pipe$ voxl-docker -i voxl-cross
 root@silverstone:/home/user#
 root@silverstone:/home/user# ls
 CHANGELOG       LICENSE    build.sh  conf     install_on_voxl.sh  library          readers
@@ -25,7 +30,14 @@ CMakeLists.txt  README.md  clean.sh  example  ipk                 make_package.s
 root@silverstone:/home/user#
 ```
 
-3) The build script takes one of these 4 options to set the architecture this should build for:
+4) Install dependencies inside the docker. Specify the dependencies should be pulled from either the development (dev) or stable modalai package repos. If building the master branch you should specify `stable`, otherwise `dev`.
+
+```bash
+./install_build_deps.sh stable
+```
+
+
+5) The build script takes one of these 4 options to set the architecture this should build for:
 
 * `./build.sh native` Builds using whatever native gcc lives at /usr/bin/gcc
 * `./build.sh 32`     Builds using the 32-bit (armv7) arm-linux-gnueabi cross-compiler that's in the voxl-cross docker
@@ -36,10 +48,10 @@ root@silverstone:/home/user#
 bash-4.3$ ./build.sh both
 ```
 
-4) Make an ipk package while still inside the docker.
+6) Make an ipk package while still inside the docker.
 
 ```bash
-~/git/libmodal_json$ ./make_package.sh
+~/git/libmodal_pipe$ ./make_package.sh
 
 Package Name:  libmodal_pipe
 version Number:  x.x.x

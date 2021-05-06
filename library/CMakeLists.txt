@@ -4,6 +4,7 @@ file(GLOB all_src_files src/*.c)
 add_library(${LIBNAME} SHARED ${all_src_files})
 target_link_libraries(${LIBNAME} LINK_PUBLIC pthread)
 target_include_directories(${LIBNAME} PUBLIC include )
+target_include_directories(${LIBNAME} PUBLIC .) # for mavlink folder
 
 # make the include directory public for install
 file(GLOB LIB_HEADERS include/*.h)

@@ -61,6 +61,10 @@ if [ "$DID_BUILD" = false ]; then
 	exit 1
 fi
 
+# copy mavlink headers into ipk
+sudo mkdir -p ipk/data/usr/include/mavlink/
+sudo cp -r library/mavlink/* ipk/data/usr/include/mavlink/
+
 ################################################################################
 # pack the control, data, and final ipk archives
 ################################################################################

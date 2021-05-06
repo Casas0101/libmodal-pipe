@@ -60,8 +60,26 @@
 
 // Sensible limits of the length of directories and paths
 #define MODAL_PIPE_MAX_DIR_LEN		64
-#define MODAL_PIPE_MAX_NAME_LEN		64
-#define MODAL_PIPE_MAX_PATH_LEN		128
+#define MODAL_PIPE_MAX_NAME_LEN		32
+#define MODAL_PIPE_MAX_PATH_LEN		(MODAL_PIPE_MAX_DIR_LEN + MODAL_PIPE_MAX_NAME_LEN)
+#define MODAL_PIPE_MAX_TYPE_LEN		32
+
+
+/**
+ * information describing a pipe. Servers use this to create a new pipe in the
+ * file system. The data is available in json format in the info file, e.g.
+ * /run/mpa/imu0/info for the client to read back along with any other json data
+ * the server elects to put in there such as camera lens calibration.
+ */
+typedef struct pipe_info_t{
+	char location[MODAL_PIPE_MAX_DIR_LEN];		///< this is the pipe directory location, e.g. /run/mpa/imu0/
+	char type[MODAL_PIPE_MAX_TYPE_LEN];			///< examples: imu_data_t, mavlink_message_t, camera, point cloud
+	int server_name[MODAL_PIPE_MAX_NAME_LEN];	///< name of the server that created the pipe, e.g. voxl-imu-server
+	int size_bytes;								///< FIFO size that server will create, when client subscribes, can be updated by client
+	int server_pid;								///< process ID of the server that created the pipe
+} pipe_info_t;
+
+
 
 
 

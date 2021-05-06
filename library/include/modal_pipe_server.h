@@ -40,7 +40,7 @@ extern "C" {
 
 #include <modal_pipe_common.h>
 #include <modal_pipe_interfaces.h>
-
+#include <cJSON.h>
 
 // Sensible limit on the number of channels a server can advertize
 #define PIPE_SERVER_MAX_CHANNELS		16
@@ -58,6 +58,10 @@ extern "C" {
 #define	CLIENT_CONNECTED		2	// client has connected and has opened the pipe for reading
 #define	CLIENT_DISCONNECTED		3	// Server tried to write to the client but client didn't have the pipe open for reading
 
+
+////////////////////////////////////////////////////////////////////////////////
+// Init and close functions
+////////////////////////////////////////////////////////////////////////////////
 
 /**
  * @brief      Initialize an set up a single channel to advertize a specified
@@ -115,158 +119,190 @@ extern "C" {
  *             pipe_server_set_info_string().
  *
  * @param[in]  ch     channel to init (0-15)
- * @param[in]  topic  short topic name or complete path
+ * @param[in]  info   information describing the pipe
  * @param[in]  flags  extra feature flags
  *
  * @return     0 on success, -1 on failure
  */
-int pipe_server_init_channel(int ch, const char* topic, int flags);
+int pipe_server_create_pipe(int ch, pipe_info_t info, int flags);
 
 
 /**
- * @brief      Manually add a new client and named pipe for sending data out.
+ * @brief      Fetches a pointer to the cJSON representation of the info JSON
+ *             file.
  *
- *             This is usually called automatically when a new request
- *             comes in so the server doesn't have to do this themselves. This
- *             function is make available if the server needs to create a
- *             default data pipe that is open without the need for a client
- *             requesting it.
+ *             Use this if you wish to add your own data to the info file, such
+ *             as camera lens calibration data or similar.
  *
- * @param[in]  ch    channel to add a dedicated pipe to (0-15)
- * @param      name  The name of the pipe
+ *             first get a pointer to the json info with
+ *             pipe_server_get_json_info_ptr, update it with your extra
+ *             information, then call this to write to disk.
  *
- * @return     ID number of newly added client, or -1 on failure.
+ * @param[in]  ch    channel to set the info for
+ *
+ * @return     valid pointer on success, NULL on failure
  */
-int pipe_server_add_client(int ch, const char* name);
+cjson* pipe_server_get_info_json_ptr(int ch);
 
 
 /**
- * @brief      set the default pipe size that will be created when a new client
- *             connects to the specified channel.
+ * @brief      rewrites the info json data to the info file
  *
- *             The linux kernel makes pipes 64k long by default which is too
- *             small for high-data applications such as sending cameras frames.
- *             Servers which send large data packets should create pipes for
- *             clients with a more reasonable size settable by this function.
- *             Pipes can be resized later on a per-client basis with
- *             pipe_server_set_pipe_size(int ch, int client_id);
+ *             first get a pointer to the json info with
+ *             pipe_server_get_json_info_ptr, update it with your extra
+ *             information, then call this to write to disk.
  *
- *             Pipes usually default to 64k depending on your platform. This may
- *             be too small for some applications, particularly camera frames.
- *
- *             There is an equivalent function pipe_client_get_pipe_size() to
- *             allow clients to check this information too.
- *
- *             Usually the kernel will "round up" to the next exponent of 2 so
- *             you may get a pipe size that's larger than requested. If you
- *             request a size that's too large and the kernel rejects the
- *             request, then the pipe size will remain the same. The linux
- *             kernel seems to set a limit at 256MiB but you shouldn't need a
- *             pipe that big. 4MiB is reasonable for sending VGA image streams,
- *             16MiB is reasonable for sending 4k images.
- *
- *             Since the kernel will round-up anyway, you might as well just
- *             request a nice even size, e.g. 1,2,4,8,16,32,64,128, or 256Mib.
- *
- *             e.g. to set the pipe size to 16MiB use size_bytes = 16*1024*1024;
- *
- *             Set size_bytes=0 to disable setting the pipe size and let the
- *             kernel make pipes with the kernel default (usually 64k).
- *
- * @param[in]  ch    channel to set the default for.
- *
- * @return     0 on success, -1 on failure. Note that this function will succeed
- *             in setting the default to an unreasonable value, but this doens't
- *             mean the kernel will respect that number and let the pipes be
- *             resized as expected.
- */
-int pipe_server_set_default_pipe_size(int ch, int size_bytes);
-
-
-/**
- * @brief      Set the string that will be made available by the info pipe.
- *
- *             Note: this string is meant for static data and should only be
- *             set once, it is possible to change after startup but you may
- *             encounter unexpected behavior
- *
- * @param[in]  ch        channel to set the string for.
- *
- * @param[in]  string    the string that will be saved to the channel
+ * @param[in]  ch    channel to set the info for
  *
  * @return     0 on success, -1 on failure.
  */
-
-int pipe_server_set_info_string(int ch, const char* string);
-
-
-/**
- * @brief      Fetch the number of bytes already in the pipe waiting to be read
- *             by the client.
- *
- *
- *             This is useful to check to see if a client is falling behind and
- *             needs to dump data to catch up. E.g. when doing heavy processing
- *             on camera frames.
- *
- *             There is an equivalent function pipe_client_bytes_in_pipe() to
- *             allow clients to check this information too.
- *
- * @param[in]  ch         channel to check
- * @param[in]  client_id  The client id
- *
- * @return     # bytes available to read or -1 on error
- */
-int pipe_server_bytes_in_pipe(int ch, int client_id);
+int pipe_server_update_info_json(int ch);
 
 
 /**
- * @brief      Fetch the current size (capacity) of the pipe for a given channel
- *             and client.
+ * @brief      closes and deinitializes a single channel
  *
- * @param[in]  ch         channel to check
- * @param[in]  client_id  The client id
+ *             This removes the named pipes from the file system so clients are
+ *             informed the server has closed. If a client want to reconnect to
+ *             the server after this they must send a new request.
  *
- * @return     size of pipe in bytes, or -1 on error
+ * @param[in]  ch    channel to close (0-15)
  */
-int pipe_server_get_pipe_size(int ch, int client_id);
+void pipe_server_close_channel(int ch);
 
 
 /**
- * @brief      Set the size of a pipe for a given channel and client.
+ * @brief      closes and deinitializes all channels
  *
- *             A client can (and should!) increase the pipe size in cases where
- *             they need more buffering. Servers may also increase the pipe size
- *             if they see fit. Generally servers should do this through the
- *             pipe_server_set_default_pipe_size(int ch) function instead.
- *
- *             Pipes behave like FIFO buffers and can store data until ready to
- *             be read by the client. Root can set the pipe size up to 256MiB on
- *             most Linux systems. Normal users can usually set the pipe size up
- *             to 1MiB, but processes usually run as root on VOXL
- *
- *             This function returns the new size of the pipe after attempting
- *             to set it to a new desired size. Usually the kernel will
- *             "round up" to the next exponent of 2 so you may get a pipe size
- *             that's larger than requested. If you request a size that's too
- *             large and the kernel rejects the request, then the pipe size will
- *             remain the same and that existing size will be returned. You
- *             should therefore error-check by seeing if the return value is <
- *             the desired size.
- *
- *             Since the kernel will round-up anyway, you might as well just
- *             request a nice even size, e.g. 1,2,4,8,16,32,64,128, or 256Mib.
- *
- *             e.g. to set the pipe size to 16MiB use size_bytes = 16*1024*1024;
- *
- * @param[in]  ch         channel to set
- * @param[in]  client_id  The client id
- * @param[in]  size_bytes  The desired pipe size in bytes
- *
- * @return     new size of the pipe or -1 on error.
+ *             This removes the named pipes from the file system so clients are
+ *             informed the server has closed. If a client want to reconnect to
+ *             the server after this they must send a new request.
  */
-int pipe_server_set_pipe_size(int ch, int client_id, int size_bytes);
+void pipe_server_close_all(void);
 
+
+////////////////////////////////////////////////////////////////////////////////
+// Functions to write to all clients subcribed to a pipe
+// Generally we publish to all clients on a channel. There is a per-client write
+// function in the client-specific functions section.
+////////////////////////////////////////////////////////////////////////////////
+
+/**
+ * @brief      send data to all clients in one channel
+ *
+ * @param[in]  ch     channel to send to (0-15)
+ * @param[in]  data   pointer to data to send
+ * @param[in]  bytes  number of byes to send
+ *
+ * @return     0 on success, -1 on failure
+ */
+int pipe_server_send_to_channel(int ch, char* data, int bytes);
+
+
+/**
+ * @brief      send camera metadata and frame data to all clients in one channel
+ *
+ *             This ensures each client gets exactly one metadata and one camera
+ *             frame. The number of bytes read from the data pointer is pulled
+ *             from the metadata struct.
+ *
+ *             Note that this can also be used to send stereo frames as long as
+ *             the left and right images are in consecutive memory. This is
+ *             possible because the size_bytes field in the
+ *             camera_image_metata_t struct indicates the total size of both
+ *             left and right camera frames combined. Only if the left and right
+ *             frames are in separate non-consecutive buffers should you use
+ *             pipe_server_send_stereo_frame_to_channel().
+ *
+ *             This also sets the magic number field in the metadata struct
+ *             before sending so the user doesn't have to.
+ *
+ * @param[in]  ch    channel to send to (0-15)
+ * @param[in]  meta  The camera metadata
+ * @param[in]  data  pointer to data to send
+ *
+ * @return     0 on success, -1 on failure
+ */
+int pipe_server_send_camera_frame_to_channel(int ch, camera_image_metadata_t meta, char* data);
+
+
+/**
+ * @brief      send camera metadata and stereo frame data to all clients in one
+ *             channel
+ *
+ *             This ensures each client gets exactly one metadata and one camera
+ *             frame. The number of bytes read from the data pointer is pulled
+ *             from the metadata struct.
+ *
+ *             This is only to be used when the left and right stereo frames are
+ *             in separate non-sequential memory buffers. If the left and right
+ *             frames are in one continuous memory buffer than you can just use
+ *             the normal pipe_server_send_camera_frame_to_channel() function by
+ *             providing a pointer to the beginning of the buffer. That will
+ *             assume the left frame precedes the right frame and will execute
+ *             one write to the pipe instead of two. This is possible because
+ *             the size_bytes field in the camera_image_metata_t struct
+ *             indicates the total size of both left and right camera frames
+ *             combined.
+ *
+ *             Note that when constructing the metadata struct, the size_bytes
+ *             field should be the size of both left and right frames combined.
+ *             size_bytes/2 will be read from each pointer and sent to the pipe.
+ *
+ *             This also sets the magic number field in the metadata struct
+ *             before sending so the user doesn't have to.
+ *
+ * @param[in]  ch     channel to send to (0-15)
+ * @param[in]  meta   The camera metadata
+ * @param      left   pointer to beginning of left frame
+ * @param      right  pointer to beginning of right frame
+ *
+ * @return     0 on success, -1 on failure
+ */
+int pipe_server_send_stereo_frame_to_channel(int ch, camera_image_metadata_t meta, char* left, char* right);
+
+
+/**
+ * @brief      send point cloud metadata and point data to all clients in one
+ *             channel
+ *
+ *             This ensures each client gets exactly one metadata and one point
+ *             cloud. The number of bytes read from the data pointer is
+ *             3*sizeof(float)*meta.n_points
+ *
+ *             This also sets the magic number field in the metadata struct
+ *             before sending so the user doesn't have to.
+ *
+ * @param[in]  ch    channel to send to (0-15)
+ * @param[in]  meta  The point cloud metadata
+ * @param[in]  data  pointer to data to send
+ *
+ * @return     0 on success, -1 on failure
+ */
+int pipe_server_send_point_cloud_to_channel(int ch, point_cloud_metadata_t meta, float* data);
+
+
+/**
+ * @brief      fetch the number of clients currently connected to a particular
+ *             channel. Use this to check if its worth spending CPU resources
+ *             computing data for a pipe that has no clients to receive the
+ *             data.
+ *
+ *             This includes clients that have sent a request but have not yet
+ *             received their first packet.
+ *
+ * @param[in]  ch    channel to check
+ *
+ * @return     The total number of connected clients
+ */
+int pipe_server_get_num_clients(int ch);
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+// Functions to set callbacks on client connect/disconnect and control pipe
+////////////////////////////////////////////////////////////////////////////////
 
 /**
  * @brief      assign a callback function to be called when a message is
@@ -357,16 +393,109 @@ typedef void server_disconnect_cb(int ch, int client_id, char* name, void* conte
 int pipe_server_set_disconnect_cb(int ch, server_disconnect_cb* cb, void* context);
 
 
+
+
+////////////////////////////////////////////////////////////////////////////////
+// Functions to interact with clients individually
+//
+// It is highly unlikely you will use any of these functions. They exist only to
+// support hypothetical future special use cases, not general use!
+////////////////////////////////////////////////////////////////////////////////
+
 /**
- * @brief      send data to all clients in one channel
+ * @brief      Manually add a new client and named pipe for sending data out.
  *
- * @param[in]  ch     channel to send to (0-15)
- * @param[in]  data   pointer to data to send
- * @param[in]  bytes  number of byes to send
+ *             This is usually called automatically when a new request
+ *             comes in so the server doesn't have to do this themselves. This
+ *             function is make available if the server needs to create a
+ *             default data pipe that is open without the need for a client
+ *             requesting it.
  *
- * @return     0 on success, -1 on failure
+ * @param[in]  ch    channel to add a dedicated pipe to (0-15)
+ * @param      name  The name of the pipe
+ *
+ * @return     ID number of newly added client, or -1 on failure.
  */
-int pipe_server_send_to_channel(int ch, char* data, int bytes);
+int pipe_server_add_client(int ch, const char* name);
+
+
+/**
+ * @brief      Fetch the number of bytes already in the pipe waiting to be read
+ *             by the client.
+ *
+ *
+ *             This is useful to check to see if a client is falling behind and
+ *             needs to dump data to catch up. E.g. when doing heavy processing
+ *             on camera frames.
+ *
+ *             There is an equivalent function pipe_client_bytes_in_pipe() to
+ *             allow clients to check this information too.
+ *
+ * @param[in]  ch         channel to check
+ * @param[in]  client_id  The client id
+ *
+ * @return     # bytes available to read or -1 on error
+ */
+int pipe_server_bytes_in_pipe(int ch, int client_id);
+
+
+/**
+ * @brief      Fetch the current size (capacity) of the pipe for a given channel
+ *             and client.
+ *
+ *             You probably don't need to use this function! Set the default
+ *             pipe size in the pipe_info_t struct when creating the pipe in the
+ *             first place. This is only if you absolutely want to check to see
+ *             what the pipe size for a specfic client is after they have
+ *             subscribed to see if it changed.
+ *
+ * @param[in]  ch         channel to check
+ * @param[in]  client_id  The client id
+ *
+ * @return     size of pipe in bytes, or -1 on error
+ */
+int pipe_server_get_pipe_size(int ch, int client_id);
+
+
+/**
+ * @brief      Set the size of a pipe for a particular client.
+ *
+ *             You probably don't need to use this function! Set the default
+ *             pipe size in the pipe_info_t struct when creating the pipe in the
+ *             first place. This is only if you absolutely want to dynamically
+ *             change the pipe size of a specific client after they subscribe.
+ *
+ *             A client can (and should!) increase the pipe size in cases where
+ *             they need more buffering. Servers may also increase the pipe size
+ *             if they see fit. Generally servers should do this through the
+ *             pipe_server_set_default_pipe_size(int ch) function instead.
+ *
+ *             Pipes behave like FIFO buffers and can store data until ready to
+ *             be read by the client. Root can set the pipe size up to 256MiB on
+ *             most Linux systems. Normal users can usually set the pipe size up
+ *             to 1MiB, but processes usually run as root on VOXL
+ *
+ *             This function returns the new size of the pipe after attempting
+ *             to set it to a new desired size. Usually the kernel will
+ *             "round up" to the next exponent of 2 so you may get a pipe size
+ *             that's larger than requested. If you request a size that's too
+ *             large and the kernel rejects the request, then the pipe size will
+ *             remain the same and that existing size will be returned. You
+ *             should therefore error-check by seeing if the return value is <
+ *             the desired size.
+ *
+ *             Since the kernel will round-up anyway, you might as well just
+ *             request a nice even size, e.g. 1,2,4,8,16,32,64,128, or 256Mib.
+ *
+ *             e.g. to set the pipe size to 16MiB use size_bytes = 16*1024*1024;
+ *
+ * @param[in]  ch          channel to set
+ * @param[in]  client_id   The client id
+ * @param[in]  size_bytes  The desired pipe size in bytes
+ *
+ * @return     new size of the pipe or -1 on error.
+ */
+int pipe_server_set_pipe_size(int ch, int client_id, int size_bytes);
 
 
 /**
@@ -383,90 +512,6 @@ int pipe_server_send_to_client(int ch, int client_id, char* data, int bytes);
 
 
 /**
- * @brief      send camera metadata and frame data to all clients in one channel
- *
- *             This ensures each client gets exactly one metadata and one camera
- *             frame. The number of bytes read from the data pointer is pulled
- *             from the metadata struct.
- *
- *             Note that this can also be used to send stereo frames as long as
- *             the left and right images are in consecutive memory. This is
- *             possible because the size_bytes field in the
- *             camera_image_metata_t struct indicates the total size of both
- *             left and right camera frames combined. Only if the left and right
- *             frames are in separate non-consecutive buffers should you use
- *             pipe_server_send_stereo_frame_to_channel().
- *
- *             This also sets the magic number field in the metadata struct
- *             before sending so the user doesn't have to.
- *
- * @param[in]  ch    channel to send to (0-15)
- * @param[in]  meta  The camera metadata
- * @param[in]  data  pointer to data to send
- *
- * @return     0 on success, -1 on failure
- */
-int pipe_server_send_camera_frame_to_channel(int ch, camera_image_metadata_t meta, char* data);
-
-
-/**
- * @brief      send camera metadata and stereo frame data to all clients in one
- *             channel
- *
- *             This ensures each client gets exactly one metadata and one camera
- *             frame. The number of bytes read from the data pointer is pulled
- *             from the metadata struct.
- *
- *             This is only to be used when the left and right stereo frames are
- *             in separate non-sequential memory buffers. If the left and right
- *             frames are in one continuous memory buffer than you can just use
- *             the normal pipe_server_send_camera_frame_to_channel() function by
- *             providing a pointer to the beginning of the buffer. That will
- *             assume the left frame precedes the right frame and will execute
- *             one write to the pipe instead of two. This is possible because
- *             the size_bytes field in the camera_image_metata_t struct
- *             indicates the total size of both left and right camera frames
- *             combined.
- *
- *             Note that when constructing the metadata struct, the size_bytes
- *             field should be the size of both left and right frames combined.
- *             size_bytes/2 will be read from each pointer and sent to the pipe.
- *
- *             This also sets the magic number field in the metadata struct
- *             before sending so the user doesn't have to.
- *
- * @param[in]  ch     channel to send to (0-15)
- * @param[in]  meta   The camera metadata
- * @param      left   pointer to beginning of left frame
- * @param      right  pointer to beginning of right frame
- *
- * @return     0 on success, -1 on failure
- */
-int pipe_server_send_stereo_frame_to_channel(int ch, camera_image_metadata_t meta, char* left, char* right);
-
-
-/**
- * @brief      send point cloud metadata and point data to all clients in one
- *             channel
- *
- *             This ensures each client gets exactly one metadata and one point
- *             cloud. The number of bytes read from the data pointer is
- *             3*sizeof(float)*meta.n_points
- *
- *             This also sets the magic number field in the metadata struct
- *             before sending so the user doesn't have to.
- *
- * @param[in]  ch    channel to send to (0-15)
- * @param[in]  meta  The point cloud metadata
- * @param[in]  data  pointer to data to send
- *
- * @return     0 on success, -1 on failure
- */
-int pipe_server_send_point_cloud_to_channel(int ch, point_cloud_metadata_t meta, float* data);
-
-
-
-/**
  * @brief      check the state of a particular client
  *
  * @param[in]  ch         The channel to check
@@ -475,20 +520,6 @@ int pipe_server_send_point_cloud_to_channel(int ch, point_cloud_metadata_t meta,
  * @return     The pipe client state, see CLIENT_CONNECTED etc
  */
 int pipe_server_get_client_state(int ch, int client_id);
-
-
-/**
- * @brief      fetch the number of clients currently connected to a particular
- *             channel
- *
- *             This includes clients that have sent a request but have not yet
- *             received their first packet.
- *
- * @param[in]  ch    channel to check
- *
- * @return     The total number of connected clients
- */
-int pipe_server_get_num_clients(int ch);
 
 
 /**
@@ -514,29 +545,84 @@ int pipe_server_get_client_id_from_name(int ch, char* name);
 char* pipe_server_get_client_name_from_id(int ch, int client_id);
 
 
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+// Deprecated Functions
+////////////////////////////////////////////////////////////////////////////////
+
 /**
- * @brief      closes and deinitializes a single channel
+ * DEPRECATED!! please use pipe_server_create_pipe() instead!
  *
- *             This removes the named pipes from the file system so clients are
- *             informed the server has closed. If a client want to reconnect to
- *             the server after this they must send a new request.
+ * @brief      Initialize an set up a single channel to advertize a specified
+ *             topic.
  *
- * @param[in]  ch    channel to close (0-15)
+ *             The provided topic name can be a short name or a complete path.
+ *
+ *             A short name, e.g. "imu0", will be automatically expanded to a
+ *             complete path "/run/mpa/imu0/" if the string does not begin with
+ *             a "/". If you are on a platform such as Android that doesn't have
+ *             a /run/ directory or you wish to put the topic somewhere else in
+ *             the file system, then you can provide a complete path beginning
+ *             and ending with "/".
+ *
+ *             This will create the complete topic directory including all
+ *             necessary parent directories.
+ *
+ *             Up to 16 channels are supported for simultaneous use. This
+ *             channel number has nothing to do with the client channel. It is
+ *             only a way to index and differentiate between multiple open
+ *             topics.
+ *
+ *             Within the complete topic directory this function will create a
+ *             request pipe for clients to send requests to. This also starts a
+ *             lightweight pthread to service the request pipe.
+ *
+ *             This will also create a "pid" pipe in the topic directory and a
+ *             thread to service it. From that pipe, other users or clients can
+ *             read the PID of the process that created the topic, allowing them
+ *             to shut down or monitor the state of the topic. See
+ *             modal-kill-pipe.
+ *
+ *             Extra features can be turned on/off with the flags field.
+ *             Currently only one extra feature is supported: the control pipe:
+ *
+ *             SERVER_FLAG_EN_CONTROL_PIPE
+ *
+ *             By enabling the control pipe, an extra pipe is opened alongside
+ *             the "request" pipe with the static name "control". Clients can
+ *             send anything into this control pipe and the server can read the
+ *             data via callback set by pipe_server_set_control_cb(). An example
+ *             of this use case is the IMU calibrator app (a client) tells the
+ *             voxl-imu-server to go into calibration mode by sending the
+ *             "START_CALIBRATION" string into a control pipe.
+ *
+ *             SERVER_FLAG_EN_DEBUG_PRINTS
+ *
+ *             Enables extra debug info to be printed for debugging of the pipe
+ *             interface.
+ *
+ *             SERVER_FLAG_EN_INFO_PIPE
+ *
+ *             Enables an extra "info" pipe where client can read static
+ *             information. Set this information string with
+ *             pipe_server_set_info_string().
+ *
+ * @param[in]  ch     channel to init (0-15)
+ * @param[in]  topic  short topic name or complete path
+ * @param[in]  flags  extra feature flags
+ *
+ * @return     0 on success, -1 on failure
  */
-void pipe_server_close_channel(int ch);
+__attribute__((deprecated("\nPlease use pipe_server_create_pipe instead")))
+int pipe_server_init_channel(int ch, const char* topic, int flags);
 
 
 /**
- * @brief      closes and deinitializes all channels
+ * DEPRECATED Please use pipe_server_close_all() instead
  *
- *             This removes the named pipes from the file system so clients are
- *             informed the server has closed. If a client want to reconnect to
- *             the server after this they must send a new request.
- */
-void pipe_server_close_all(void);
-
-
-/**
  * @brief      closes and deinitializes all channels
  *
  *             This removes the named pipes from the file system so clients are
@@ -545,6 +631,72 @@ void pipe_server_close_all(void);
  */
 __attribute__((deprecated("\nPlease use pipe_server_close_all() instead")))
 void pipe_server_close_all_channels(void);
+
+
+/**
+ * DEPRECATED, info files now contain JSON, use pipe_server_update_info_json() instead
+ *
+ * @brief      Set the string that will be made available by the info pipe.
+ *
+ *             Note: this string is meant for static data and should only be
+ *             set once, it is possible to change after startup but you may
+ *             encounter unexpected behavior
+ *
+ * @param[in]  ch        channel to set the string for.
+ *
+ * @param[in]  string    the string that will be saved to the channel
+ *
+ * @return     0 on success, -1 on failure.
+ */
+__attribute__((deprecated("\nPlease use pipe_server_update_info_json instead")))
+int pipe_server_set_info_string(int ch, const char* string);
+
+
+/**
+ *DEPRECATED, please set the pipe size in the pipe_info_t struct when creating the pipe instead.
+ *
+ * @brief      set the default pipe size that will be created when a new client
+ *             connects to the specified channel.
+ *
+ *             The linux kernel makes pipes 64k long by default which is too
+ *             small for high-data applications such as sending cameras frames.
+ *             Servers which send large data packets should create pipes for
+ *             clients with a more reasonable size settable by this function.
+ *             Pipes can be resized later on a per-client basis with
+ *             pipe_server_set_pipe_size(int ch, int client_id);
+ *
+ *             Pipes usually default to 64k depending on your platform. This may
+ *             be too small for some applications, particularly camera frames.
+ *
+ *             There is an equivalent function pipe_client_get_pipe_size() to
+ *             allow clients to check this information too.
+ *
+ *             Usually the kernel will "round up" to the next exponent of 2 so
+ *             you may get a pipe size that's larger than requested. If you
+ *             request a size that's too large and the kernel rejects the
+ *             request, then the pipe size will remain the same. The linux
+ *             kernel seems to set a limit at 256MiB but you shouldn't need a
+ *             pipe that big. 4MiB is reasonable for sending VGA image streams,
+ *             16MiB is reasonable for sending 4k images.
+ *
+ *             Since the kernel will round-up anyway, you might as well just
+ *             request a nice even size, e.g. 1,2,4,8,16,32,64,128, or 256Mib.
+ *
+ *             e.g. to set the pipe size to 16MiB use size_bytes = 16*1024*1024;
+ *
+ *             Set size_bytes=0 to disable setting the pipe size and let the
+ *             kernel make pipes with the kernel default (usually 64k).
+ *
+ * @param[in]  ch    channel to set the default for.
+ *
+ * @return     0 on success, -1 on failure. Note that this function will succeed
+ *             in setting the default to an unreasonable value, but this doens't
+ *             mean the kernel will respect that number and let the pipes be
+ *             resized as expected.
+ */
+__attribute__((deprecated("\nplease set the pipe size in the pipe_info_t struct when creating the pipe instead")))
+int pipe_server_set_default_pipe_size(int ch, int size_bytes);
+
 
 
 #ifdef __cplusplus
