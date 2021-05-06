@@ -72,7 +72,8 @@
  * the server elects to put in there such as camera lens calibration.
  */
 typedef struct pipe_info_t{
-	char location[MODAL_PIPE_MAX_DIR_LEN];		///< this is the pipe directory location, e.g. /run/mpa/imu0/
+	char name[MODAL_PIPE_MAX_NAME_LEN];			///< short name, e.g. "imu0"
+	char location[MODAL_PIPE_MAX_DIR_LEN];		///< this is the full pipe location, e.g. /run/mpa/imu0/
 	char type[MODAL_PIPE_MAX_TYPE_LEN];			///< examples: imu_data_t, mavlink_message_t, camera, point cloud
 	int server_name[MODAL_PIPE_MAX_NAME_LEN];	///< name of the server that created the pipe, e.g. voxl-imu-server
 	int size_bytes;								///< FIFO size that server will create, when client subscribes, can be updated by client

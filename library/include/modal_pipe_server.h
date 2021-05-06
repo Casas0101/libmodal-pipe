@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright 2020 ModalAI Inc.
+ * Copyright 2021 ModalAI Inc.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted provided that the following conditions are met:
@@ -40,7 +40,7 @@ extern "C" {
 
 #include <modal_pipe_common.h>
 #include <modal_pipe_interfaces.h>
-#include <cJSON.h>
+#include <modal_pipe_deprecated.h>
 
 // Sensible limit on the number of channels a server can advertize
 #define PIPE_SERVER_MAX_CHANNELS		16
@@ -544,158 +544,6 @@ int pipe_server_get_client_id_from_name(int ch, char* name);
  */
 char* pipe_server_get_client_name_from_id(int ch, int client_id);
 
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-// Deprecated Functions
-////////////////////////////////////////////////////////////////////////////////
-
-/**
- * DEPRECATED!! please use pipe_server_create_pipe() instead!
- *
- * @brief      Initialize an set up a single channel to advertize a specified
- *             topic.
- *
- *             The provided topic name can be a short name or a complete path.
- *
- *             A short name, e.g. "imu0", will be automatically expanded to a
- *             complete path "/run/mpa/imu0/" if the string does not begin with
- *             a "/". If you are on a platform such as Android that doesn't have
- *             a /run/ directory or you wish to put the topic somewhere else in
- *             the file system, then you can provide a complete path beginning
- *             and ending with "/".
- *
- *             This will create the complete topic directory including all
- *             necessary parent directories.
- *
- *             Up to 16 channels are supported for simultaneous use. This
- *             channel number has nothing to do with the client channel. It is
- *             only a way to index and differentiate between multiple open
- *             topics.
- *
- *             Within the complete topic directory this function will create a
- *             request pipe for clients to send requests to. This also starts a
- *             lightweight pthread to service the request pipe.
- *
- *             This will also create a "pid" pipe in the topic directory and a
- *             thread to service it. From that pipe, other users or clients can
- *             read the PID of the process that created the topic, allowing them
- *             to shut down or monitor the state of the topic. See
- *             modal-kill-pipe.
- *
- *             Extra features can be turned on/off with the flags field.
- *             Currently only one extra feature is supported: the control pipe:
- *
- *             SERVER_FLAG_EN_CONTROL_PIPE
- *
- *             By enabling the control pipe, an extra pipe is opened alongside
- *             the "request" pipe with the static name "control". Clients can
- *             send anything into this control pipe and the server can read the
- *             data via callback set by pipe_server_set_control_cb(). An example
- *             of this use case is the IMU calibrator app (a client) tells the
- *             voxl-imu-server to go into calibration mode by sending the
- *             "START_CALIBRATION" string into a control pipe.
- *
- *             SERVER_FLAG_EN_DEBUG_PRINTS
- *
- *             Enables extra debug info to be printed for debugging of the pipe
- *             interface.
- *
- *             SERVER_FLAG_EN_INFO_PIPE
- *
- *             Enables an extra "info" pipe where client can read static
- *             information. Set this information string with
- *             pipe_server_set_info_string().
- *
- * @param[in]  ch     channel to init (0-15)
- * @param[in]  topic  short topic name or complete path
- * @param[in]  flags  extra feature flags
- *
- * @return     0 on success, -1 on failure
- */
-__attribute__((deprecated("\nPlease use pipe_server_create_pipe instead")))
-int pipe_server_init_channel(int ch, const char* topic, int flags);
-
-
-/**
- * DEPRECATED Please use pipe_server_close_all() instead
- *
- * @brief      closes and deinitializes all channels
- *
- *             This removes the named pipes from the file system so clients are
- *             informed the server has closed. If a client want to reconnect to
- *             the server after this they must send a new request.
- */
-__attribute__((deprecated("\nPlease use pipe_server_close_all() instead")))
-void pipe_server_close_all_channels(void);
-
-
-/**
- * DEPRECATED, info files now contain JSON, use pipe_server_update_info_json() instead
- *
- * @brief      Set the string that will be made available by the info pipe.
- *
- *             Note: this string is meant for static data and should only be
- *             set once, it is possible to change after startup but you may
- *             encounter unexpected behavior
- *
- * @param[in]  ch        channel to set the string for.
- *
- * @param[in]  string    the string that will be saved to the channel
- *
- * @return     0 on success, -1 on failure.
- */
-__attribute__((deprecated("\nPlease use pipe_server_update_info_json instead")))
-int pipe_server_set_info_string(int ch, const char* string);
-
-
-/**
- *DEPRECATED, please set the pipe size in the pipe_info_t struct when creating the pipe instead.
- *
- * @brief      set the default pipe size that will be created when a new client
- *             connects to the specified channel.
- *
- *             The linux kernel makes pipes 64k long by default which is too
- *             small for high-data applications such as sending cameras frames.
- *             Servers which send large data packets should create pipes for
- *             clients with a more reasonable size settable by this function.
- *             Pipes can be resized later on a per-client basis with
- *             pipe_server_set_pipe_size(int ch, int client_id);
- *
- *             Pipes usually default to 64k depending on your platform. This may
- *             be too small for some applications, particularly camera frames.
- *
- *             There is an equivalent function pipe_client_get_pipe_size() to
- *             allow clients to check this information too.
- *
- *             Usually the kernel will "round up" to the next exponent of 2 so
- *             you may get a pipe size that's larger than requested. If you
- *             request a size that's too large and the kernel rejects the
- *             request, then the pipe size will remain the same. The linux
- *             kernel seems to set a limit at 256MiB but you shouldn't need a
- *             pipe that big. 4MiB is reasonable for sending VGA image streams,
- *             16MiB is reasonable for sending 4k images.
- *
- *             Since the kernel will round-up anyway, you might as well just
- *             request a nice even size, e.g. 1,2,4,8,16,32,64,128, or 256Mib.
- *
- *             e.g. to set the pipe size to 16MiB use size_bytes = 16*1024*1024;
- *
- *             Set size_bytes=0 to disable setting the pipe size and let the
- *             kernel make pipes with the kernel default (usually 64k).
- *
- * @param[in]  ch    channel to set the default for.
- *
- * @return     0 on success, -1 on failure. Note that this function will succeed
- *             in setting the default to an unreasonable value, but this doens't
- *             mean the kernel will respect that number and let the pipes be
- *             resized as expected.
- */
-__attribute__((deprecated("\nplease set the pipe size in the pipe_info_t struct when creating the pipe instead")))
-int pipe_server_set_default_pipe_size(int ch, int size_bytes);
 
 
 
