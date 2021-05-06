@@ -41,16 +41,17 @@ extern "C" {
 #include <modal_pipe_common.h>
 #include <modal_pipe_interfaces.h>
 #include <modal_pipe_deprecated.h>
+#include <modal_json.h>
 
 // Sensible limit on the number of channels a server can advertize
-#define PIPE_SERVER_MAX_CHANNELS		16
+#define PIPE_SERVER_MAX_CHANNELS		32
 // Sensible limit on the number of clients that can connect to a single channel
 #define PIPE_SERVER_MAX_CLIENTS_PER_CH	16
 
 // Flags parsed to pipe_server_init_channel() to control behavior.
 #define SERVER_FLAG_EN_CONTROL_PIPE		(1<<0)
 #define SERVER_FLAG_EN_DEBUG_PRINTS		(1<<1)
-#define SERVER_FLAG_EN_INFO_PIPE		(1<<2)
+#define SERVER_FLAG_EN_INFO_PIPE		(1<<2) // Deprecated! info is always on now
 
 // Possible states for a client
 #define	CLIENT_UNINITIALIZED	0	// client doesnt exist yet, no request has been made.
@@ -142,7 +143,7 @@ int pipe_server_create_pipe(int ch, pipe_info_t info, int flags);
  *
  * @return     valid pointer on success, NULL on failure
  */
-cjson* pipe_server_get_info_json_ptr(int ch);
+cJSON* pipe_server_get_info_json_ptr(int ch);
 
 
 /**
@@ -156,7 +157,7 @@ cjson* pipe_server_get_info_json_ptr(int ch);
  *
  * @return     0 on success, -1 on failure.
  */
-int pipe_server_update_info_json(int ch);
+int pipe_server_update_info(int ch);
 
 
 /**
@@ -359,8 +360,8 @@ int pipe_server_set_control_cb(int ch, server_control_cb* cb, void* context);
  *
  * @return     0 on success, -1 on failure
  */
-typedef void server_request_cb(int ch, char* string, int bytes, int client_id, void* context);
-int pipe_server_set_request_cb(int ch, server_request_cb* cb, void* context);
+typedef void server_connect_cb(int ch, int client_id, char* name, void* context);
+int pipe_server_set_connect_cb(int ch, server_connect_cb* cb, void* context);
 
 
 /**

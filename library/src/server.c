@@ -82,10 +82,12 @@ typedef struct server_channel_t{
 
 	// callback functions and their context pointers
 	server_control_cb*		control_cb_func;
-	server_request_cb*		request_cb_func;
+	server_request_cb*		request_cb_func;		// DEPRECATED
+	server_connect_cb*		connect_cb_func;
 	server_disconnect_cb*	disconnect_cb_func;
 	void*					control_cb_context;
-	void*					request_cb_context;
+	void*					connect_cb_context;
+	void*					request_cb_context;		// DEPRECATED
 	void*					disconnect_cb_context;
 } server_channel_t;
 
@@ -115,10 +117,13 @@ static void _sigpipe_handler(__attribute__((unused)) int signum)
 
 
 // reset a channel to all 0's as if the program just started
-static void _wipe_channel(int i)
+static void _wipe_channel(int ch)
 {
-	if(i<0 || i>=N_CH) return;
-	memset(&c[i], 0, sizeof(server_channel_t));
+	if(ch<0 || ch>=N_CH) return;
+	if(c[ch].info_json!=NULL){
+		cJSON_Delete(c[ch].info_json);
+	}
+	memset(&c[ch], 0, sizeof(server_channel_t));
 	return;
 }
 
@@ -196,48 +201,42 @@ static void* _control_listener_func(void* context)
 	return NULL;
 }
 
-cJSON* _make_new_cjson_from_info(pipe_info_t)
+static cJSON* _make_new_cjson_from_info(pipe_info_t info)
 {
-	cJSON* ret, item;
+	cJSON* new_json;
 
-	ret = cJSON_CreateObject();
-	if(ret == NULL){
+	new_json = cJSON_CreateObject();
+	if(new_json == NULL){
 		fprintf(stderr, "ERROR: in %s, failed to make new cJSON object\n", __FUNCTION__);
 		return NULL;
 	}
 
-	item = cJSON_AddStringToObject(ret, "name", info.name);
-	if(item==NULL){
+	if(cJSON_AddStringToObject(new_json, "name", info.name)==NULL){
 		fprintf(stderr, "ERROR: could not add name to JSON object\n");
 		return NULL;
 	}
-	item = cJSON_AddStringToObject(ret, "location", info.location);
-	if(item==NULL){
+	if(cJSON_AddStringToObject(new_json, "location", info.location)==NULL){
 		fprintf(stderr, "ERROR: could not add location to JSON object\n");
 		return NULL;
 	}
-	item = cJSON_AddStringToObject(ret, "type", info.type);
-	if(item==NULL){
+	if(cJSON_AddStringToObject(new_json, "type", info.type)==NULL){
 		fprintf(stderr, "ERROR: could not add type to JSON object\n");
 		return NULL;
 	}
-	item = cJSON_AddStringToObject(ret, "server_name", info.server_name);
-	if(item==NULL){
+	if(cJSON_AddStringToObject(new_json, "server_name", info.server_name)==NULL){
 		fprintf(stderr, "ERROR: could not add server_name to JSON object\n");
 		return NULL;
 	}
-	item = cJSON_AddNumberToObject(ret, "size_bytes", info.size_bytes);
-	if(item==NULL){
+	if(cJSON_AddNumberToObject(new_json, "size_bytes", info.size_bytes)==NULL){
 		fprintf(stderr, "ERROR: could not add size_bytes to JSON object\n");
 		return NULL;
 	}
-	item = cJSON_AddNumberToObject(ret, "server_pid", info.server_pid);
-	if(item==NULL){
+	if(cJSON_AddNumberToObject(new_json, "server_pid", info.server_pid)==NULL){
 		fprintf(stderr, "ERROR: could not add server_pid to JSON object\n");
 		return NULL;
 	}
 
-	return ret;
+	return new_json;
 }
 
 
@@ -269,7 +268,7 @@ int pipe_server_create_pipe(int ch, pipe_info_t info, int flags)
 		fprintf(stderr, "WARNING requested pipe size less than 4k, using default of 1M\n");
 		info.size_bytes = 1024*1024;
 	}
-	if(size_bytes>(256*1024*1024)){
+	if(info.size_bytes>(256*1024*1024)){
 		fprintf(stderr, "WARNING in %s, trying to set default pipe size >256MiB probably won't work\n", __FUNCTION__);
 	}
 
@@ -329,7 +328,7 @@ int pipe_server_create_pipe(int ch, pipe_info_t info, int flags)
 	}
 	strcpy(c[ch].info_path, dir);
 	strcat(c[ch].info_path,"info");
-	if(json_write_to_file(c[ch].info_json, c[ch].info_dir)){
+	if(json_write_to_file(c[ch].info_path, c[ch].info_json)){
 		fprintf(stderr,"ERROR in %s, failed to write info json file\n", __FUNCTION__);
 		_wipe_channel(ch);
 		pthread_mutex_unlock(&mtx[ch]);
@@ -414,6 +413,40 @@ int pipe_server_create_pipe(int ch, pipe_info_t info, int flags)
 	// finally unlock the mutex
 	pthread_mutex_unlock(&mtx[ch]);
 
+	return 0;
+}
+
+
+cJSON* pipe_server_get_info_json_ptr(int ch)
+{
+	// sanity checks
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH);
+		return NULL;
+	}
+	if(!c[ch].running){
+		fprintf(stderr, "ERROR in %s, channel %d not initialized yet\n", __FUNCTION__, ch);
+		return NULL;
+	}
+	return c[ch].info_json;
+}
+
+
+int pipe_server_update_info(int ch)
+{
+	// sanity checks
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH);
+		return -1;
+	}
+	if(!c[ch].running){
+		fprintf(stderr, "ERROR in %s, channel %d not initialized yet\n", __FUNCTION__, ch);
+		return -1;
+	}
+	if(json_write_to_file(c[ch].info_path, c[ch].info_json)){
+		fprintf(stderr,"ERROR in %s, failed to write info json file\n", __FUNCTION__);
+		return -1;
+	}
 	return 0;
 }
 
@@ -517,6 +550,10 @@ int pipe_server_add_client(int ch, const char* name)
 		pipe_server_set_pipe_size(ch, new_client_id, c[ch].default_size);
 	}
 
+	if(c[ch].connect_cb_func != NULL){
+		c[ch].connect_cb_func(ch,new_client_id,c[ch].client_names[new_client_id],c[ch].connect_cb_context);
+	}
+
 	return new_client_id;
 }
 
@@ -540,24 +577,15 @@ int pipe_server_set_default_pipe_size(int ch, int size_bytes)
 	return 0;
 }
 
-int pipe_server_set_info_string(int ch, const char* string)
+
+// DEPRECATED
+int pipe_server_set_info_string(__attribute__((unused))int ch, __attribute__((unused))const char* string)
 {
+	fprintf(stderr, "ERROR pipe_server_set_info_string() is now deprecated\n");
+	fprintf(stderr, "Please use pipe_server_get_info_json_ptr() and\n");
+	fprintf(stderr, "pipe_server_update_info_json() instead\n");
+	return -1;
 
-	if(ch<0 || ch>=N_CH){
-		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
-		return -1;
-	}
-
-	int size_bytes = strlen(string);
-	if(size_bytes<0){
-		fprintf(stderr, "ERROR in %s, size_bytes must be >=0\n", __FUNCTION__);
-		return -1;
-	}
-	pthread_mutex_lock(&mtx[ch]);
-	c[ch].info_string = (char*)string;
-	c[ch].info_string_len = size_bytes;
-	pthread_mutex_unlock(&mtx[ch]);
-	return 0;
 }
 
 int pipe_server_bytes_in_pipe(int ch, int client_id)
@@ -665,6 +693,7 @@ int pipe_server_set_control_cb(int ch, server_control_cb* cb, void* context)
 }
 
 
+// DEPRECATED FUNCTION
 int pipe_server_set_request_cb(int ch, server_request_cb* cb, void* context)
 {
 	if(ch<0 || ch>=N_CH){
@@ -674,6 +703,19 @@ int pipe_server_set_request_cb(int ch, server_request_cb* cb, void* context)
 	pthread_mutex_lock(&mtx[ch]);
 	c[ch].request_cb_context = context;
 	c[ch].request_cb_func = cb;
+	pthread_mutex_unlock(&mtx[ch]);
+	return 0;
+}
+
+int pipe_server_set_connect_cb(int ch, server_connect_cb* cb, void* context)
+{
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
+		return -1;
+	}
+	pthread_mutex_lock(&mtx[ch]);
+	c[ch].connect_cb_context = context;
+	c[ch].connect_cb_func = cb;
 	pthread_mutex_unlock(&mtx[ch]);
 	return 0;
 }
@@ -1072,4 +1114,37 @@ void pipe_server_close_all_channels(void)
 	pipe_server_close_all();
 	return;
 }
+
+
+// DEPRECATED FUNCTION
+int pipe_server_init_channel(int ch, const char* topic, int flags)
+{
+	pipe_info_t info = PIPE_INFO_INITIALIZER;
+
+	// clean up the pipe path location in case the user messed it up
+	char dir[MODAL_PIPE_MAX_DIR_LEN];
+	if(pipe_client_construct_full_path((char*)topic, dir)<0){
+		fprintf(stderr, "ERROR in %s, invalid pipe location: %s\n", __FUNCTION__, info.location);
+		return -1;
+	}
+	strcpy(info.location, dir);
+
+	// find the start of the pipe name
+	int dirlen = strlen(dir);
+	int start = 0;
+	for(int i=dirlen-3;i>=0;i--){
+		if(dir[i]=='/'){
+			start = i+1;
+			break;
+		}
+	}
+	// copy pipe name out of the full path
+	if(start>0){
+		memcpy(info.name, &dir[start], dirlen-start-1);
+		info.name[dirlen-start-1] = 0;
+	}
+
+	return pipe_server_create_pipe(ch, info, flags);
+}
+
 

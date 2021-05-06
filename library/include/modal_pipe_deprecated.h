@@ -191,6 +191,41 @@ __attribute__((deprecated("\nplease set the pipe size in the pipe_info_t struct 
 int pipe_server_set_default_pipe_size(int ch, int size_bytes);
 
 
+/**
+ * @brief      Assign a callback function to be called when a new client is
+ *             added automatically as a result of a request coming in on the
+ *             request pipe.
+ *
+ *             This is entirely optional since a new data pipe will be created
+ *             automatically before this callback is executed. This exists so
+ *             that the server can be aware when new clients connect and
+ *             initialize hardware as necessary.
+ *
+ *             The user-defined callback should return void and take 4 arguments
+ *
+ *             - The channel the request message was received on. Although
+ *               callback functions can be assigned individually for each
+ *               channel, this allows a single callback to be assigned for all
+ *               channels and still be able to differentiate which channel the
+ *               message was received on.
+ *
+ *             - string as read from the request pipe, typically the name of the
+ *               client
+ *
+ *             - number of bytes read from the request pipe
+ *
+ *             - client id of the newly added client
+ *
+ * @param[in]  ch    channel to assign the callback to (0-15)
+ * @param[in]  func  The function pointer
+ *
+ * @return     0 on success, -1 on failure
+ */
+typedef void server_request_cb(int ch, char* string, int bytes, int client_id, void* context);
+__attribute__((deprecated("\nplease use pipe_server_set_connect_cb() instead")))
+int pipe_server_set_request_cb(int ch, server_request_cb* cb, void* context);
+
+
 
 #ifdef __cplusplus
 }

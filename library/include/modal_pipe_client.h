@@ -43,7 +43,7 @@ extern "C" {
 #include <modal_pipe_interfaces.h>
 
 // Sensible limit on the number of servers a client can connect to
-#define PIPE_CLIENT_MAX_CHANNELS	16
+#define PIPE_CLIENT_MAX_CHANNELS	32
 
 // error codes returned by pipe_client_init_channel()
 #define PIPE_ERROR_OTHER					-1
@@ -62,7 +62,8 @@ extern "C" {
 #define EN_PIPE_CLIENT_CAMERA_HELPER		(1<<1) // no need to choose a buffer length
 #define EN_PIPE_CLIENT_POINT_CLOUD_HELPER	(1<<2) // must provide a buffer length on init
 #define EN_PIPE_CLIENT_DEBUG_PRINTS			(1<<3) // turn on debug prints
-#define EN_PIPE_CLIENT_AUTO_RECONNECT		(1<<4) // turn on auto-reconnect
+#define EN_PIPE_CLIENT_AUTO_RECONNECT		(1<<4) // DEPRECATED, this is on by default!
+#define DISABLE_PIPE_CLIENT_AUTO_RECONNECT	(1<<5) // disable auto-reconnect
 
 /**
  * @brief      Connect to a pipe server and optionally start a background helper
