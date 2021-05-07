@@ -105,4 +105,11 @@ int _mkdir_recursive(const char* dir);
  */
 int _remove_recursive(const char *path);
 
+
+/**
+ * wrapper for access() to check if a file exists to make code more readable
+ */
+int _exists(char* path);
+
+
 #endif // PIPE_MISC_H

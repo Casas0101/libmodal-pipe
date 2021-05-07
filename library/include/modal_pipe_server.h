@@ -119,13 +119,13 @@ extern "C" {
  *             information. Set this information string with
  *             pipe_server_set_info_string().
  *
- * @param[in]  ch     channel to init (0-15)
+ * @param[in]  ch     channel to init
  * @param[in]  info   information describing the pipe
  * @param[in]  flags  extra feature flags
  *
  * @return     0 on success, -1 on failure
  */
-int pipe_server_create_pipe(int ch, pipe_info_t info, int flags);
+int pipe_server_create(int ch, pipe_info_t info, int flags);
 
 
 /**
@@ -161,19 +161,19 @@ int pipe_server_update_info(int ch);
 
 
 /**
- * @brief      closes and deinitializes a single channel
+ * @brief      closes and deinitializes a single pipe
  *
  *             This removes the named pipes from the file system so clients are
  *             informed the server has closed. If a client want to reconnect to
  *             the server after this they must send a new request.
  *
- * @param[in]  ch    channel to close (0-15)
+ * @param[in]  ch    channel to close
  */
-void pipe_server_close_channel(int ch);
+void pipe_server_close(int ch);
 
 
 /**
- * @brief      closes and deinitializes all channels
+ * @brief      closes and deinitializes all pipes
  *
  *             This removes the named pipes from the file system so clients are
  *             informed the server has closed. If a client want to reconnect to
@@ -191,7 +191,7 @@ void pipe_server_close_all(void);
 /**
  * @brief      send data to all clients in one channel
  *
- * @param[in]  ch     channel to send to (0-15)
+ * @param[in]  ch     channel to send to
  * @param[in]  data   pointer to data to send
  * @param[in]  bytes  number of byes to send
  *
@@ -218,7 +218,7 @@ int pipe_server_send_to_channel(int ch, char* data, int bytes);
  *             This also sets the magic number field in the metadata struct
  *             before sending so the user doesn't have to.
  *
- * @param[in]  ch    channel to send to (0-15)
+ * @param[in]  ch    channel to send to
  * @param[in]  meta  The camera metadata
  * @param[in]  data  pointer to data to send
  *
@@ -253,7 +253,7 @@ int pipe_server_send_camera_frame_to_channel(int ch, camera_image_metadata_t met
  *             This also sets the magic number field in the metadata struct
  *             before sending so the user doesn't have to.
  *
- * @param[in]  ch     channel to send to (0-15)
+ * @param[in]  ch     channel to send to
  * @param[in]  meta   The camera metadata
  * @param      left   pointer to beginning of left frame
  * @param      right  pointer to beginning of right frame
@@ -274,7 +274,7 @@ int pipe_server_send_stereo_frame_to_channel(int ch, camera_image_metadata_t met
  *             This also sets the magic number field in the metadata struct
  *             before sending so the user doesn't have to.
  *
- * @param[in]  ch    channel to send to (0-15)
+ * @param[in]  ch    channel to send to
  * @param[in]  meta  The point cloud metadata
  * @param[in]  data  pointer to data to send
  *
@@ -321,7 +321,7 @@ int pipe_server_get_num_clients(int ch);
  *
  *             - number of bytes read fom the control pipe
  *
- * @param[in]  ch    channel to assign the callback to (0-15)
+ * @param[in]  ch    channel to assign the callback to
  * @param[in]  func  The function pointer
  *
  * @return     0 on success, -1 on failure
@@ -355,7 +355,7 @@ int pipe_server_set_control_cb(int ch, server_control_cb* cb, void* context);
  *
  *             - client id of the newly added client
  *
- * @param[in]  ch    channel to assign the callback to (0-15)
+ * @param[in]  ch    channel to assign the callback to
  * @param[in]  func  The function pointer
  *
  * @return     0 on success, -1 on failure
@@ -385,7 +385,7 @@ int pipe_server_set_connect_cb(int ch, server_connect_cb* cb, void* context);
  *
  *             - name of the client
  *
- * @param[in]  ch    channel to assign the callback to (0-15)
+ * @param[in]  ch    channel to assign the callback to
  * @param[in]  func  The function pointer
  *
  * @return     0 on success, -1 on failure
@@ -412,7 +412,7 @@ int pipe_server_set_disconnect_cb(int ch, server_disconnect_cb* cb, void* contex
  *             default data pipe that is open without the need for a client
  *             requesting it.
  *
- * @param[in]  ch    channel to add a dedicated pipe to (0-15)
+ * @param[in]  ch    channel to add a dedicated pipe to
  * @param      name  The name of the pipe
  *
  * @return     ID number of newly added client, or -1 on failure.
@@ -502,8 +502,8 @@ int pipe_server_set_pipe_size(int ch, int client_id, int size_bytes);
 /**
  * @brief      send data to just one specified client in one channel
  *
- * @param[in]  ch         channel to send to (0-15)
- * @param[in]  client_id  client to send to (0-15)
+ * @param[in]  ch         channel to send to
+ * @param[in]  client_id  client to send to
  * @param[in]  data       pointer to data to send
  * @param[in]  bytes      number of byes to send
  *

@@ -173,7 +173,7 @@ int main(int argc, char* argv[])
 		.size_bytes  = MODAL_PIPE_DEFAULT_PIPE_SIZE,\
 		.server_pid  = 0 }; // pid doesn't need to be set
 
-	if(pipe_server_create_pipe(CH, info, flags)) return -1;
+	if(pipe_server_create(CH, info, flags)) return -1;
 
 	// add in an optional field to the info JSON file
 	cJSON* info_json = pipe_server_get_info_json_ptr(CH);

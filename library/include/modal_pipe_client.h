@@ -41,29 +41,19 @@ extern "C" {
 
 #include <modal_pipe_common.h>
 #include <modal_pipe_interfaces.h>
+#include <modal_pipe_deprecated.h>
 
 // Sensible limit on the number of servers a client can connect to
 #define PIPE_CLIENT_MAX_CHANNELS	32
 
-// error codes returned by pipe_client_init_channel()
-#define PIPE_ERROR_OTHER					-1
-#define PIPE_ERROR_SERVER_NOT_AVAILABLE		-2
-#define PIPE_ERROR_REACHED_MAX_NAME_INDEX	-3
-#define PIPE_ERROR_FILE_IO					-4
-#define PIPE_ERROR_TIMEOUT					-5
-#define PIPE_ERROR_INVALID_ARG				-6
-#define PIPE_ERROR_NOT_CONNECTED			-7
-#define PIPE_ERROR_CTRL_NOT_AVAILABLE		-8
-#define PIPE_ERROR_INFO_NOT_AVAILABLE		-9
-#define PIPE_ERROR_CHANNEL_OOB				-10
 
 // Flags that can be passed to pipe_client_init_channel()
-#define EN_PIPE_CLIENT_SIMPLE_HELPER		(1<<0) // must provide a buffer length on init
-#define EN_PIPE_CLIENT_CAMERA_HELPER		(1<<1) // no need to choose a buffer length
-#define EN_PIPE_CLIENT_POINT_CLOUD_HELPER	(1<<2) // must provide a buffer length on init
-#define EN_PIPE_CLIENT_DEBUG_PRINTS			(1<<3) // turn on debug prints
-#define EN_PIPE_CLIENT_AUTO_RECONNECT		(1<<4) // DEPRECATED, this is on by default!
-#define DISABLE_PIPE_CLIENT_AUTO_RECONNECT	(1<<5) // disable auto-reconnect
+#define CLIENT_FLAG_EN_SIMPLE_HELPER		(1<<0) // must provide a buffer length on init
+#define CLIENT_FLAG_EN_CAMERA_HELPER		(1<<1) // no need to choose a buffer length
+#define CLIENT_FLAG_EN_POINT_CLOUD_HELPER	(1<<2) // must provide a buffer length on init
+#define CLIENT_FLAG_EN_DEBUG_PRINTS			(1<<3) // turn on debug prints
+#define CLIENT_FLAG_DISABLE_AUTO_RECONNECT	(1<<5) // disable auto-reconnect
+
 
 /**
  * @brief      Connect to a pipe server and optionally start a background helper
@@ -72,8 +62,8 @@ extern "C" {
  *             The topic string should ideally be the full path in the file
  *             system where the pipe server publishes: e.g. /run/mpa/imu1/
  *             However, you can provide the short topic name (e.g. "imu1") and
- *             this function will expand this to the full path assuming it is
- *             a topic located in /run/mpa/
+ *             this function will expand this to the full path assuming it is a
+ *             topic located in /run/mpa/
  *
  *             If you are subscribing to a topic being published outside of
  *             /run/mpa/ (for example Android doesn't have a /run/ folder) then
@@ -123,70 +113,20 @@ extern "C" {
  *             server channel. It is only a way to index and differentiate
  *             between multiple open pipes.
  *
- * @param[in]  ch       channel to initialize (0-15)
- * @param      topic      base directory for the channel you wish to read from
- * @param      name     desired name of the dedicated pipe to be created
- * @param[in]  flags    flags to configure optional features
- * @param[in]  buf_len  The buffer size (bytes) used by the read helper thread
+ * @param[in]  ch                channel to initialize (0-15)
+ * @param      name_or_location  The name or location
+ * @param[in]  client_name       The client name
+ * @param[in]  flags             flags to configure optional features
+ * @param[in]  buf_len           The buffer size (bytes) used by the read helper
+ *                               thread
+ * @param      topic  base directory for the channel you wish to read from
+ * @param      name   desired name of the dedicated pipe to be created
  *
  * @return     0 on success, -1 on failure
  */
-int pipe_client_init_channel(int ch, char* topic, const char* name, int flags, int buf_len);
+int pipe_client_connect(int ch, char* name_or_location, const char* client_name, int flags, int buf_len);
 
 
-/**
- * @brief      print a human readable error returned by pipe_client_init_channel
- *
- *             pipe_client_init_channel fails silently so that clients can keep
- *             trying to init waiting for a server to come online or for a
- *             channel to free up without cluttering up the screen with error
- *             messages. If the user wants to print which error occured anyway
- *             then they can use this function. See the example
- *             modal-hello-client
- *
- * @param[in]  e     error returned from pipe_client_init_channel
- */
-void pipe_client_print_error(int e);
-
-
-/**
- * @brief      Take a partial or complete topic string, and write out the full
- *             and correct path to the topic directory.
- *
- *             This is not strictly necessary since pipe_client_init_channel
- *             provides this same functionality. You can give "imu0" to
- *             pipe_client_init_channel and it will automatically expand the
- *             topic name to the full topic path /run/mpa/imu0/. However, if you
- *             want to do this expansion for yourself for whatever reason, this
- *             function is made available.
- *
- *             However, a user may just want to provide the short name "imu0" or
- *             "imu0/" as a command line argument to a program such as
- *             voxl-test-imu. In this case, it's up to voxl-test-imu to parse
- *             that command line argument and construct the full path. A user
- *             might also want to specify a full path to somewhere other than
- *             /run/mpa/. This helper function provides this function and can be
- *             used while parsing arguments as follows:
- *
- *             char pipe_path[128] pipe_client_contruct_full_path(optarg,
- *             pipe_path);
- *
- *             Examples of input > output behavior
- *
- *             imu0     > /run/mpa/imu0/ imu0/    > /run/mpa/imu0/ /foo/bar >
- *             /foo/bar/ /foo     > /foo/
- *
- *             This does not guarantee the path exists, it only formats the
- *             string. Try to init the channel with pipe_client_init_channel to
- *             see if it's active. This function may fail if the string pointers
- *             are NULL or an empty string is provided
- *
- * @param      in    input string
- * @param      out   pointer to pre-allocated memory to write the result to
- *
- * @return     0 on success, -1 on failure
- */
-int pipe_client_construct_full_path(char* in, char* out);
 
 
 /**
@@ -408,12 +348,12 @@ int pipe_client_is_connected(int ch);
 
 
 /**
- * @brief      retrieve the data pipe file descriptor for the client to read
+ * @brief      retrieve the FIFO's file descriptor for the client to read directly
  *
- *             It is NOT recommended to use this function if the the read helper
- *             thread was enabled when the channel was initialized with
- *             pipe_client_init_channel(). Note that this file descriptor will
- *             be closed on a call to pipe_client_close_channel() or
+ *             It is NOT recommended to use this function if any of the helper threads
+ *             thread were enabled when the pipe was opened with
+ *             pipe_client_open(). Note that this file descriptor will
+ *             be closed on a call to pipe_client_close() or
  *             pipe_client_close_all();
  *
  * @param[in]  ch    channel to fetch fd for (0-15)
@@ -464,16 +404,16 @@ int pipe_client_send_control_cmd_bytes(int ch, char* data, int bytes);
 
 
 /**
- * @brief      closes and deinitializes a single channel
+ * @brief      closes and deinitializes a single pipe connection
  *
- *             If the read helper thread is enabled, this functions signals the
+ *             If a read helper thread is enabled, this functions signals the
  *             thread to close. This also closes any open file descriptors
  *             including the data fd even if the client grabbed it with the
  *             pipe_client_get_fd() function.
  *
  * @param[in]  ch    channel to close (0-15)
  */
-void pipe_client_close_channel(int ch);
+void pipe_client_close(int ch);
 
 
 /**
@@ -483,18 +423,6 @@ void pipe_client_close_all(void);
 
 
 
-/**
- * @brief      Requests up to buf_len bytes from the server's info pipe
- *             and stores it in buf.
- *
- * @param[in]  ch       channel to recieve from
- * @param      buf      The buffer
- * @param[in]  buf_len  The buffer length
- *
- * @return     number of bytes read or -1 on failure
- */
-__attribute__((deprecated("\nplease use pipe_get_info_struct() or pipe_get_info_json() instead")))
-int pipe_client_get_info_string(int ch, char* buf, int buf_len);
 
 
 #ifdef __cplusplus

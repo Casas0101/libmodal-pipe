@@ -46,10 +46,6 @@
 #include <modal_json.h>
 
 #include <modal_pipe_server.h>
-
-// only for pipe_client_construct_full_path, TODO remove this and put that
-// function in misc.c perhaps?
-#include <modal_pipe_client.h>
 #include "misc.h"
 
 // shorten these names to improve code readability
@@ -240,7 +236,7 @@ static cJSON* _make_new_cjson_from_info(pipe_info_t info)
 }
 
 
-int pipe_server_create_pipe(int ch, pipe_info_t info, int flags)
+int pipe_server_create(int ch, pipe_info_t info, int flags)
 {
 	// sanity checks
 	if(ch<0 || ch>=N_CH){
@@ -254,7 +250,7 @@ int pipe_server_create_pipe(int ch, pipe_info_t info, int flags)
 
 	// clean up the pipe path location in case the user messed it up
 	char dir[MODAL_PIPE_MAX_DIR_LEN];
-	if(pipe_client_construct_full_path(info.location, dir)<0){
+	if(pipe_expand_location_string(info.location, dir)<0){
 		fprintf(stderr, "ERROR in %s, invalid pipe location: %s\n", __FUNCTION__, info.location);
 		return -1;
 	}
@@ -338,7 +334,7 @@ int pipe_server_create_pipe(int ch, pipe_info_t info, int flags)
 	// make the request pipe
 	if(mkfifo(c[ch].request_path, 0666)){
 		if(errno!=EEXIST){
-			perror("Error in pipe_server_init_channel calling mkfifo");
+			perror("Error in pipe_server_create calling mkfifo");
 			_wipe_channel(ch);
 			pthread_mutex_unlock(&mtx[ch]);
 			return -1;
@@ -348,7 +344,7 @@ int pipe_server_create_pipe(int ch, pipe_info_t info, int flags)
 	// so open read-write to avoid this even though we don't write to it
 	c[ch].request_fd = open(c[ch].request_path, O_RDWR);
 	if(c[ch].request_fd<0){
-		perror("Error in pipe_server_init_channel opening request path");
+		perror("Error in pipe_server_create opening request path");
 		_wipe_channel(ch);
 		pthread_mutex_unlock(&mtx[ch]);
 		return -1;
@@ -363,7 +359,7 @@ int pipe_server_create_pipe(int ch, pipe_info_t info, int flags)
 		if(mkfifo(c[ch].control_path, 0666)){
 			// if it already exists then don't worry
 			if(errno!=EEXIST){
-				perror("Error in pipe_server_init_channel calling mkfifo");
+				perror("Error in pipe_server_create calling mkfifo");
 				_wipe_channel(ch);
 				pthread_mutex_unlock(&mtx[ch]);
 				return -1;
@@ -373,7 +369,7 @@ int pipe_server_create_pipe(int ch, pipe_info_t info, int flags)
 		// so open read-write to avoid this even though we don't write to it
 		c[ch].control_fd = open(c[ch].control_path, O_RDWR);
 		if(c[ch].control_fd<0){
-			perror("Error in pipe_server_init_channel opening control path");
+			perror("Error in pipe_server_create opening control path");
 			_wipe_channel(ch);
 			pthread_mutex_unlock(&mtx[ch]);
 			return -1;
@@ -389,7 +385,7 @@ int pipe_server_create_pipe(int ch, pipe_info_t info, int flags)
 		if(mkfifo(c[ch].info_path, 0666)){
 			// if it already exists then don't worry
 			if(errno!=EEXIST){
-				perror("Error in pipe_server_init_channel calling mkfifo");
+				perror("Error in pipe_server_create calling mkfifo");
 				_wipe_channel(ch);
 				pthread_mutex_unlock(&mtx[ch]);
 				return -1;
@@ -1017,7 +1013,7 @@ char* pipe_server_get_client_name_from_id(int ch, int client_id)
 }
 
 
-void pipe_server_close_channel(int ch)
+void pipe_server_close(int ch)
 {
 	// sanity checks
 	if(ch<0 || ch>=N_CH){
@@ -1102,7 +1098,7 @@ void pipe_server_close_channel(int ch)
 
 void pipe_server_close_all(void)
 {
-	for(int i=0; i<N_CH; i++) pipe_server_close_channel(i);
+	for(int i=0; i<N_CH; i++) pipe_server_close(i);
 	return;
 }
 
@@ -1115,6 +1111,13 @@ void pipe_server_close_all_channels(void)
 	return;
 }
 
+// DEPRECATED
+void pipe_server_close_channel(int ch)
+{
+	pipe_server_close(ch);
+	return;
+}
+
 
 // DEPRECATED FUNCTION
 int pipe_server_init_channel(int ch, const char* topic, int flags)
@@ -1123,7 +1126,7 @@ int pipe_server_init_channel(int ch, const char* topic, int flags)
 
 	// clean up the pipe path location in case the user messed it up
 	char dir[MODAL_PIPE_MAX_DIR_LEN];
-	if(pipe_client_construct_full_path((char*)topic, dir)<0){
+	if(pipe_expand_location_string((char*)topic, dir)<0){
 		fprintf(stderr, "ERROR in %s, invalid pipe location: %s\n", __FUNCTION__, info.location);
 		return -1;
 	}
@@ -1144,7 +1147,7 @@ int pipe_server_init_channel(int ch, const char* topic, int flags)
 		info.name[dirlen-start-1] = 0;
 	}
 
-	return pipe_server_create_pipe(ch, info, flags);
+	return pipe_server_create(ch, info, flags);
 }
 
 

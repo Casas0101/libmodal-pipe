@@ -41,7 +41,7 @@
 
 
 // this is the directory used by the voxl-hello-server for named pipes
-#define PIPE_DIR	(MODAL_PIPE_DEFAULT_BASE_DIR "hello/")
+#define PIPE_NAME	"hello"
 
 // you may need a larger buffer for your application!
 #define PIPE_READ_BUF_SIZE	1024
@@ -90,19 +90,16 @@ static void _connect_cb(int ch, __attribute__((unused)) void* context)
 	ret = pipe_client_send_control_cmd(0, "hello from client!");
 	if(ret<0){
 		fprintf(stderr, "failed to send control command to server\n");
-		pipe_client_print_error(ret);
+		pipe_print_error(ret);
 	}
 
-	// read info pipe from server (for fun).
-	// not all servers will have an info pipe, it's optional
-	char info_buffer[256];
-	ret = pipe_client_get_info_string(0, info_buffer, 256);
-	if(ret<0){
-		fprintf(stderr, "failed to read info from server\n");
-		pipe_client_print_error(ret);
+	// now we are connected and before we read data,
+	// check that the type is correct!!!
+	if(!pipe_is_type(PIPE_NAME, "text")){
+		fprintf(stderr, "ERROR, pipe is not of type \"text\"\n");
+		main_running = 0;
 		return;
 	}
-	printf("Server info: \"%s\"\n", info_buffer);
 
 	return;
 }
@@ -168,12 +165,15 @@ int main(int argc, char* argv[])
 	main_running = 1;
 
 	// for this test we will use the simple helper with optional debug mode
-	int flags 						= EN_PIPE_CLIENT_SIMPLE_HELPER;
-	if(en_debug)			flags  |= EN_PIPE_CLIENT_DEBUG_PRINTS;
+	int flags 						= CLIENT_FLAG_EN_SIMPLE_HELPER;
+	if(en_debug)			flags  |= CLIENT_FLAG_EN_DEBUG_PRINTS;
 
 	// enable auto reconnect flag if requested
-	if(en_auto_reconnect){
-		flags  |= EN_PIPE_CLIENT_AUTO_RECONNECT;
+	if(!en_auto_reconnect){
+		flags  |= CLIENT_FLAG_DISABLE_AUTO_RECONNECT;
+	}
+	else{
+		// in auto-reconnect mode, tell the user we are waiting
 		printf("waiting for server\n");
 	}
 
@@ -185,12 +185,12 @@ int main(int argc, char* argv[])
 
 	// init connection to server. In auto-reconnect mode this will "succeed"
 	// even if the server is offline, but it will connect later on automatically
-	ret = pipe_client_init_channel(0, PIPE_DIR, CLIENT_NAME, flags, PIPE_READ_BUF_SIZE);
+	ret = pipe_client_connect(0, PIPE_NAME, CLIENT_NAME, flags, PIPE_READ_BUF_SIZE);
 
 	// check for success
 	if(ret){
 		fprintf(stderr, "ERROR opening channel:\n");
-		pipe_client_print_error(ret);
+		pipe_print_error(ret);
 		if(ret==PIPE_ERROR_SERVER_NOT_AVAILABLE){
 			fprintf(stderr, "make sure to start modal-hello-server first!\n");
 		}
