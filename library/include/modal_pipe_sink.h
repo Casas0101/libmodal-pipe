@@ -39,14 +39,14 @@ extern "C" {
 #endif
 
 #include <modal_pipe_common.h>
-
+#include <modal_pipe_deprecated.h>
 
 // Sensible limit on the number sinks a process can create
 #define PIPE_SINK_MAX_CHANNELS	16
 
-// Flags that can be passed to pipe_sink_init_channel()
-#define EN_PIPE_SINK_SIMPLE_HELPER		(1<<0) // must provide a buffer length on init
-#define EN_PIPE_SINK_DEBUG_PRINTS		(1<<1)
+// Flags that can be passed to pipe_sink_create()
+#define SINK_FLAG_EN_SIMPLE_HELPER		(1<<0) // must provide a buffer length on init
+#define SINK_FLAG_EN_DEBUG_PRINTS		(1<<1)
 
 /**
  * @brief      Creates a new named pipe at the specified path to act as a sink
@@ -57,7 +57,7 @@ extern "C" {
  *             thread.
  *
  *             The easiest way to get data is to enable the helper read thread
- *             by setting the EN_PIPE_SINK_SIMPLE_HELPER bit in the flags
+ *             by setting the SINK_FLAG_EN_SIMPLE_HELPER bit in the flags
  *             argument. This thread will be started in the background by this
  *             function and will sit in a blocking read loop until the user
  *             calls pipe_sink_close_channel() or pipe_sink_close_all(). Each
@@ -81,7 +81,7 @@ extern "C" {
  *
  * @return     0 on success, -1 on failure
  */
-int pipe_sink_init_channel(int ch, char* path, int flags, int buf_len);
+int pipe_sink_create(int ch, char* path, int flags, int buf_len);
 
 
 /**
@@ -136,7 +136,7 @@ int pipe_sink_get_fd(int ch);
  *
  * @param[in]  ch    channel to close
  */
-void pipe_sink_close_channel(int ch);
+void pipe_sink_close(int ch);
 
 
 /**

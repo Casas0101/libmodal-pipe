@@ -207,7 +207,7 @@ int main(int argc, char* argv[])
 			int n = pipe_server_get_num_clients(0);
 			printf("sending \"%s\" to %d connected clients\n", str, n);
 		}
-		pipe_server_send_to_channel(0, str, len+1);
+		pipe_server_write(0, str, len+1);
 
 		// run about 1hz
 		usleep(1000000);

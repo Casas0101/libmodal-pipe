@@ -1,8 +1,11 @@
 2.0.0
     * add in mavlink headers for convenience
+    * new mavlink validate helper and recommended pipe sizes
+    * default pipe size added (1M)
     * use libmodal_json for pipe information
     * add a standard info file for every pipe
-    * new API for servers to create a new pipe
+    * refresh client server and sink APIs to be consistent
+    * new functions to check status and info of pipes
 1.8.1
     * improve robustness when servers publish infrequently
     * improve robustness when servers crash and don't clean up

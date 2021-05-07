@@ -51,7 +51,7 @@ extern "C" {
 // Flags parsed to pipe_server_init_channel() to control behavior.
 #define SERVER_FLAG_EN_CONTROL_PIPE		(1<<0)
 #define SERVER_FLAG_EN_DEBUG_PRINTS		(1<<1)
-#define SERVER_FLAG_EN_INFO_PIPE		(1<<2) // Deprecated! info is always on now
+//#define SERVER_FLAG_EN_INFO_PIPE		(1<<2) // moved to deprecated.h, don't use bit 2 anymore!!!!!
 
 // Possible states for a client
 #define	CLIENT_UNINITIALIZED	0	// client doesnt exist yet, no request has been made.
@@ -197,7 +197,7 @@ void pipe_server_close_all(void);
  *
  * @return     0 on success, -1 on failure
  */
-int pipe_server_send_to_channel(int ch, char* data, int bytes);
+int pipe_server_write(int ch, char* data, int bytes);
 
 
 /**
@@ -224,7 +224,7 @@ int pipe_server_send_to_channel(int ch, char* data, int bytes);
  *
  * @return     0 on success, -1 on failure
  */
-int pipe_server_send_camera_frame_to_channel(int ch, camera_image_metadata_t meta, char* data);
+int pipe_server_write_camera_frame(int ch, camera_image_metadata_t meta, char* data);
 
 
 /**
@@ -260,7 +260,7 @@ int pipe_server_send_camera_frame_to_channel(int ch, camera_image_metadata_t met
  *
  * @return     0 on success, -1 on failure
  */
-int pipe_server_send_stereo_frame_to_channel(int ch, camera_image_metadata_t meta, char* left, char* right);
+int pipe_server_write_stereo_frame(int ch, camera_image_metadata_t meta, char* left, char* right);
 
 
 /**
@@ -280,7 +280,7 @@ int pipe_server_send_stereo_frame_to_channel(int ch, camera_image_metadata_t met
  *
  * @return     0 on success, -1 on failure
  */
-int pipe_server_send_point_cloud_to_channel(int ch, point_cloud_metadata_t meta, float* data);
+int pipe_server_write_point_cloud(int ch, point_cloud_metadata_t meta, void* data);
 
 
 /**
@@ -500,7 +500,8 @@ int pipe_server_set_pipe_size(int ch, int client_id, int size_bytes);
 
 
 /**
- * @brief      send data to just one specified client in one channel
+ * @brief      send data to just one specified client instead of to every client
+ *             connected to the pipe
  *
  * @param[in]  ch         channel to send to
  * @param[in]  client_id  client to send to
@@ -509,7 +510,7 @@ int pipe_server_set_pipe_size(int ch, int client_id, int size_bytes);
  *
  * @return     0 on success, -1 on failure
  */
-int pipe_server_send_to_client(int ch, int client_id, char* data, int bytes);
+int pipe_server_write_to_client(int ch, int client_id, char* data, int bytes);
 
 
 /**

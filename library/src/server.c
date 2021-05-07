@@ -731,7 +731,7 @@ int pipe_server_set_disconnect_cb(int ch, server_disconnect_cb* cb, void* contex
 }
 
 
-int pipe_server_send_to_channel(int ch, char* data, int bytes)
+int pipe_server_write(int ch, char* data, int bytes)
 {
 	if(ch<0 || ch>=N_CH){
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
@@ -743,13 +743,13 @@ int pipe_server_send_to_channel(int ch, char* data, int bytes)
 	}
 	// go through all clients, some may be disconnected, and that's okay.
 	for(int i=0; i<c[ch].n_clients; i++){
-		pipe_server_send_to_client(ch, i, data, bytes);
+		pipe_server_write_to_client(ch, i, data, bytes);
 	}
 	return 0;
 }
 
 
-int pipe_server_send_to_client(int ch, int client_id, char* data, int bytes)
+int pipe_server_write_to_client(int ch, int client_id, char* data, int bytes)
 {
 	// sanity checks
 	if(ch<0 || ch>=N_CH){
@@ -824,7 +824,7 @@ int pipe_server_send_to_client(int ch, int client_id, char* data, int bytes)
 }
 
 
-int pipe_server_send_camera_frame_to_channel(int ch, camera_image_metadata_t meta, char* data)
+int pipe_server_write_camera_frame(int ch, camera_image_metadata_t meta, char* data)
 {
 	// sanity checks
 	if(ch<0 || ch>=N_CH){
@@ -846,17 +846,17 @@ int pipe_server_send_camera_frame_to_channel(int ch, camera_image_metadata_t met
 	// go through all clients, some may be disconnected, and that's okay.
 	for(int i=0; i<c[ch].n_clients; i++){
 		// first try writing metadata
-		int ret = pipe_server_send_to_client(ch, i, (char*)&meta, sizeof(camera_image_metadata_t));
+		int ret = pipe_server_write_to_client(ch, i, (char*)&meta, sizeof(camera_image_metadata_t));
 		// only write the camera frame if the metadata succeeded
 		if(ret==0){
-			pipe_server_send_to_client(ch, i, data, meta.size_bytes);
+			pipe_server_write_to_client(ch, i, data, meta.size_bytes);
 		}
 	}
 	return 0;
 }
 
 
-int pipe_server_send_stereo_frame_to_channel(int ch, camera_image_metadata_t meta, char* left, char* right)
+int pipe_server_write_stereo_frame(int ch, camera_image_metadata_t meta, char* left, char* right)
 {
 	// sanity checks
 	if(ch<0 || ch>=N_CH){
@@ -886,21 +886,21 @@ int pipe_server_send_stereo_frame_to_channel(int ch, camera_image_metadata_t met
 	// go through all clients, some may be disconnected, and that's okay.
 	for(int i=0; i<c[ch].n_clients; i++){
 		// first try writing metadata
-		int ret = pipe_server_send_to_client(ch, i, (char*)&meta, sizeof(camera_image_metadata_t));
+		int ret = pipe_server_write_to_client(ch, i, (char*)&meta, sizeof(camera_image_metadata_t));
 		// only write the camera frame if the metadata succeeded
 		if(ret==0){
-			ret = pipe_server_send_to_client(ch, i, left, meta.size_bytes);
+			ret = pipe_server_write_to_client(ch, i, left, meta.size_bytes);
 		}
 		// only write the right camera frame if the left succeeded
 		if(ret==0){
-			ret = pipe_server_send_to_client(ch, i, right, meta.size_bytes);
+			ret = pipe_server_write_to_client(ch, i, right, meta.size_bytes);
 		}
 	}
 	return 0;
 }
 
 
-int pipe_server_send_point_cloud_to_channel(int ch, point_cloud_metadata_t meta, float* data)
+int pipe_server_write_point_cloud(int ch, point_cloud_metadata_t meta, void* data)
 {
 	// sanity checks
 	if(ch<0 || ch>=N_CH){
@@ -915,13 +915,19 @@ int pipe_server_send_point_cloud_to_channel(int ch, point_cloud_metadata_t meta,
 	// set the magic number so the user doesn't have to
 	meta.magic_number = POINT_CLOUD_MAGIC_NUMBER;
 
+	int size_bytes = pipe_point_cloud_meta_to_size_bytes(meta);
+	if(size_bytes<0){
+		fprintf(stderr, "ERROR in %s, bad metadata\n", __FUNCTION__);
+		return -1;
+	}
+
 	// go through all clients, some may be disconnected, and that's okay.
 	for(int i=0; i<c[ch].n_clients; i++){
 		// first try writing metadata
-		int ret = pipe_server_send_to_client(ch, i, (char*)&meta, sizeof(point_cloud_metadata_t));
+		int ret = pipe_server_write_to_client(ch, i, (char*)&meta, sizeof(point_cloud_metadata_t));
 		// only write the points if the metadata succeeded and more than 1 point is present
 		if(ret==0 && meta.n_points>0){
-			pipe_server_send_to_client(ch, i, (char*)data, 3*sizeof(float)*meta.n_points);
+			pipe_server_write_to_client(ch, i, (char*)data, size_bytes);
 		}
 	}
 	return 0;
@@ -1103,8 +1109,11 @@ void pipe_server_close_all(void)
 }
 
 
-// deprecated, please use pipe_server_close_all() instead
-// changed to match the naming convention of the client function because OCD
+////////////////////////////////////////////////////////////////////////////////
+// DEPRECATED FUNCTIONS
+////////////////////////////////////////////////////////////////////////////////
+
+// DEPRECATED
 void pipe_server_close_all_channels(void)
 {
 	pipe_server_close_all();
@@ -1118,8 +1127,7 @@ void pipe_server_close_channel(int ch)
 	return;
 }
 
-
-// DEPRECATED FUNCTION
+// DEPRECATED
 int pipe_server_init_channel(int ch, const char* topic, int flags)
 {
 	pipe_info_t info = PIPE_INFO_INITIALIZER;
@@ -1149,5 +1157,36 @@ int pipe_server_init_channel(int ch, const char* topic, int flags)
 
 	return pipe_server_create(ch, info, flags);
 }
+
+
+// DEPRECATED
+int pipe_server_send_to_channel(int ch, char* data, int bytes){
+	return pipe_server_write(ch, data, bytes);
+}
+
+// DEPRECATED
+int pipe_server_send_camera_frame_to_channel(int ch, camera_image_metadata_t meta, char* data)
+{
+	return pipe_server_write_camera_frame(ch, meta, data);
+}
+
+// DEPRECATED
+int pipe_server_send_stereo_frame_to_channel(int ch, camera_image_metadata_t meta, char* left, char* right)
+{
+	return pipe_server_write_stereo_frame(ch, meta, left, right);
+}
+
+// DEPRECATED
+int pipe_server_send_point_cloud_to_channel(int ch, point_cloud_metadata_t meta, float* data)
+{
+	return pipe_server_write_point_cloud(ch, meta, data);
+}
+
+// DEPRECATED
+int pipe_server_send_to_client(int ch, int client_id, char* data, int bytes)
+{
+	return pipe_server_write_to_client(ch, client_id, data, bytes);
+}
+
 
 

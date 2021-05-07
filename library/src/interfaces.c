@@ -34,10 +34,10 @@
 
 #include <stdio.h>
 #include <modal_pipe_interfaces.h>
+#include <modal_pipe_deprecated.h>
 
 
-
-apriltag_data_t* modal_apriltag_validate_pipe_data(char* data, int bytes, int* n_packets)
+apriltag_data_t* pipe_validate_apriltag_data_t(char* data, int bytes, int* n_packets)
 {
 	// cast raw data from buffer to an vio_data_t array so we can read data
 	// without memcpy. Also write out packets read as 0 until we validate data.
@@ -80,9 +80,7 @@ apriltag_data_t* modal_apriltag_validate_pipe_data(char* data, int bytes, int* n
 }
 
 
-
-
-const char* modal_image_format_name(int i)
+const char* pipe_image_format_to_sring(int i)
 {
 	switch(i){
 		case IMAGE_FORMAT_RAW8:
@@ -114,7 +112,8 @@ const char* modal_image_format_name(int i)
 	}
 }
 
-tof_data_t* modal_tof_validate_pipe_data(char* data, int bytes, int* n_packets)
+
+tof_data_t* pipe_validate_tof_data_t(char* data, int bytes, int* n_packets)
 {
 	// cast raw data from buffer to an tof_data_t array so we can read data
 	// without memcpy. Also write out packets read as 0 until we validate data.
@@ -157,7 +156,7 @@ tof_data_t* modal_tof_validate_pipe_data(char* data, int bytes, int* n_packets)
 }
 
 
-imu_data_t* modal_imu_validate_pipe_data(char* data, int bytes, int* n_packets)
+imu_data_t* pipe_validate_imu_data_t(char* data, int bytes, int* n_packets)
 {
 	// cast raw data from buffer to an imu_data_t array so we can read data
 	// without memcpy. Also write out packets read as 0 until we validate data.
@@ -200,11 +199,73 @@ imu_data_t* modal_imu_validate_pipe_data(char* data, int bytes, int* n_packets)
 }
 
 
+int pipe_point_cloud_meta_to_size_bytes(point_cloud_metadata_t meta)
+{
+	if(meta.format==POINT_CLOUD_FORMAT_FLOAT_XYZ){
+		return meta.n_points * 3 * sizeof(float);
+	}
+	if(meta.format==POINT_CLOUD_FORMAT_FLOAT_XYZC){
+		return meta.n_points * 4 * sizeof(float);
+	}
+	if(meta.format==POINT_CLOUD_FORMAT_FLOAT_XYZRGB){
+		return meta.n_points * ((3 * sizeof(float)) + 3);
+	}
+	if(meta.format==POINT_CLOUD_FORMAT_FLOAT_XYZCRGB){
+		return meta.n_points * ((4 * sizeof(float)) + 3);
+	}
+
+	fprintf(stderr, "ERROR in %s, invalid point cloud format: %d\n", __FUNCTION__, meta.format);
+	return -1;
+}
 
 
 
+mavlink_message_t* pipe_validate_mavlink_message_t(char* data, int bytes, int* n_packets)
+{
+	// cast raw data from buffer to an vio_data_t array so we can read data
+	// without memcpy. Also write out packets read as 0 until we validate data.
+	mavlink_message_t* new_ptr = (mavlink_message_t*) data;
+	*n_packets = 0;
 
-pose_4dof_t* modal_pose_4dof_validate_pipe_data(char* data, int bytes, int* n_packets)
+	// basic sanity checks
+	if(bytes<0){
+		fprintf(stderr, "ERROR validating mavlink_message_t data received through pipe: number of bytes = %d\n", bytes);
+		return NULL;
+	}
+	if(data==NULL){
+		fprintf(stderr, "ERROR validating mavlink_message_t data received through pipe: got NULL data pointer\n");
+		return NULL;
+	}
+	if(bytes%sizeof(mavlink_message_t)){
+		fprintf(stderr, "ERROR validating mavlink_message_t data received through pipe: read partial packet\n");
+		fprintf(stderr, "read %d bytes, but it should be a multiple of %zu\n", bytes, sizeof(pose_4dof_t));
+		return NULL;
+	}
+
+	// calculate number of packets locally until we validate each packet
+	int n_packets_tmp = bytes/sizeof(mavlink_message_t);
+
+	// check if any packets failed the magic number check
+	int i, n_failed = 0;
+	for(i=0;i<n_packets_tmp;i++){
+		if(new_ptr[i].magic != MAVLINK_STX){
+			n_failed++;
+		}
+	}
+	if(n_failed>0){
+		fprintf(stderr, "ERROR validating mavlink_message_t data received through pipe: %d of %d packets failed\n", n_failed, n_packets_tmp);
+		return NULL;
+	}
+
+	// if we get here, all good. Write out the number of packets read and return
+	// the new cast pointer. It's the same pointer the user provided but cast to
+	// the right type for simplicity and easy of use.
+	*n_packets = n_packets_tmp;
+	return new_ptr;
+}
+
+
+pose_4dof_t* pipe_validate_pose_4dof_t(char* data, int bytes, int* n_packets)
 {
 	// cast raw data from buffer to an vio_data_t array so we can read data
 	// without memcpy. Also write out packets read as 0 until we validate data.
@@ -247,9 +308,7 @@ pose_4dof_t* modal_pose_4dof_validate_pipe_data(char* data, int bytes, int* n_pa
 }
 
 
-
-
-pose_vel_6dof_t* modal_pose_vel_6dof_validate_pipe_data(char* data, int bytes, int* n_packets)
+pose_vel_6dof_t* pipe_validate_pose_vel_6dof_t(char* data, int bytes, int* n_packets)
 {
 	// cast raw data from buffer to an vio_data_t array so we can read data
 	// without memcpy. Also write out packets read as 0 until we validate data.
@@ -292,8 +351,7 @@ pose_vel_6dof_t* modal_pose_vel_6dof_validate_pipe_data(char* data, int bytes, i
 }
 
 
-
-vio_data_t* modal_vio_validate_pipe_data(char* data, int bytes, int* n_packets)
+vio_data_t* pipe_validate_vio_data_t(char* data, int bytes, int* n_packets)
 {
 	// cast raw data from buffer to an vio_data_t array so we can read data
 	// without memcpy. Also write out packets read as 0 until we validate data.
@@ -335,7 +393,8 @@ vio_data_t* modal_vio_validate_pipe_data(char* data, int bytes, int* n_packets)
 	return new_ptr;
 }
 
-void modal_vio_print_state(int s)
+
+void pipe_print_vio_state(int s)
 {
 	if     (s == VIO_STATE_FAILED)          printf("FAIL");
 	else if(s == VIO_STATE_INITIALIZING)    printf("INIT");
@@ -344,7 +403,8 @@ void modal_vio_print_state(int s)
 	return;
 }
 
-void modal_vio_print_error_code(int e)
+
+void pipe_print_vio_error(int e)
 {
 	if(e & ERROR_CODE_COVARIANCE)     printf("COV_ERROR ");
 	if(e & ERROR_CODE_IMU_OOB)        printf("IMU_OOB ");
@@ -367,6 +427,62 @@ void modal_vio_print_error_code(int e)
 	if(e & ERROR_CODE_CAM_BAD_RES)    printf("CAM_BAD_RES ");
 	if(e & ERROR_CODE_CAM_BAD_FORMAT) printf("CAM_BAD_FORMAT ");
 	return;
+}
+
+
+
+// DEPRECATED
+apriltag_data_t* modal_apriltag_validate_pipe_data(char* data, int bytes, int* n_packets)
+{
+	return pipe_validate_apriltag_data_t(data, bytes, n_packets);
+}
+
+// DEPRECATED
+const char* modal_image_format_name(int i)
+{
+	return pipe_image_format_to_sring(i);
+}
+
+// DEPRECATED
+tof_data_t* modal_tof_validate_pipe_data(char* data, int bytes, int* n_packets)
+{
+	return pipe_validate_tof_data_t(data, bytes, n_packets);
+}
+
+// DEPRECATED
+imu_data_t* modal_imu_validate_pipe_data(char* data, int bytes, int* n_packets)
+{
+	return pipe_validate_imu_data_t(data, bytes, n_packets);
+}
+
+// DEPRECATED
+pose_4dof_t* modal_pose_4dof_validate_pipe_data(char* data, int bytes, int* n_packets)
+{
+	return pipe_validate_pose_4dof_t(data, bytes, n_packets);
+}
+
+// DEPRECATED
+pose_vel_6dof_t* modal_pose_vel_6dof_validate_pipe_data(char* data, int bytes, int* n_packets)
+{
+	return pipe_validate_pose_vel_6dof_t(data, bytes, n_packets);
+}
+
+// DEPRECATED
+vio_data_t* modal_vio_validate_pipe_data(char* data, int bytes, int* n_packets)
+{
+	return pipe_validate_vio_data_t(data, bytes, n_packets);
+}
+
+// DEPRECATED
+void modal_vio_print_state(int s)
+{
+	return pipe_print_vio_state(s);
+}
+
+// DEPRECATED
+void modal_vio_print_error_code(int e)
+{
+	return pipe_print_vio_error(e);
 }
 
 

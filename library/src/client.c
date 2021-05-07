@@ -270,7 +270,10 @@ static int _check_point_meta(int ch, point_cloud_metadata_t meta, int* bytes_to_
 
 	// next to allocate or reallocate the read buffer if necessary, see how many
 	// bytes we need to fit in the point cloud
-	int size_bytes = meta.n_points * 3 * sizeof(float);
+	int size_bytes = pipe_point_cloud_meta_to_size_bytes(meta);
+	if(size_bytes<0){
+		return -1;
+	}
 
 	// allocate a buffer if it's not allocated already
 	if(c[ch].buf == NULL){
@@ -516,7 +519,7 @@ static void* _helper_func(void* context)
 			c[ch].camera_cb(ch, cam_meta, c[ch].buf, c[ch].cb_context_camera);
 		}
 		else if(is_point_helper && c[ch].point_cb){
-			c[ch].point_cb(ch, point_meta, (float*)c[ch].buf, c[ch].cb_context_point);
+			c[ch].point_cb(ch, point_meta, (void*)c[ch].buf, c[ch].cb_context_point);
 		}
 
 	} // end of helper while loop!
@@ -533,7 +536,7 @@ static void* _helper_func(void* context)
 
 
 
-int pipe_client_connect(int ch, char* name_or_location, const char* client_name, int flags, int buf_len)
+int pipe_client_open(int ch, char* name_or_location, const char* client_name, int flags, int buf_len)
 {
 	// sanity checks
 	if(ch<0 || ch>=N_CH){
@@ -643,6 +646,37 @@ int pipe_client_connect(int ch, char* name_or_location, const char* client_name,
 	}
 
 	return 0;
+}
+
+int pipe_client_get_info(int ch, pipe_info_t* info)
+{
+	// sanity checks
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
+		return PIPE_ERROR_CHANNEL_OOB;
+	}
+	if(!c[ch].data_fd){
+		fprintf(stderr, "ERROR in %s, channel %d not initialized yet\n", __FUNCTION__, ch);
+		return PIPE_ERROR_NOT_CONNECTED;
+	}
+
+	return pipe_get_info(c[ch].pipe_dir, info);
+}
+
+
+cJSON* pipe_client_get_info_json(int ch)
+{
+	// sanity checks
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
+		return NULL;
+	}
+	if(!c[ch].data_fd){
+		fprintf(stderr, "ERROR in %s, channel %d not initialized yet\n", __FUNCTION__, ch);
+		return NULL;
+	}
+
+	return pipe_get_info_json(c[ch].pipe_dir);
 }
 
 
@@ -1008,7 +1042,7 @@ int pipe_client_construct_full_path(char* in, char* out)
 // DEPRECATED
 int pipe_client_init_channel(int ch, char* name_or_location, const char* client_name, int flags, int buf_len)
 {
-	return pipe_client_connect(ch, name_or_location, client_name, flags, buf_len);
+	return pipe_client_open(ch, name_or_location, client_name, flags, buf_len);
 }
 
 // DEPRECATED

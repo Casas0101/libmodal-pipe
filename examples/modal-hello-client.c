@@ -185,7 +185,7 @@ int main(int argc, char* argv[])
 
 	// init connection to server. In auto-reconnect mode this will "succeed"
 	// even if the server is offline, but it will connect later on automatically
-	ret = pipe_client_connect(0, PIPE_NAME, CLIENT_NAME, flags, PIPE_READ_BUF_SIZE);
+	ret = pipe_client_open(0, PIPE_NAME, CLIENT_NAME, flags, PIPE_READ_BUF_SIZE);
 
 	// check for success
 	if(ret){

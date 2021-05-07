@@ -2,7 +2,15 @@
 # Build lib from all source files
 file(GLOB all_src_files src/*.c)
 add_library(${LIBNAME} SHARED ${all_src_files})
-target_link_libraries(${LIBNAME} LINK_PUBLIC pthread modal_json)
+
+# for VOXL, install 64-bit libraries to lib64, 32-bit libs go in /usr/lib
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^aarch64")
+	target_link_libraries(${LIBNAME} LINK_PUBLIC pthread /usr/lib64/libmodal_json.so)
+else()
+	target_link_libraries(${LIBNAME} LINK_PUBLIC pthread modal_json)
+endif()
+
+
 target_include_directories(${LIBNAME} PUBLIC include )
 target_include_directories(${LIBNAME} PUBLIC .) # for mavlink folder
 

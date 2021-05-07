@@ -43,7 +43,6 @@ extern "C" {
 #include <mavlink/c_library_v2/common/mavlink.h>
 
 
-
 ////////////////////////////////////////////////////////////////////////////////
 // Apriltag Detection
 ////////////////////////////////////////////////////////////////////////////////
@@ -81,7 +80,7 @@ typedef struct apriltag_data_t{
  *
  *             However, this does mean the user should finish processing this
  *             data before returning the pipe data callback which triggers a new
- *             read() of the data pipe.
+ *             read() from the pipe.
  *
  * @param[in]  data       pointer to pipe read data buffer
  * @param[in]  bytes      number of bytes read into that buffer
@@ -91,7 +90,7 @@ typedef struct apriltag_data_t{
  *             cast to an apriltag_data_t* struct for convenience. If there was an
  *             error then NULL is returned and n_packets is set to 0
  */
-apriltag_data_t* modal_apriltag_validate_pipe_data(char* data, int bytes, int* n_packets);
+apriltag_data_t* pipe_validate_apriltag_data_t(char* data, int bytes, int* n_packets);
 
 
 
@@ -146,20 +145,6 @@ typedef struct camera_image_metadata_t
 } __attribute__((packed)) camera_image_metadata_t;
 
 
-
-/**
- * Send this packet to a camera server's control pipe to manually set the gain
- * and exposure if you are doing your own custom autoexposure.
- */
-typedef struct set_camera_exposure_gain_packet_t
-{
-	uint32_t magic_number;	///< set to CAMERA_MAGIC_NUMBER
-	uint32_t exposure_ns;	///< desired exposure time in nanoseconds
-	int16_t gain;			///< ISO gain (100 200 400..) nearest valid value will be used
-} __attribute__((packed)) set_camera_exposure_gain_packet_t;
-
-
-
 /**
  * @brief      convert an image format id number to string
  *
@@ -169,7 +154,7 @@ typedef struct set_camera_exposure_gain_packet_t
  *
  * @return     const char8 string of the format
  */
-const char* modal_image_format_name(int i);
+const char* pipe_image_format_to_sring(int i);
 
 
 
@@ -242,7 +227,7 @@ typedef struct tof_data_t{
  *
  *             However, this does mean the user should finish processing this
  *             data before returning the pipe data callback which triggers a new
- *             read() of the data pipe.
+ *             read() from the pipe.
  *
  * @param[in]  data       pointer to pipe read data buffer
  * @param[in]  bytes      number of bytes read into that buffer
@@ -252,7 +237,7 @@ typedef struct tof_data_t{
  *             cast to an pose_4dof_t* struct for convenience. If there was an
  *             error then NULL is returned and n_packets is set to 0
  */
-tof_data_t* modal_tof_validate_pipe_data(char* data, int bytes, int* n_packets);
+tof_data_t* pipe_validate_tof_data_t(char* data, int bytes, int* n_packets);
 
 
 
@@ -328,7 +313,7 @@ typedef struct imu_data_t{
  *
  *             However, this does mean the user should finish processing this
  *             data before returning the pipe data callback which triggers a new
- *             read() of the data pipe.
+ *             read() from the pipe.
  *
  * @param[in]  data       pointer to pipe read data buffer
  * @param[in]  bytes      number of bytes read into that buffer
@@ -338,7 +323,7 @@ typedef struct imu_data_t{
  *             cast to an imu_data_t* struct for convenience. If there was an
  *             error then NULL is returned and n_packets is set to 0
  */
-imu_data_t* modal_imu_validate_pipe_data(char* data, int bytes, int* n_packets);
+imu_data_t* pipe_validate_imu_data_t(char* data, int bytes, int* n_packets);
 
 
 
@@ -371,21 +356,101 @@ imu_data_t* modal_imu_validate_pipe_data(char* data, int bytes, int* n_packets);
  */
 #define POINT_CLOUD_MAGIC_NUMBER (0x564F584C)
 
+#define POINT_CLOUD_FORMAT_FLOAT_XYZ		0	// 12-bytes per point, float, XYZ order
+#define POINT_CLOUD_FORMAT_FLOAT_XYZC		1	// 16-bytes per point, float, XYZ followed by confidence float
+#define POINT_CLOUD_FORMAT_FLOAT_XYZRGB		2	// 15-bytes per point, float, XYZ followed by 8-bit RGB
+#define POINT_CLOUD_FORMAT_FLOAT_XYZCRGB	3	// 19-bytes per point, float, XYZ followed by confidence float and 8-bit RGB
 
 
 typedef struct point_cloud_metadata_t{
 	uint32_t magic_number;		///< Unique 32-bit number used to signal the beginning of a packet while parsing a data stream.
 	int64_t  timestamp_ns;		///< timestamp in nanoseconds
 	uint32_t n_points;			///< number of points following the metadata struct
-	uint32_t reserved;			///< reserved for future use
+	uint32_t format;			///< point cloud format
 } __attribute__((packed)) point_cloud_metadata_t;
 
 
 
+/**
+ * @brief      return the expected number of bytes of point cloud data that
+ *             should follow a metadata struct in the stream.
+ *
+ *             different point cloud formats take up different numbers of bytes.
+ *             For a metadata struct containing the number of bytes and format,
+ *             this returns how many bytes are to be expects.
+ *
+ * @param[in]  meta  The metadata struct
+ *
+ * @return     expected number of bytes or -1 on error or invalid metadata
+ *             struct.
+ */
+int pipe_point_cloud_meta_to_size_bytes(point_cloud_metadata_t meta);
 
 
 
+////////////////////////////////////////////////////////////////////////////////
+// mavlink_message_t
+//
+// Functions to interface with a stream of mavlink_message_t structs. Much like
+// our own data structs, mavlink_message_t structs are of a fixed length and
+// contain a magic number. Therefore they can be send neatly over a pipe.
+//
+// While it is possible to send a normal encoded mavlink stream over a pipe,
+// this is much easier and saves the CPU from needing to pack/unpack/checksum
+// the stream and is therefore more efficient and easier to read. Afterall,
+// programs only want access to the final mavlink_message_t in the end. The
+// unpacking and decoding of mavlink messages from PX4 is accelerated on the
+// SDSP on VOXL already. In userspace land we just send the final
+// mavlink_message_t around via pipes.
+////////////////////////////////////////////////////////////////////////////////
 
+/**
+ * You don't have to use this read buffer size, but it is HIGHLY recommended to
+ * use a multiple of the packet size so that you never read a partial packet
+ * which would throw the reader out of sync. Here we use 56 packets which is
+ * perhaps more than necessary but only takes a little under 4 pages of memory
+ * which is minimal.
+ *
+ * mavlink_message_t structs are 291 bytes long
+ *
+ * Note this is NOT the size of the pipe which can hold much more. This is just
+ * the read buffer size allocated on the heap into which data from the pipe is
+ * read.
+ */
+#define MAVLINK_MESSAGE_T_RECOMMENDED_READ_BUF_SIZE	(sizeof(mavlink_message_t) * 56)
+
+
+/**
+ * We recommend mavlink servers use the typical 1M pipe size for mavlink which
+ * can contain up to 3603 messages.
+ */
+#define MAVLINK_MESSAGE_T_RECOMMENDED_PIPE_SIZE	(64 * 1024)
+
+
+/**
+ * @brief      Use this to simultaneously validate that the data from a pipe
+ *             contains valid mavlink_message_t data, find the number of valid
+ *             packets contained in a single read from the pipe, and cast the
+ *             raw data buffer as a mavlink_message_t* for easy access.
+ *
+ *             This does NOT copy any data and the user does not need to
+ *             allocate a mavlink_message_t array separate from the pipe read
+ *             buffer. The data can be read straight out of the pipe read
+ *             buffer.
+ *
+ *             However, this does mean the user should finish processing this
+ *             data before returning the pipe data callback which triggers a new
+ *             read() from the pipe.
+ *
+ * @param[in]  data       pointer to pipe read data buffer
+ * @param[in]  bytes      number of bytes read into that buffer
+ * @param[out] n_packets  number of valid imu_data_t packets received
+ *
+ * @return     Returns the same data pointer provided by the first argument, but
+ *             cast to a mavlink_message_t* struct for convenience. If there was
+ *             an error then NULL is returned and n_packets is set to 0
+ */
+mavlink_message_t* pipe_validate_mavlink_message_t(char* data, int bytes, int* n_packets);
 
 
 
@@ -465,7 +530,7 @@ typedef struct pose_4dof_t{
  *
  *             However, this does mean the user should finish processing this
  *             data before returning the pipe data callback which triggers a new
- *             read() of the data pipe.
+ *             read() from the pipe.
  *
  * @param[in]  data       pointer to pipe read data buffer
  * @param[in]  bytes      number of bytes read into that buffer
@@ -475,7 +540,7 @@ typedef struct pose_4dof_t{
  *             cast to an pose_4dof_t* struct for convenience. If there was an
  *             error then NULL is returned and n_packets is set to 0
  */
-pose_4dof_t* modal_pose_4dof_validate_pipe_data(char* data, int bytes, int* n_packets);
+pose_4dof_t* pipe_validate_pose_4dof_t(char* data, int bytes, int* n_packets);
 
 
 
@@ -551,7 +616,7 @@ typedef struct pose_vel_6dof_t{
  *
  *             However, this does mean the user should finish processing this
  *             data before returning the pipe data callback which triggers a new
- *             read() of the data pipe.
+ *             read() from the pipe.
  *
  * @param[in]  data       pointer to pipe read data buffer
  * @param[in]  bytes      number of bytes read into that buffer
@@ -561,7 +626,7 @@ typedef struct pose_vel_6dof_t{
  *             cast to an pose_vel_6dof_t* struct for convenience. If there was an
  *             error then NULL is returned and n_packets is set to 0
  */
-pose_vel_6dof_t* modal_pose_vel_6dof_validate_pipe_data(char* data, int bytes, int* n_packets);
+pose_vel_6dof_t* pipe_validate_pose_vel_6dof_t(char* data, int bytes, int* n_packets);
 
 
 
@@ -749,7 +814,7 @@ typedef struct vio_data_t{
  *
  *             However, this does mean the user should finish processing this
  *             data before returning the pipe data callback which triggers a new
- *             read() of the data pipe.
+ *             read() from the pipe.
  *
  * @param[in]  data       pointer to pipe read data buffer
  * @param[in]  bytes      number of bytes read into that buffer
@@ -759,12 +824,25 @@ typedef struct vio_data_t{
  *             cast to an vio_data_t* struct for convenience. If there was an
  *             error then NULL is returned and n_packets is set to 0
  */
-vio_data_t* modal_vio_validate_pipe_data(char* data, int bytes, int* n_packets);
+vio_data_t* pipe_validate_vio_data_t(char* data, int bytes, int* n_packets);
 
 
-void modal_vio_print_state(int s);
+/**
+ * @brief      print a human-readable string representation of a VIO state to
+ *             stdout
+ *
+ * @param[in]  s     state to print
+ */
+void pipe_print_vio_state(int s);
 
-void modal_vio_print_error_code(int e);
+
+/**
+ * @brief      print a human-readable string representation of a VIO error code
+ *             to stdout
+ *
+ * @param[in]  e     error to print
+ */
+void pipe_print_vio_error(int e);
 
 
 #ifdef __cplusplus

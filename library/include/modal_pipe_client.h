@@ -114,7 +114,7 @@ extern "C" {
  *             between multiple open pipes.
  *
  * @param[in]  ch                channel to initialize (0-15)
- * @param      name_or_location  The name or location
+ * @param      name_or_location  The name or location of the pipe
  * @param[in]  client_name       The client name
  * @param[in]  flags             flags to configure optional features
  * @param[in]  buf_len           The buffer size (bytes) used by the read helper
@@ -124,9 +124,70 @@ extern "C" {
  *
  * @return     0 on success, -1 on failure
  */
-int pipe_client_connect(int ch, char* name_or_location, const char* client_name, int flags, int buf_len);
+int pipe_client_open(int ch, char* name_or_location, const char* client_name, int flags, int buf_len);
 
 
+/**
+ * @brief      reads the JSON info file from a given pipe name or pipe location
+ *             into a pipe_info_t struct
+ *
+ *             If the name or location is valid and has an info file, the data
+ *             will be parsed and the user's info struct will be populated with
+ *             the info data read at the time.
+ *
+ *             Note that info JSON files may contain extra data beyond what the
+ *             pipe_info_t struct contains. Extra data is usually
+ *             server-specific and needs to be parsed by the user. See
+ *             pipe_get_info_json() for more info on retreiving extra info data.
+ *
+ *             This function can take either a pipe name (e.g. "imu0") or a
+ *             complete location of a pipe (e.g. /run/mpa/imu0). If a pipe name
+ *             is given, it will be assumed to live in /run/mpa/
+ *
+ *             Note that this opens, reads, and closes a file from the file
+ *             system. Therefore it should generally be used for one-off or
+ *             infrequent checks, don't call this hundreds of times per second.
+ *
+ * @param      name_or_location  The name or location string of the desired pipe
+ * @param      info              pointer to user's info struct
+ *
+ * @return     0 on success, -1 if the info file was not available or some other
+ *             error was encountered.
+ */
+int pipe_client_get_info(int ch, pipe_info_t* info);
+
+
+/**
+ * @brief      reads the JSON info file from a given pipe name or pipe location
+ *             and parses it into a cJSON data structure for user parsing.
+ *
+ *             If the name or location is valid and has an info file, the data
+ *             will be parsed and the user's info struct will be populated with
+ *             the info data read at the time.
+ *
+ *             Note that info JSON files may contain extra data beyond what the
+ *             pipe_info_t struct contains. This is the function you should use
+ *             to retrieve it.
+ *
+ *             This function can take either a pipe name (e.g. "imu0") or a
+ *             complete location of a pipe (e.g. /run/mpa/imu0). If a pipe name
+ *             is given, it will be assumed to live in /run/mpa/
+ *
+ *             Note that this opens, reads, and closes a file from the file
+ *             system. Therefore it should generally be used for one-off or
+ *             infrequent checks, don't call this hundreds of times per second.
+ *
+ *             You must remember to clean up the memory allocated for the cJSON
+ *             data structure when you are done with it!! Use this:
+ *
+ *             cJSON_Delete(my_json_ptr);
+ *
+ * @param      name_or_location  The name or location string of the desired pipe
+ *
+ * @return     a valid pointer on success, NULL if the info file was not
+ *             available or some other error was encountered.
+ */
+cJSON* pipe_client_get_info_json(int ch);
 
 
 /**
@@ -276,7 +337,7 @@ int pipe_client_set_camera_helper_cb(int ch, client_camera_cb* cb, void* context
  *
  * @return     0 on success, -1 on failure
  */
-typedef void client_pc_cb(int ch, point_cloud_metadata_t meta, float* data, void* context);
+typedef void client_pc_cb(int ch, point_cloud_metadata_t meta, void* data, void* context);
 int pipe_client_set_point_cloud_helper_cb(int ch, client_pc_cb* cb, void* context);
 
 

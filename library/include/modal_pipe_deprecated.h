@@ -39,7 +39,7 @@ extern "C" {
 #endif
 
 // #include <modal_pipe_common.h>
-// #include <modal_pipe_interfaces.h>
+#include <modal_pipe_interfaces.h>
 
 
 // old #defines, no reason to remove them
@@ -48,8 +48,9 @@ extern "C" {
 #define EN_PIPE_CLIENT_POINT_CLOUD_HELPER	(1<<2) // must provide a buffer length on init
 #define EN_PIPE_CLIENT_DEBUG_PRINTS			(1<<3) // turn on debug prints
 #define EN_PIPE_CLIENT_AUTO_RECONNECT		(1<<4) // DEPRECATED, this is on by default now!
-
-
+#define SERVER_FLAG_EN_INFO_PIPE			(1<<2) // Deprecated! info is always on now
+#define EN_PIPE_SINK_SIMPLE_HELPER			(1<<0)
+#define EN_PIPE_SINK_DEBUG_PRINTS			(1<<1)
 
 /**
  * DEPRECATED!! please use pipe_server_create_pipe() instead!
@@ -232,6 +233,106 @@ int pipe_server_set_request_cb(int ch, server_request_cb* cb, void* context);
 
 
 /**
+ * @brief      send data to all clients in one channel
+ *
+ * @param[in]  ch     channel to send to
+ * @param[in]  data   pointer to data to send
+ * @param[in]  bytes  number of byes to send
+ *
+ * @return     0 on success, -1 on failure
+ */
+__attribute__((deprecated("\nplease use pipe_server_write() instead")))
+int pipe_server_send_to_channel(int ch, char* data, int bytes);
+
+
+/**
+ * @brief      send camera metadata and frame data to all clients in one channel
+ *
+ *             This ensures each client gets exactly one metadata and one camera
+ *             frame. The number of bytes read from the data pointer is pulled
+ *             from the metadata struct.
+ *
+ *             Note that this can also be used to send stereo frames as long as
+ *             the left and right images are in consecutive memory. This is
+ *             possible because the size_bytes field in the
+ *             camera_image_metata_t struct indicates the total size of both
+ *             left and right camera frames combined. Only if the left and right
+ *             frames are in separate non-consecutive buffers should you use
+ *             pipe_server_send_stereo_frame_to_channel().
+ *
+ *             This also sets the magic number field in the metadata struct
+ *             before sending so the user doesn't have to.
+ *
+ * @param[in]  ch    channel to send to
+ * @param[in]  meta  The camera metadata
+ * @param[in]  data  pointer to data to send
+ *
+ * @return     0 on success, -1 on failure
+ */
+__attribute__((deprecated("\nplease use pipe_server_write_camera_frame() instead")))
+int pipe_server_send_camera_frame_to_channel(int ch, camera_image_metadata_t meta, char* data);
+
+
+/**
+ * @brief      send camera metadata and stereo frame data to all clients in one
+ *             channel
+ *
+ *             This ensures each client gets exactly one metadata and one camera
+ *             frame. The number of bytes read from the data pointer is pulled
+ *             from the metadata struct.
+ *
+ *             This is only to be used when the left and right stereo frames are
+ *             in separate non-sequential memory buffers. If the left and right
+ *             frames are in one continuous memory buffer than you can just use
+ *             the normal pipe_server_send_camera_frame_to_channel() function by
+ *             providing a pointer to the beginning of the buffer. That will
+ *             assume the left frame precedes the right frame and will execute
+ *             one write to the pipe instead of two. This is possible because
+ *             the size_bytes field in the camera_image_metata_t struct
+ *             indicates the total size of both left and right camera frames
+ *             combined.
+ *
+ *             Note that when constructing the metadata struct, the size_bytes
+ *             field should be the size of both left and right frames combined.
+ *             size_bytes/2 will be read from each pointer and sent to the pipe.
+ *
+ *             This also sets the magic number field in the metadata struct
+ *             before sending so the user doesn't have to.
+ *
+ * @param[in]  ch     channel to send to
+ * @param[in]  meta   The camera metadata
+ * @param      left   pointer to beginning of left frame
+ * @param      right  pointer to beginning of right frame
+ *
+ * @return     0 on success, -1 on failure
+ */
+__attribute__((deprecated("\nplease use pipe_server_write_stereo_frame() instead")))
+int pipe_server_send_stereo_frame_to_channel(int ch, camera_image_metadata_t meta, char* left, char* right);
+
+
+/**
+ * @brief      send point cloud metadata and point data to all clients in one
+ *             channel
+ *
+ *             This ensures each client gets exactly one metadata and one point
+ *             cloud. The number of bytes read from the data pointer is
+ *             3*sizeof(float)*meta.n_points
+ *
+ *             This also sets the magic number field in the metadata struct
+ *             before sending so the user doesn't have to.
+ *
+ * @param[in]  ch    channel to send to
+ * @param[in]  meta  The point cloud metadata
+ * @param[in]  data  pointer to data to send
+ *
+ * @return     0 on success, -1 on failure
+ */
+__attribute__((deprecated("\nplease use pipe_server_write_point_cloud() instead")))
+int pipe_server_send_point_cloud_to_channel(int ch, point_cloud_metadata_t meta, float* data);
+
+
+
+/**
  * @brief      Connect to a pipe server and optionally start a background helper
  *             thread to read it.
  *
@@ -398,6 +499,254 @@ void pipe_client_close_channel(int ch);
  */
 __attribute__((deprecated("\nplease use pipe_server_close() instead")))
 void pipe_server_close_channel(int ch);
+
+
+/**
+ * @brief      send data to just one specified client in one channel
+ *
+ * @param[in]  ch         channel to send to
+ * @param[in]  client_id  client to send to
+ * @param[in]  data       pointer to data to send
+ * @param[in]  bytes      number of byes to send
+ *
+ * @return     0 on success, -1 on failure
+ */
+__attribute__((deprecated("\nplease use pipe_server_write_to_client() instead")))
+int pipe_server_send_to_client(int ch, int client_id, char* data, int bytes);
+
+
+
+/**
+ * @brief      Use this to simultaneously validate that the bytes from a pipe
+ *             contains valid data, find the number of valid packets
+ *             contained in a single read from the pipe, and cast the raw data
+ *             buffer as an apriltag_data_t* for easy access.
+ *
+ *             This does NOT copy any data and the user does not need to
+ *             allocate anapriltag_data_t array separate from the pipe read buffer.
+ *             The data can be read straight out of the pipe read buffer, much
+ *             like reading data directly out of a mavlink_message_t message.
+ *
+ *             However, this does mean the user should finish processing this
+ *             data before returning the pipe data callback which triggers a new
+ *             read() from the pipe.
+ *
+ * @param[in]  data       pointer to pipe read data buffer
+ * @param[in]  bytes      number of bytes read into that buffer
+ * @param[out] n_packets  number of valid packets received
+ *
+ * @return     Returns the same data pointer provided by the first argument, but
+ *             cast to an apriltag_data_t* struct for convenience. If there was an
+ *             error then NULL is returned and n_packets is set to 0
+ */
+__attribute__((deprecated("\npipe_validate_apriltag_data_t() instead")))
+apriltag_data_t* modal_apriltag_validate_pipe_data(char* data, int bytes, int* n_packets);
+
+
+/**
+ * @brief      Use this to simultaneously validate that the bytes from a pipe
+ *             contains valid data, find the number of valid packets
+ *             contained in a single read from the pipe, and cast the raw data
+ *             buffer as a pose_4dof_t* for easy access.
+ *
+ *             This does NOT copy any data and the user does not need to
+ *             allocate a pose_4dof_t array separate from the pipe read buffer.
+ *             The data can be read straight out of the pipe read buffer, much
+ *             like reading data directly out of a mavlink_message_t message.
+ *
+ *             However, this does mean the user should finish processing this
+ *             data before returning the pipe data callback which triggers a new
+ *             read() from the pipe.
+ *
+ * @param[in]  data       pointer to pipe read data buffer
+ * @param[in]  bytes      number of bytes read into that buffer
+ * @param[out] n_packets  number of valid packets received
+ *
+ * @return     Returns the same data pointer provided by the first argument, but
+ *             cast to an pose_4dof_t* struct for convenience. If there was an
+ *             error then NULL is returned and n_packets is set to 0
+ */
+__attribute__((deprecated("\npipe_validate_tof_data_t() instead")))
+tof_data_t* modal_tof_validate_pipe_data(char* data, int bytes, int* n_packets);
+
+
+/**
+ * @brief      Use this to simultaneously validate that the data from a pipe
+ *             contains valid imu data, find the number of valid packets
+ *             contained in a single read from the pipe, and cast the raw data
+ *             buffer as an imu_data_t* for easy access.
+ *
+ *             This does NOT copy any data and the user does not need to
+ *             allocate an imu_data_t array separate from the pipe read buffer.
+ *             The data can be read straight out of the pipe read buffer, much
+ *             like reading data directly out of a mavlink_message_t message.
+ *
+ *             However, this does mean the user should finish processing this
+ *             data before returning the pipe data callback which triggers a new
+ *             read() from the pipe.
+ *
+ * @param[in]  data       pointer to pipe read data buffer
+ * @param[in]  bytes      number of bytes read into that buffer
+ * @param[out] n_packets  number of valid imu_data_t packets received
+ *
+ * @return     Returns the same data pointer provided by the first argument, but
+ *             cast to an imu_data_t* struct for convenience. If there was an
+ *             error then NULL is returned and n_packets is set to 0
+ */
+__attribute__((deprecated("\npipe_validate_imu_data_t() instead")))
+imu_data_t* modal_imu_validate_pipe_data(char* data, int bytes, int* n_packets);
+
+
+/**
+ * @brief      Use this to simultaneously validate that the bytes from a pipe
+ *             contains valid data, find the number of valid packets
+ *             contained in a single read from the pipe, and cast the raw data
+ *             buffer as a pose_4dof_t* for easy access.
+ *
+ *             This does NOT copy any data and the user does not need to
+ *             allocate a pose_4dof_t array separate from the pipe read buffer.
+ *             The data can be read straight out of the pipe read buffer, much
+ *             like reading data directly out of a mavlink_message_t message.
+ *
+ *             However, this does mean the user should finish processing this
+ *             data before returning the pipe data callback which triggers a new
+ *             read() from the pipe.
+ *
+ * @param[in]  data       pointer to pipe read data buffer
+ * @param[in]  bytes      number of bytes read into that buffer
+ * @param[out] n_packets  number of valid packets received
+ *
+ * @return     Returns the same data pointer provided by the first argument, but
+ *             cast to an pose_4dof_t* struct for convenience. If there was an
+ *             error then NULL is returned and n_packets is set to 0
+ */
+__attribute__((deprecated("\npipe_validate_pose_4dof_t() instead")))
+pose_4dof_t* modal_pose_4dof_validate_pipe_data(char* data, int bytes, int* n_packets);
+
+
+
+/**
+ * @brief      Use this to simultaneously validate that the bytes from a pipe
+ *             contains valid data, find the number of valid packets
+ *             contained in a single read from the pipe, and cast the raw data
+ *             buffer as a pose_vel_6dof_t* for easy access.
+ *
+ *             This does NOT copy any data and the user does not need to
+ *             allocate a pose_vel_6dof_t array separate from the pipe read buffer.
+ *             The data can be read straight out of the pipe read buffer, much
+ *             like reading data directly out of a mavlink_message_t message.
+ *
+ *             However, this does mean the user should finish processing this
+ *             data before returning the pipe data callback which triggers a new
+ *             read() from the pipe.
+ *
+ * @param[in]  data       pointer to pipe read data buffer
+ * @param[in]  bytes      number of bytes read into that buffer
+ * @param[out] n_packets  number of valid packets received
+ *
+ * @return     Returns the same data pointer provided by the first argument, but
+ *             cast to an pose_vel_6dof_t* struct for convenience. If there was an
+ *             error then NULL is returned and n_packets is set to 0
+ */
+__attribute__((deprecated("\npipe_validate_pose_vel_6dof_t() instead")))
+pose_vel_6dof_t* modal_pose_vel_6dof_validate_pipe_data(char* data, int bytes, int* n_packets);
+
+
+
+/**
+ * @brief      Use this to simultaneously validate that the bytes from a pipe
+ *             contains valid data, find the number of valid packets
+ *             contained in a single read from the pipe, and cast the raw data
+ *             buffer as a vio_data_t* for easy access.
+ *
+ *             This does NOT copy any data and the user does not need to
+ *             allocate a vio_data_t array separate from the pipe read buffer.
+ *             The data can be read straight out of the pipe read buffer, much
+ *             like reading data directly out of a mavlink_message_t message.
+ *
+ *             However, this does mean the user should finish processing this
+ *             data before returning the pipe data callback which triggers a new
+ *             read() from the pipe.
+ *
+ * @param[in]  data       pointer to pipe read data buffer
+ * @param[in]  bytes      number of bytes read into that buffer
+ * @param[out] n_packets  number of valid packets received
+ *
+ * @return     Returns the same data pointer provided by the first argument, but
+ *             cast to an vio_data_t* struct for convenience. If there was an
+ *             error then NULL is returned and n_packets is set to 0
+ */
+__attribute__((deprecated("\npipe_validate_vio_data_t() instead")))
+vio_data_t* modal_vio_validate_pipe_data(char* data, int bytes, int* n_packets);
+
+__attribute__((deprecated("\npipe_print_vio_state() instead")))
+void modal_vio_print_state(int s);
+
+__attribute__((deprecated("\npipe_print_vio_error() instead")))
+void modal_vio_print_error_code(int e);
+
+/**
+ * @brief      convert an image format id number to string
+ *
+ * For example IMAGE_FORMAT_RAW8 will return the string "RAW8"
+ *
+ * @param[in]  i     image format id, e.g. IMAGE_FORMAT_RAW8
+ *
+ * @return     const char8 string of the format
+ */
+__attribute__((deprecated("\npipe_image_format_to_sring() instead")))
+const char* modal_image_format_name(int i);
+
+
+/**
+ * @brief      Creates a new named pipe at the specified path to act as a sink
+ *             for other processes to send data into.
+ *
+ *             It is opened for blocking reads and its file descriptor is saved
+ *             for reading by the user either directly or with the helper
+ *             thread.
+ *
+ *             The easiest way to get data is to enable the helper read thread
+ *             by setting the EN_PIPE_SINK_SIMPLE_HELPER bit in the flags
+ *             argument. This thread will be started in the background by this
+ *             function and will sit in a blocking read loop until the user
+ *             calls pipe_sink_close_channel() or pipe_sink_close_all(). Each
+ *             time data is available to read, the data will be passed by
+ *             pointer to a user-defined callback function set with the
+ *             pipe_sink_set_data_cb() function.
+ *
+ *             You will need to specify the size of the read buffer used by this
+ *             helper thread with the buf_len argument. This length will be
+ *             heavily dependent on the type and frequency of data you expect to
+ *             receive. The buffer is dynamically allocated on the heap.
+ *
+ *             Alternatively, the user can disable the helper thread and read
+ *             the pipe file descriptor manually. To retrieve this file
+ *             descriptor, use the pipe_sink_get_fd() function.
+ *
+ * @param[in]  ch       channel to initialize
+ * @param      path     path for the pipe to be created
+ * @param[in]  flags    flags to configure optional features
+ * @param[in]  buf_len  The buffer size (bytes) used by the read helper thread
+ *
+ * @return     0 on success, -1 on failure
+ */
+__attribute__((deprecated("\npipe_sink_create() instead")))
+int pipe_sink_init_channel(int ch, char* path, int flags, int buf_len);
+
+
+/**
+ * @brief      closes and deinitializes a single channel
+ *
+ *             If the read helper thread is enabled, this functions signals the
+ *             thread to close. This also closes and deletes the pipe even if
+ *             the client grabbed its file descriptor with the
+ *             pipe_client_get_fd() function.
+ *
+ * @param[in]  ch    channel to close
+ */
+__attribute__((deprecated("\npipe_sink_close() instead")))
+void pipe_sink_close_channel(int ch);
 
 
 #ifdef __cplusplus
