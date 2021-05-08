@@ -401,7 +401,7 @@ int pipe_server_send_point_cloud_to_channel(int ch, point_cloud_metadata_t meta,
  *
  * @return     0 on success, -1 on failure
  */
-__attribute__((deprecated("\nplease use pipe_client_connect() instead")))
+__attribute__((deprecated("\nplease use pipe_client_open() instead")))
 int pipe_client_init_channel(int ch, char* name_or_location, const char* client_name, int flags, int buf_len);
 
 /**
