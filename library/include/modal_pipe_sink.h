@@ -74,14 +74,15 @@ extern "C" {
  *             the pipe file descriptor manually. To retrieve this file
  *             descriptor, use the pipe_sink_get_fd() function.
  *
- * @param[in]  ch       channel to initialize
- * @param      path     path for the pipe to be created
- * @param[in]  flags    flags to configure optional features
- * @param[in]  buf_len  The buffer size (bytes) used by the read helper thread
+ * @param[in]  ch         channel to initialize
+ * @param      path       path for the pipe to be created
+ * @param[in]  flags      flags to configure optional features
+ * @param[in]  pipe_size  The pipe size (recommended 1M which is large but safe)
+ * @param[in]  buf_len    The buffer size (bytes) used by the read helper thread
  *
  * @return     0 on success, -1 on failure
  */
-int pipe_sink_create(int ch, char* path, int flags, int buf_len);
+int pipe_sink_create(int ch, char* path, int flags, int pipe_size, int buf_len);
 
 
 /**

@@ -164,7 +164,7 @@ static void* _request_listener_func(void* context)
 
 static void* _control_listener_func(void* context)
 {
-	char buf[256];
+	char buf[4096];
 	int ch = (long)context;
 	int bytes_read;
 
@@ -261,7 +261,7 @@ int pipe_server_create(int ch, pipe_info_t info, int flags)
 
 	// validate pipe size
 	if(info.size_bytes < (4*1024)){
-		fprintf(stderr, "WARNING requested pipe size less than 4k, using default of 1M\n");
+		fprintf(stderr, "WARNING in %s, requested pipe size less than 4k, using default of 1M\n", __FUNCTION__);
 		info.size_bytes = 1024*1024;
 	}
 	if(info.size_bytes>(256*1024*1024)){

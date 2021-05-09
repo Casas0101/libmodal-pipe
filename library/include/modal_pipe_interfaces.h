@@ -58,6 +58,13 @@ extern "C" {
 #define APRILTAG_MAGIC_NUMBER (0x564F584C)
 
 
+
+/**
+ * describes an apriltag detection. Provides the tag's position and rotation
+ * relative to the camera that detected it.
+ *
+ * This packet is 64 bytes long.
+ */
 typedef struct apriltag_data_t{
 	uint32_t magic_number;		///< Unique 32-bit number used to signal the beginning of a VIO packet while parsing a data stream.
 	int32_t  tag_id;			///< id number of the tag
@@ -65,6 +72,28 @@ typedef struct apriltag_data_t{
 	float T_tag_wrt_cam[3];		///< Translation of the IMU with respect to VIO frame in meters.
 	float R_tag_to_cam[3][3];	///< Rotation matrix from IMU to VIO frame.
 } __attribute__((packed)) apriltag_data_t;
+
+
+
+/**
+ * You don't have to use this read buffer size, but it is HIGHLY recommended to
+ * use a multiple of the packet size so that you never read a partial packet
+ * which would throw the reader out of sync. Here we use 16 packets because the
+ * apriltag data packet is 64-bytes long and this conveniently makes for a 1k
+ * read buffer.
+ *
+ * Note this is NOT the size of the pipe which can hold more. This is just the
+ * read buffer size allocated on the heap into which data from the pipe is read.
+ */
+#define APRILTAG_RECOMMENDED_READ_BUF_SIZE	(sizeof(apriltag_data_t) * 16)
+
+
+/**
+ * We recommend tof servers use a pipe size of 64kB which is also the Linux
+ * default pipe size. This allows 1024 apriltag detections to be stored in the
+ * pipe before losing data.
+ */
+#define APRILTAG_RECOMMENDED_PIPE_SIZE	(64*1024)
 
 
 /**
@@ -163,9 +192,9 @@ const char* pipe_image_format_to_sring(int i);
 ////////////////////////////////////////////////////////////////////////////////
 
 /**
- * TOF data output
+ * This packet describes a complete data reading from a PMD TOF sensor.
  *
- * This packet is 693516 bytes long
+ * This is a BIG packet, 693516 bytes!
  */
 
 
@@ -208,7 +237,7 @@ typedef struct tof_data_t{
 
 
 /**
- * We recommend tof servers use a pipe size of 64 mb. This allows 5 seconds
+ * We recommend tof servers use a pipe size of 64 mb. This allows 6 seconds
  * of tof data at 15 hz to be stored
  */
 #define TOF_RECOMMENDED_PIPE_SIZE	(1024 * 1024 * 64)
@@ -218,10 +247,10 @@ typedef struct tof_data_t{
  * @brief      Use this to simultaneously validate that the bytes from a pipe
  *             contains valid data, find the number of valid packets
  *             contained in a single read from the pipe, and cast the raw data
- *             buffer as a pose_4dof_t* for easy access.
+ *             buffer as a tof_data_t* for easy access.
  *
  *             This does NOT copy any data and the user does not need to
- *             allocate a pose_4dof_t array separate from the pipe read buffer.
+ *             allocate a tof_data_t array separate from the pipe read buffer.
  *             The data can be read straight out of the pipe read buffer, much
  *             like reading data directly out of a mavlink_message_t message.
  *
@@ -234,7 +263,7 @@ typedef struct tof_data_t{
  * @param[out] n_packets  number of valid packets received
  *
  * @return     Returns the same data pointer provided by the first argument, but
- *             cast to an pose_4dof_t* struct for convenience. If there was an
+ *             cast to an tof_data_t* struct for convenience. If there was an
  *             error then NULL is returned and n_packets is set to 0
  */
 tof_data_t* pipe_validate_tof_data_t(char* data, int bytes, int* n_packets);
@@ -294,7 +323,7 @@ typedef struct imu_data_t{
 
 /**
  * We recommend IMU servers use a 128k pipe size. This means every client would
- * get their own buffer of over 6.5 seconds of IMU data at 500hz. Clients can
+ * get their own buffer of over 3.2 seconds of IMU data at 1000hz. Clients can
  * increase this buffer if they wish. voxl-imu-server uses this as its default.
  */
 #define IMU_RECOMMENDED_PIPE_SIZE	(128 * 1024)
@@ -424,7 +453,7 @@ int pipe_point_cloud_meta_to_size_bytes(point_cloud_metadata_t meta);
  * We recommend mavlink servers use the typical 1M pipe size for mavlink which
  * can contain up to 3603 messages.
  */
-#define MAVLINK_MESSAGE_T_RECOMMENDED_PIPE_SIZE	(64 * 1024)
+#define MAVLINK_MESSAGE_T_RECOMMENDED_PIPE_SIZE	(1024 * 1024)
 
 
 /**
@@ -497,15 +526,15 @@ typedef struct pose_4dof_t{
 /**
  * You don't have to use this read buffer size, but it is HIGHLY recommended to
  * use a multiple of the packet size so that you never read a partial packet
- * which would throw the reader out of sync. Here we use 93 packets which is
- * perhaps more than necessary but only takes a little under 1 page of memory
+ * which would throw the reader out of sync. Here we use 23 packets which is
+ * perhaps more than necessary but only takes a little under 1kB of memory
  * which is minimal.
  *
  * Note this is NOT the size of the pipe which can hold much more. This is just
  * the read buffer size allocated on the heap into which data from the pipe is
  * read.
  */
-#define POSE_4DOF_RECOMMENDED_READ_BUF_SIZE	(sizeof(pose_4dof_t) * 93)
+#define POSE_4DOF_RECOMMENDED_READ_BUF_SIZE	(sizeof(pose_4dof_t) * 23)
 
 
 /**
@@ -584,14 +613,14 @@ typedef struct pose_vel_6dof_t{
  * You don't have to use this read buffer size, but it is HIGHLY recommended to
  * use a multiple of the packet size so that you never read a partial packet
  * which would throw the reader out of sync. Here we use 48 packets which is
- * perhaps more than necessary but only takes a little under 1 page of memory
+ * perhaps more than necessary but only takes a little under 2kB of memory
  * which is minimal.
  *
  * Note this is NOT the size of the pipe which can hold much more. This is just
  * the read buffer size allocated on the heap into which data from the pipe is
  * read.
  */
-#define POSE_6DOF_RECOMMENDED_READ_BUF_SIZE	(sizeof(pose_vel_6dof_t) * 48)
+#define POSE_6DOF_RECOMMENDED_READ_BUF_SIZE	(sizeof(pose_vel_6dof_t) * 24)
 
 
 /**

@@ -117,7 +117,7 @@ static void* _simple_helper_func(void* context)
 }
 
 
-int pipe_sink_create(int ch, char* path, int flags, int buf_len)
+int pipe_sink_create(int ch, char* path, int flags, int pipe_size, int buf_len)
 {
 	// sanity checks
 	if(ch<0 || ch>=N_CH){
@@ -134,6 +134,15 @@ int pipe_sink_create(int ch, char* path, int flags, int buf_len)
 	}
 	if(flags & SINK_FLAG_EN_DEBUG_PRINTS){
 		en_debug = 1;
+	}
+
+	// validate pipe size
+	if(pipe_size < (4*1024)){
+		fprintf(stderr, "WARNING in %s, requested pipe size less than 4k, using default of 1M\n", __FUNCTION__);
+		pipe_size = 1024*1024;
+	}
+	if(pipe_size>(256*1024*1024)){
+		fprintf(stderr, "WARNING in %s, trying to set default pipe size >256MiB probably won't work\n", __FUNCTION__);
 	}
 
 	// validity checking
@@ -173,6 +182,20 @@ int pipe_sink_create(int ch, char* path, int flags, int buf_len)
 		perror("ERROR in pipe_sink_init_channel opening pipe");
 		pthread_mutex_unlock(&mtx[ch]);
 		return -1;
+	}
+
+	// set pipe size
+	errno = 0;
+	int new_size = fcntl(fd, F_SETPIPE_SZ, pipe_size);
+	pthread_mutex_unlock(&mtx[ch]);
+
+	// error check
+	if(new_size<pipe_size){
+		fprintf(stderr,"WARNING in %s, failed to set pipe size\n", __FUNCTION__);
+		perror(" ");
+		if(errno == EPERM){
+			fprintf(stderr, "You may need to be root to make a pipe that big\n");
+		}
 	}
 
 	// save information for later
@@ -284,7 +307,7 @@ void pipe_sink_close_all(void)
 // DEPRECATED
 int pipe_sink_init_channel(int ch, char* path, int flags, int buf_len)
 {
-	return pipe_sink_create(ch, path, flags, buf_len);
+	return pipe_sink_create(ch, path, flags, 1024*1024, buf_len);
 }
 
 // DEPRECATED

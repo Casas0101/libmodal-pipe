@@ -44,7 +44,8 @@
 #define SINK_PATH	(MODAL_PIPE_DEFAULT_BASE_DIR "hello-sink")
 
 // you may need a larger buffer for your application!
-#define PIPE_READ_BUF_SIZE	1024
+#define READ_BUF_SIZE	1024
+#define PIPE_SIZE		(64*1024)
 
 
 static void simple_cb(int ch, char* data, int bytes, __attribute__((unused)) void* context){
@@ -63,7 +64,7 @@ int main()
 	enable_signal_handler();
 
 	// start both sinks
-	if(pipe_sink_create(0, SINK_PATH, SINK_FLAG_EN_SIMPLE_HELPER, PIPE_READ_BUF_SIZE)) return -1;
+	if(pipe_sink_create(0, SINK_PATH, SINK_FLAG_EN_SIMPLE_HELPER, PIPE_SIZE, READ_BUF_SIZE)) return -1;
 	pipe_sink_set_simple_cb(0, &simple_cb, NULL);
 
 
