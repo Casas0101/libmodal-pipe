@@ -44,7 +44,8 @@
 #include <modal_pipe_server.h>
 
 #define SERVER_NAME	"modal-hello-server"
-#define PIPE_NAME	"hello"
+#define HELLO_PIPE_NAME	"hello"
+#define HELLO_PIPE_LOCATION (MODAL_PIPE_DEFAULT_BASE_DIR HELLO_PIPE_NAME "/")
 #define CH			0 // arbitrarily use channel 0 for our one pipe
 
 // local vars
@@ -166,12 +167,11 @@ int main(int argc, char* argv[])
 
 	// create the pipe
 	pipe_info_t info = { \
-		.name        = PIPE_NAME,\
-		.location    = (MODAL_PIPE_DEFAULT_BASE_DIR PIPE_NAME "/") ,\
+		.name        = HELLO_PIPE_NAME,\
+		.location    = HELLO_PIPE_LOCATION ,\
 		.type        = "text",\
 		.server_name = SERVER_NAME,\
-		.size_bytes  = MODAL_PIPE_DEFAULT_PIPE_SIZE,\
-		.server_pid  = 0 }; // pid doesn't need to be set
+		.size_bytes  = MODAL_PIPE_DEFAULT_PIPE_SIZE};
 
 	if(pipe_server_create(CH, info, flags)) return -1;
 
