@@ -72,7 +72,6 @@ typedef struct server_channel_t{
 	char		data_path[N_CLIENT][PATH_LEN];		///< store path of each data pipe to check for duplicates
 	char		client_names[N_CLIENT][NAME_LEN];	///< store name of each client
 	int			client_state[N_CLIENT];		///< keep track as clients connect and disconnect
-	int			default_size;				///< 0 means use the kernel default, otherwise use this
 	pipe_info_t	info;
 	cJSON*		info_json;
 
@@ -541,36 +540,15 @@ int pipe_server_add_client(int ch, const char* name)
 	// done manipulating the struct, unlock the mutex  before setting pipe size
 	pthread_mutex_unlock(&mtx[ch]);
 
-	// set default pipe size if set
-	if(c[ch].default_size>0){
-		pipe_server_set_pipe_size(ch, new_client_id, c[ch].default_size);
-	}
+	// set default pipe size
+	pipe_server_set_pipe_size(ch, new_client_id, c[ch].info.size_bytes);
+
 
 	if(c[ch].connect_cb_func != NULL){
 		c[ch].connect_cb_func(ch,new_client_id,c[ch].client_names[new_client_id],c[ch].connect_cb_context);
 	}
 
 	return new_client_id;
-}
-
-
-int pipe_server_set_default_pipe_size(int ch, int size_bytes)
-{
-	if(ch<0 || ch>=N_CH){
-		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
-		return -1;
-	}
-	if(size_bytes<0){
-		fprintf(stderr, "ERROR in %s, size_bytes must be >=0\n", __FUNCTION__);
-		return -1;
-	}
-	if(size_bytes>(256*1024*1024)){
-		fprintf(stderr, "WARNING in %s, trying to set default pipe size >256MiB probably won't work\n", __FUNCTION__);
-	}
-	pthread_mutex_lock(&mtx[ch]);
-	c[ch].default_size = size_bytes;
-	pthread_mutex_unlock(&mtx[ch]);
-	return 0;
 }
 
 
@@ -684,21 +662,6 @@ int pipe_server_set_control_cb(int ch, server_control_cb* cb, void* context)
 	pthread_mutex_lock(&mtx[ch]);
 	c[ch].control_cb_context = context;
 	c[ch].control_cb_func = cb;
-	pthread_mutex_unlock(&mtx[ch]);
-	return 0;
-}
-
-
-// DEPRECATED FUNCTION
-int pipe_server_set_request_cb(int ch, server_request_cb* cb, void* context)
-{
-	if(ch<0 || ch>=N_CH){
-		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
-		return -1;
-	}
-	pthread_mutex_lock(&mtx[ch]);
-	c[ch].request_cb_context = context;
-	c[ch].request_cb_func = cb;
 	pthread_mutex_unlock(&mtx[ch]);
 	return 0;
 }
@@ -1188,5 +1151,37 @@ int pipe_server_send_to_client(int ch, int client_id, char* data, int bytes)
 	return pipe_server_write_to_client(ch, client_id, data, bytes);
 }
 
+// DEPRECATED FUNCTION
+int pipe_server_set_request_cb(int ch, server_request_cb* cb, void* context)
+{
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
+		return -1;
+	}
+	pthread_mutex_lock(&mtx[ch]);
+	c[ch].request_cb_context = context;
+	c[ch].request_cb_func = cb;
+	pthread_mutex_unlock(&mtx[ch]);
+	return 0;
+}
 
+// DEPRECATED
+int pipe_server_set_default_pipe_size(int ch, int size_bytes)
+{
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
+		return -1;
+	}
+	if(size_bytes<0){
+		fprintf(stderr, "ERROR in %s, size_bytes must be >=0\n", __FUNCTION__);
+		return -1;
+	}
+	if(size_bytes>(256*1024*1024)){
+		fprintf(stderr, "WARNING in %s, trying to set default pipe size >256MiB probably won't work\n", __FUNCTION__);
+	}
+	pthread_mutex_lock(&mtx[ch]);
+	c[ch].info.size_bytes = size_bytes;
+	pthread_mutex_unlock(&mtx[ch]);
+	return 0;
+}
 

@@ -1,3 +1,5 @@
+2.0.1
+    * fix default pipe size
 2.0.0
     * add in mavlink headers for convenience
     * new mavlink validate helper and recommended pipe sizes
