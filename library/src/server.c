@@ -393,6 +393,7 @@ int pipe_server_create(int ch, pipe_info_t info, int flags)
 	}
 
 	// flag everything as initialized and start the request thread
+	c[ch].info = info;
 	c[ch].running = 1;
 	pthread_attr_t attr;
 	pthread_attr_init(&attr);

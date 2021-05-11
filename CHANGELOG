@@ -1,3 +1,5 @@
+2.0.2
+    * keep track of info struct locally for future use
 2.0.1
     * fix default pipe size
 2.0.0
