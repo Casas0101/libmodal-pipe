@@ -58,6 +58,10 @@
 
 // struct containing the full state of each channel
 typedef struct server_channel_t{
+
+	// this first section are things that are manipulated by internal functions
+	// in normal operation. Most are protected by a mutex. If you add anything
+	// here in the future, make sure it's cleanup up by _wipe_channel()!!
 	int			running;					///< set to 1 once a channel is running
 	char		base_dir[DIR_LEN];			///< string containing base directory for each channel
 	char		request_path[DIR_LEN+16];	///< string containing request pipe path for each channel
@@ -75,7 +79,10 @@ typedef struct server_channel_t{
 	pipe_info_t	info;
 	cJSON*		info_json;
 
-	// callback functions and their context pointers
+	// everything below is set by the user as a configurable option before
+	// creating the pipe. None of these things are wiped in _wipe_channel()
+	int						control_pipe_size;		// global variable, so starts at 0
+	int						control_read_buf_size;	// global variable, so starts at 0
 	server_control_cb*		control_cb_func;
 	server_request_cb*		request_cb_func;		// DEPRECATED
 	server_connect_cb*		connect_cb_func;
@@ -112,13 +119,33 @@ static void _sigpipe_handler(__attribute__((unused)) int signum)
 
 
 // reset a channel to all 0's as if the program just started
+// preserve a few user-defined settings
 static void _wipe_channel(int ch)
 {
 	if(ch<0 || ch>=N_CH) return;
+
+	c[ch].running = 0;
+	memset(c[ch].base_dir, 0, DIR_LEN);
+	memset(c[ch].request_path, 0, DIR_LEN+16);
+	memset(c[ch].control_path, 0, DIR_LEN+16);
+	memset(c[ch].info_path, 0, DIR_LEN+16);
+	c[ch].request_fd = 0;
+	c[ch].control_fd = 0;
+	c[ch].request_thread = 0;
+	c[ch].control_thread = 0;
+	c[ch].n_clients = 0;
+	memset(c[ch].data_fd, 0, sizeof(int)*N_CLIENT);
+	memset(c[ch].data_path, 0, N_CLIENT*PATH_LEN);
+	memset(c[ch].client_names, 0, N_CLIENT*NAME_LEN);
+	memset(c[ch].client_state, 0, sizeof(int)*N_CLIENT);
+	memset(&c[ch].info, 0, sizeof(pipe_info_t));
+
 	if(c[ch].info_json!=NULL){
 		cJSON_Delete(c[ch].info_json);
 	}
-	memset(&c[ch], 0, sizeof(server_channel_t));
+
+	// everything else in the struct can be left alone
+
 	return;
 }
 
@@ -163,9 +190,18 @@ static void* _request_listener_func(void* context)
 
 static void* _control_listener_func(void* context)
 {
-	char buf[4096];
 	int ch = (long)context;
 	int bytes_read;
+
+	// should never get here, creating the pipe should have set the read_buf_size
+	// but check anyway since we are about to allocate memory
+	if(c[ch].control_read_buf_size<=0){
+		fprintf(stderr, "ERROR in control listener thread control read buf size must be nonzero\n");
+		return NULL;
+	}
+
+	int buflen = c[ch].control_read_buf_size;
+	char buf[buflen];
 
 	// catch the SIGUSR1 signal which we use to quit the blocking read
 	struct sigaction sigusr_action = {.sa_handler=_sigusr_cb};
@@ -173,28 +209,41 @@ static void* _control_listener_func(void* context)
 
 
 	while(c[ch].running){
-		bytes_read = read(c[ch].control_fd, buf, sizeof(buf));
-		// if we got a valid read and callback exists, execute it
-		if(bytes_read>0){
+
+		if(c[ch].control_fd == 0){
+			if(en_debug){
+				fprintf(stderr, "channel %d helper tried to read from closed fd\n", ch);
+			}
+			break;
+		}
+
+		bytes_read = read(c[ch].control_fd, buf, buflen);
+
+		// might have closed pipe while reading, if so exit thread
+		if(!c[ch].running){
+			break;
+		}
+
+		if(bytes_read<=0){
+			if(en_debug){
+				printf("read returned %d, errno: %d, server likely disconnected\n", bytes_read, errno);
+				perror("errno=");
+			}
+			if(errno==EINTR) break; // caught the interrupt signal (ctrl-c), exit loop
+		}
+		else{
+			// if we got a valid read and callback exists, execute it
 			if(c[ch].control_cb_func){
 				c[ch].control_cb_func(ch, buf, bytes_read, c[ch].control_cb_context);
 			}
-		}
-		else if(bytes_read==0){
-			// return of 0 means nobody is on the other end of the pipe
-			// just sleep waiting for a client to start
-			usleep(200000);
-		}
-		else{
-			if(errno==EINTR) break; // caught the interrupt signal (ctrl-c), exit loop
-			perror("control listener read error:");
-			usleep(500000); // sleep and try again
 		}
 	}
 
 	if(en_debug) printf("channel %d control thread closing\n", ch);
 	return NULL;
 }
+
+
 
 static cJSON* _make_new_cjson_from_info(pipe_info_t info)
 {
@@ -247,12 +296,36 @@ int pipe_server_create(int ch, pipe_info_t info, int flags)
 		return -1;
 	}
 
-	// clean up the pipe path location in case the user messed it up
-	char dir[MODAL_PIPE_MAX_DIR_LEN];
-	if(pipe_expand_location_string(info.location, dir)<0){
-		fprintf(stderr, "ERROR in %s, invalid pipe location: %s\n", __FUNCTION__, info.location);
+	// validate name
+	if(strlen(info.name)<=0){
+		fprintf(stderr, "ERROR in %s, invalid pipe name: %s\n", __FUNCTION__, info.name);
 		return -1;
 	}
+	if(strstr(info.name, "/") != NULL){
+		fprintf(stderr, "ERROR in %s, pipe name can't contain a '/'\n", __FUNCTION__);
+		return -1;
+	}
+	if(strstr(info.name, "unknown") != NULL){
+		fprintf(stderr, "ERROR in %s, pipe name can't be 'unknown'\n", __FUNCTION__);
+		return -1;
+	}
+
+	// clean up the pipe path location in case the user messed it up
+	char dir[MODAL_PIPE_MAX_DIR_LEN];
+	if(info.location[0]!='/'){
+		// user either gave a bad location or no location at all, construct from name
+		if(pipe_expand_location_string(info.name, dir)){
+			fprintf(stderr, "ERROR in %s, invalid pipe name: %s\n", __FUNCTION__, info.name);
+		}
+	}
+	else{
+		// user gave both name and location, check location for validity
+		if(pipe_expand_location_string(info.location, dir)){
+			fprintf(stderr, "ERROR in %s, invalid pipe location: %s\n", __FUNCTION__, info.location);
+		}
+	}
+
+	// save the cleaned up location back to info struct
 	strcpy(info.location, dir);
 
 	// set the PID
@@ -267,14 +340,12 @@ int pipe_server_create(int ch, pipe_info_t info, int flags)
 		fprintf(stderr, "WARNING in %s, trying to set default pipe size >256MiB probably won't work\n", __FUNCTION__);
 	}
 
-	// validate name
-	if(strlen(info.name)<=0){
-		fprintf(stderr, "ERROR in %s, invalid pipe name\n", __FUNCTION__);
-		return -1;
+	// fix control pipe size to defaults if the user didn't set them
+	if(c[ch].control_pipe_size<=0){
+		c[ch].control_pipe_size = 64*1024;
 	}
-	if(strstr(info.name, "/") != NULL){
-		fprintf(stderr, "ERROR in %s, pipe name can't contain a '/'\n", __FUNCTION__);
-		return -1;
+	if(c[ch].control_read_buf_size<=0){
+		c[ch].control_read_buf_size = 1024;
 	}
 
 	// lock mutex before we start accessing the state
@@ -369,6 +440,21 @@ int pipe_server_create(int ch, pipe_info_t info, int flags)
 		c[ch].control_fd = open(c[ch].control_path, O_RDWR);
 		if(c[ch].control_fd<0){
 			perror("Error in pipe_server_create opening control path");
+			_wipe_channel(ch);
+			pthread_mutex_unlock(&mtx[ch]);
+			return -1;
+		}
+
+		// set the control pipe size
+		errno = 0;
+		int new_size = fcntl(c[ch].control_fd, F_SETPIPE_SZ, c[ch].control_pipe_size);
+
+		// error check setting control pipe size
+		if(new_size<c[ch].control_pipe_size){
+			perror("ERROR failed to set control pipe size\n");
+			if(errno == EPERM){
+				fprintf(stderr, "You may need to be root to make a pipe that big\n");
+			}
 			_wipe_channel(ch);
 			pthread_mutex_unlock(&mtx[ch]);
 			return -1;
@@ -553,16 +639,6 @@ int pipe_server_add_client(int ch, const char* name)
 }
 
 
-// DEPRECATED
-int pipe_server_set_info_string(__attribute__((unused))int ch, __attribute__((unused))const char* string)
-{
-	fprintf(stderr, "ERROR pipe_server_set_info_string() is now deprecated\n");
-	fprintf(stderr, "Please use pipe_server_get_info_json_ptr() and\n");
-	fprintf(stderr, "pipe_server_update_info_json() instead\n");
-	return -1;
-
-}
-
 int pipe_server_bytes_in_pipe(int ch, int client_id)
 {
 	if(ch<0 || ch>=N_CH){
@@ -653,6 +729,31 @@ int pipe_server_set_pipe_size(int ch, int client_id, int size_bytes)
 	return new_size;
 }
 
+int pipe_server_set_control_pipe_size(int ch, int pipe_size, int read_buf_size)
+{
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
+		return -1;
+	}
+	if(c[ch].running){
+		fprintf(stderr, "ERROR in %s, must set control pipe size before creating the pipe\n", __FUNCTION__);
+		return -1;
+	}
+	if(pipe_size<0){
+		fprintf(stderr, "ERROR in %s, pipe_size must be >=0\n", __FUNCTION__);
+		return -1;
+	}
+	if(read_buf_size<0){
+		fprintf(stderr, "ERROR in %s, read_buf_size must be >=0\n", __FUNCTION__);
+		return -1;
+	}
+	if(pipe_size>(256*1024*1024)){
+		fprintf(stderr, "WARNING in %s, trying to set default pipe size >256MiB probably won't work\n", __FUNCTION__);
+	}
+	c[ch].control_pipe_size = pipe_size;
+	c[ch].control_read_buf_size = read_buf_size;
+	return 0;
+}
 
 int pipe_server_set_control_cb(int ch, server_control_cb* cb, void* context)
 {
@@ -1076,6 +1177,15 @@ void pipe_server_close_all(void)
 ////////////////////////////////////////////////////////////////////////////////
 // DEPRECATED FUNCTIONS
 ////////////////////////////////////////////////////////////////////////////////
+
+// DEPRECATED
+int pipe_server_set_info_string(__attribute__((unused))int ch, __attribute__((unused))const char* string)
+{
+	fprintf(stderr, "ERROR pipe_server_set_info_string() is now deprecated\n");
+	fprintf(stderr, "Please use pipe_server_get_info_json_ptr() and\n");
+	fprintf(stderr, "pipe_server_update_info_json() instead\n");
+	return 0;
+}
 
 // DEPRECATED
 void pipe_server_close_all_channels(void)
