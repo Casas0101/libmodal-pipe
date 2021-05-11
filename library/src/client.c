@@ -565,10 +565,11 @@ int pipe_client_open(int ch, char* name_or_location, const char* client_name, in
 		fprintf(stderr, "ERROR in %s, can't enable multiple helpers\n", __FUNCTION__);
 		return PIPE_ERROR_INVALID_ARG;
 	}
-	// make sure auto-reconnect is not enabled without a helper
-	if(!(flags & CLIENT_FLAG_DISABLE_AUTO_RECONNECT) && n_helpers<1){
-		fprintf(stderr, "ERROR in %s, can't enable multiple helpers\n", __FUNCTION__);
-		return PIPE_ERROR_INVALID_ARG;
+
+	// if no helpers are set, auto-reconnect won't work. The user didn't need to
+	// set this flag, but do it here anyway so we can check later if needed
+	if(n_helpers<1){
+		flags |= CLIENT_FLAG_DISABLE_AUTO_RECONNECT;
 	}
 
 	// turn on debugging if requested
