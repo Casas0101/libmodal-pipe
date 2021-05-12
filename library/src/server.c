@@ -796,7 +796,7 @@ int pipe_server_set_disconnect_cb(int ch, server_disconnect_cb* cb, void* contex
 }
 
 
-int pipe_server_write(int ch, char* data, int bytes)
+int pipe_server_write(int ch, const void* data, int bytes)
 {
 	if(ch<0 || ch>=N_CH){
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
@@ -814,7 +814,7 @@ int pipe_server_write(int ch, char* data, int bytes)
 }
 
 
-int pipe_server_write_to_client(int ch, int client_id, char* data, int bytes)
+int pipe_server_write_to_client(int ch, int client_id, const void* data, int bytes)
 {
 	// sanity checks
 	if(ch<0 || ch>=N_CH){
@@ -889,7 +889,7 @@ int pipe_server_write_to_client(int ch, int client_id, char* data, int bytes)
 }
 
 
-int pipe_server_write_camera_frame(int ch, camera_image_metadata_t meta, char* data)
+int pipe_server_write_camera_frame(int ch, camera_image_metadata_t meta, const void* data)
 {
 	// sanity checks
 	if(ch<0 || ch>=N_CH){
@@ -921,7 +921,7 @@ int pipe_server_write_camera_frame(int ch, camera_image_metadata_t meta, char* d
 }
 
 
-int pipe_server_write_stereo_frame(int ch, camera_image_metadata_t meta, char* left, char* right)
+int pipe_server_write_stereo_frame(int ch, camera_image_metadata_t meta, const void* left, const void* right)
 {
 	// sanity checks
 	if(ch<0 || ch>=N_CH){
@@ -965,7 +965,7 @@ int pipe_server_write_stereo_frame(int ch, camera_image_metadata_t meta, char* l
 }
 
 
-int pipe_server_write_point_cloud(int ch, point_cloud_metadata_t meta, void* data)
+int pipe_server_write_point_cloud(int ch, point_cloud_metadata_t meta, const void* data)
 {
 	// sanity checks
 	if(ch<0 || ch>=N_CH){

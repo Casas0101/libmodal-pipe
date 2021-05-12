@@ -117,7 +117,7 @@ static void* _simple_helper_func(void* context)
 }
 
 
-int pipe_sink_create(int ch, char* path, int flags, int pipe_size, int buf_len)
+int pipe_sink_create(int ch, const char* path, int flags, int pipe_size, int buf_len)
 {
 	// sanity checks
 	if(ch<0 || ch>=N_CH){

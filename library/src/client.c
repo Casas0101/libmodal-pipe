@@ -536,7 +536,7 @@ static void* _helper_func(void* context)
 
 
 
-int pipe_client_open(int ch, char* name_or_location, const char* client_name, int flags, int buf_len)
+int pipe_client_open(int ch, const char* name_or_location, const char* client_name, int flags, int buf_len)
 {
 	// sanity checks
 	if(ch<0 || ch>=N_CH){
@@ -886,7 +886,7 @@ int pipe_client_get_fd(int ch)
 }
 
 
-int pipe_client_send_control_cmd(int ch, char* cmd)
+int pipe_client_send_control_cmd(int ch, const void* cmd)
 {
 	// sanity checks
 	if(ch<0 || ch>=N_CH){
@@ -911,7 +911,7 @@ int pipe_client_send_control_cmd(int ch, char* cmd)
 }
 
 
-int pipe_client_send_control_cmd_bytes(int ch, char* data, int bytes)
+int pipe_client_send_control_cmd_bytes(int ch, const void* data, int bytes)
 {
 	// sanity checks
 	if(ch<0 || ch>=N_CH){

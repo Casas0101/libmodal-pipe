@@ -82,7 +82,7 @@ extern "C" {
  *
  * @return     0 on success, -1 on failure
  */
-int pipe_sink_create(int ch, char* path, int flags, int pipe_size, int buf_len);
+int pipe_sink_create(int ch, const char* path, int flags, int pipe_size, int buf_len);
 
 
 /**

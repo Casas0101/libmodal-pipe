@@ -197,7 +197,7 @@ void pipe_server_close_all(void);
  *
  * @return     0 on success, -1 on failure
  */
-int pipe_server_write(int ch, char* data, int bytes);
+int pipe_server_write(int ch, const void* data, int bytes);
 
 
 /**
@@ -224,7 +224,7 @@ int pipe_server_write(int ch, char* data, int bytes);
  *
  * @return     0 on success, -1 on failure
  */
-int pipe_server_write_camera_frame(int ch, camera_image_metadata_t meta, char* data);
+int pipe_server_write_camera_frame(int ch, camera_image_metadata_t meta, const void* data);
 
 
 /**
@@ -260,7 +260,7 @@ int pipe_server_write_camera_frame(int ch, camera_image_metadata_t meta, char* d
  *
  * @return     0 on success, -1 on failure
  */
-int pipe_server_write_stereo_frame(int ch, camera_image_metadata_t meta, char* left, char* right);
+int pipe_server_write_stereo_frame(int ch, camera_image_metadata_t meta, const void* left, const void* right);
 
 
 /**
@@ -280,7 +280,7 @@ int pipe_server_write_stereo_frame(int ch, camera_image_metadata_t meta, char* l
  *
  * @return     0 on success, -1 on failure
  */
-int pipe_server_write_point_cloud(int ch, point_cloud_metadata_t meta, void* data);
+int pipe_server_write_point_cloud(int ch, point_cloud_metadata_t meta, const void* data);
 
 
 /**
@@ -544,7 +544,7 @@ int pipe_server_set_pipe_size(int ch, int client_id, int size_bytes);
  *
  * @return     0 on success, -1 on failure
  */
-int pipe_server_write_to_client(int ch, int client_id, char* data, int bytes);
+int pipe_server_write_to_client(int ch, int client_id, const void* data, int bytes);
 
 
 /**

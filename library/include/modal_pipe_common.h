@@ -139,7 +139,7 @@ void pipe_print_error(int e);
  *
  * @return     1 if pipe exists, 0 otherwise.
  */
-int pipe_exists(char* name_or_location);
+int pipe_exists(const char* name_or_location);
 
 
 
@@ -168,7 +168,7 @@ int pipe_exists(char* name_or_location);
  * @return     1 if the pipe type matches the desired type. 0 if the pipe is of
  *             a different type or doesn't exist.
  */
-int pipe_is_type(char* name_or_location, char* desired_type);
+int pipe_is_type(const char* name_or_location, const char* desired_type);
 
 
 
@@ -199,7 +199,7 @@ int pipe_is_type(char* name_or_location, char* desired_type);
  * @return     0 on success, -1 if the info file was not available or some other
  *             error was encountered.
  */
-int pipe_get_info(char* name_or_location, pipe_info_t* info);
+int pipe_get_info(const char* name_or_location, pipe_info_t* info);
 
 
 /**
@@ -232,7 +232,7 @@ int pipe_get_info(char* name_or_location, pipe_info_t* info);
  * @return     a valid pointer on success, NULL if the info file was not
  *             available or some other error was encountered.
  */
-cJSON* pipe_get_info_json(char* name_or_location);
+cJSON* pipe_get_info_json(const char* name_or_location);
 
 
 
@@ -267,7 +267,7 @@ cJSON* pipe_get_info_json(char* name_or_location);
  *
  * @return     0 on success, -1 on failure
  */
-int pipe_expand_location_string(char* in, char* out);
+int pipe_expand_location_string(const char* in, char* out);
 
 
 
@@ -305,7 +305,7 @@ int pipe_expand_location_string(char* in, char* out);
  * - 0: No existing process was running
  * - 1: An existing process was running but it shut down cleanly.
  */
-int pipe_kill_server_process(char* name_or_location, float timeout_s);
+int pipe_kill_server_process(const char* name_or_location, float timeout_s);
 
 
 
