@@ -183,7 +183,7 @@ typedef struct camera_image_metadata_t
  *
  * @return     const char8 string of the format
  */
-const char* pipe_image_format_to_sring(int i);
+const char* pipe_image_format_to_string(int i);
 
 
 
@@ -385,10 +385,12 @@ imu_data_t* pipe_validate_imu_data_t(char* data, int bytes, int* n_packets);
  */
 #define POINT_CLOUD_MAGIC_NUMBER (0x564F584C)
 
-#define POINT_CLOUD_FORMAT_FLOAT_XYZ		0	// 12-bytes per point, float, XYZ order
+#define POINT_CLOUD_FORMAT_FLOAT_XYZ		0	// 12-bytes per point, float, XYZ
 #define POINT_CLOUD_FORMAT_FLOAT_XYZC		1	// 16-bytes per point, float, XYZ followed by confidence float
 #define POINT_CLOUD_FORMAT_FLOAT_XYZRGB		2	// 15-bytes per point, float, XYZ followed by 8-bit RGB
 #define POINT_CLOUD_FORMAT_FLOAT_XYZCRGB	3	// 19-bytes per point, float, XYZ followed by confidence float and 8-bit RGB
+#define POINT_CLOUD_FORMAT_FLOAT_XY         4	//  8-bytes per point, float, XY
+#define POINT_CLOUD_FORMAT_FLOAT_XYC        5	// 12-bytes per point, float, XY  followed by confidence float
 
 
 typedef struct point_cloud_metadata_t{
@@ -399,6 +401,8 @@ typedef struct point_cloud_metadata_t{
 } __attribute__((packed)) point_cloud_metadata_t;
 
 
+
+const char* pipe_point_cloud_format_to_string(int i);
 
 /**
  * @brief      return the expected number of bytes of point cloud data that

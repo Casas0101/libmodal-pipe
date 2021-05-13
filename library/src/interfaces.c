@@ -80,7 +80,7 @@ apriltag_data_t* pipe_validate_apriltag_data_t(char* data, int bytes, int* n_pac
 }
 
 
-const char* pipe_image_format_to_sring(int i)
+const char* pipe_image_format_to_string(int i)
 {
 	switch(i){
 		case IMAGE_FORMAT_RAW8:
@@ -198,20 +198,47 @@ imu_data_t* pipe_validate_imu_data_t(char* data, int bytes, int* n_packets)
 	return new_ptr;
 }
 
+const char* pipe_point_cloud_format_to_string(int i)
+{
+	switch(i){
+		case POINT_CLOUD_FORMAT_FLOAT_XYZ:
+			return "Float XYZ";
+	    case POINT_CLOUD_FORMAT_FLOAT_XYZC:
+			return "Float XYZC";
+	    case POINT_CLOUD_FORMAT_FLOAT_XYZRGB:
+			return "Float XYZ, Int RGB";
+	    case POINT_CLOUD_FORMAT_FLOAT_XYZCRGB:
+			return "Float XYZC, Int RGB";
+	    case POINT_CLOUD_FORMAT_FLOAT_XY:
+			return "Float XY";
+	    case POINT_CLOUD_FORMAT_FLOAT_XYC:
+			return "Float XYC";
+		default:
+			return "Unknown Format";
+	}
+}
 
 int pipe_point_cloud_meta_to_size_bytes(point_cloud_metadata_t meta)
 {
-	if(meta.format==POINT_CLOUD_FORMAT_FLOAT_XYZ){
-		return meta.n_points * 3 * sizeof(float);
-	}
-	if(meta.format==POINT_CLOUD_FORMAT_FLOAT_XYZC){
-		return meta.n_points * 4 * sizeof(float);
-	}
-	if(meta.format==POINT_CLOUD_FORMAT_FLOAT_XYZRGB){
-		return meta.n_points * ((3 * sizeof(float)) + 3);
-	}
-	if(meta.format==POINT_CLOUD_FORMAT_FLOAT_XYZCRGB){
-		return meta.n_points * ((4 * sizeof(float)) + 3);
+	switch( meta.format ){
+		case POINT_CLOUD_FORMAT_FLOAT_XYZ:
+			return meta.n_points * 3 * sizeof(float);
+
+	    case POINT_CLOUD_FORMAT_FLOAT_XYZC:
+			return meta.n_points * 4 * sizeof(float);
+
+	    case POINT_CLOUD_FORMAT_FLOAT_XYZRGB:
+			return meta.n_points * ((3 * sizeof(float)) + 3);
+
+	    case POINT_CLOUD_FORMAT_FLOAT_XYZCRGB:
+			return meta.n_points * ((4 * sizeof(float)) + 3);
+
+	    case POINT_CLOUD_FORMAT_FLOAT_XY:
+			return meta.n_points * 2 * sizeof(float);
+
+	    case POINT_CLOUD_FORMAT_FLOAT_XYC:
+			return meta.n_points * 3 * sizeof(float);
+
 	}
 
 	fprintf(stderr, "ERROR in %s, invalid point cloud format: %d\n", __FUNCTION__, meta.format);
@@ -440,7 +467,7 @@ apriltag_data_t* modal_apriltag_validate_pipe_data(char* data, int bytes, int* n
 // DEPRECATED
 const char* modal_image_format_name(int i)
 {
-	return pipe_image_format_to_sring(i);
+	return pipe_image_format_to_string(i);
 }
 
 // DEPRECATED

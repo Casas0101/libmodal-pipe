@@ -124,7 +124,7 @@ extern "C" {
  *
  * @return     0 on success, -1 on failure
  */
-int pipe_client_open(int ch, char* name_or_location, const char* client_name, int flags, int buf_len);
+int pipe_client_open(int ch, const char* name_or_location, const char* client_name, int flags, int buf_len);
 
 
 /**
@@ -441,7 +441,7 @@ int pipe_client_get_fd(int ch);
  *
  * @return     0 on success, -1 on failure
  */
-int pipe_client_send_control_cmd(int ch, char* control_cmd);
+int pipe_client_send_control_cmd(int ch, const void* control_cmd);
 
 
 /**
@@ -461,7 +461,7 @@ int pipe_client_send_control_cmd(int ch, char* control_cmd);
  *
  * @return     0 on success, -1 on failure
  */
-int pipe_client_send_control_cmd_bytes(int ch, char* data, int bytes);
+int pipe_client_send_control_cmd_bytes(int ch, const void* data, int bytes);
 
 
 /**
