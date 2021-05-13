@@ -2,6 +2,7 @@
     * add const qualifiers where appropriate
     * new function: pipe_server_set_control_pipe_size
     * improve control pipe robustness at large data rates
+    * add point cloud XY and XYC formats
 2.0.3
     * remove unnecessary argument check to improve backwards compatability
 2.0.2
