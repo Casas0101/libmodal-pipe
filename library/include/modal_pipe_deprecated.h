@@ -539,7 +539,7 @@ int pipe_server_send_to_client(int ch, int client_id, char* data, int bytes);
  *             cast to an apriltag_data_t* struct for convenience. If there was an
  *             error then NULL is returned and n_packets is set to 0
  */
-__attribute__((deprecated("\npipe_validate_apriltag_data_t() instead")))
+__attribute__((deprecated("\nPlease use pipe_validate_apriltag_data_t() instead")))
 apriltag_data_t* modal_apriltag_validate_pipe_data(char* data, int bytes, int* n_packets);
 
 
@@ -566,7 +566,7 @@ apriltag_data_t* modal_apriltag_validate_pipe_data(char* data, int bytes, int* n
  *             cast to an pose_4dof_t* struct for convenience. If there was an
  *             error then NULL is returned and n_packets is set to 0
  */
-__attribute__((deprecated("\npipe_validate_tof_data_t() instead")))
+__attribute__((deprecated("\nPlease use pipe_validate_tof_data_t() instead")))
 tof_data_t* modal_tof_validate_pipe_data(char* data, int bytes, int* n_packets);
 
 
@@ -593,7 +593,7 @@ tof_data_t* modal_tof_validate_pipe_data(char* data, int bytes, int* n_packets);
  *             cast to an imu_data_t* struct for convenience. If there was an
  *             error then NULL is returned and n_packets is set to 0
  */
-__attribute__((deprecated("\npipe_validate_imu_data_t() instead")))
+__attribute__((deprecated("\nPlease use pipe_validate_imu_data_t() instead")))
 imu_data_t* modal_imu_validate_pipe_data(char* data, int bytes, int* n_packets);
 
 
@@ -620,7 +620,7 @@ imu_data_t* modal_imu_validate_pipe_data(char* data, int bytes, int* n_packets);
  *             cast to an pose_4dof_t* struct for convenience. If there was an
  *             error then NULL is returned and n_packets is set to 0
  */
-__attribute__((deprecated("\npipe_validate_pose_4dof_t() instead")))
+__attribute__((deprecated("\nPlease use pipe_validate_pose_4dof_t() instead")))
 pose_4dof_t* modal_pose_4dof_validate_pipe_data(char* data, int bytes, int* n_packets);
 
 
@@ -648,7 +648,7 @@ pose_4dof_t* modal_pose_4dof_validate_pipe_data(char* data, int bytes, int* n_pa
  *             cast to an pose_vel_6dof_t* struct for convenience. If there was an
  *             error then NULL is returned and n_packets is set to 0
  */
-__attribute__((deprecated("\npipe_validate_pose_vel_6dof_t() instead")))
+__attribute__((deprecated("\nPlease use pipe_validate_pose_vel_6dof_t() instead")))
 pose_vel_6dof_t* modal_pose_vel_6dof_validate_pipe_data(char* data, int bytes, int* n_packets);
 
 
@@ -676,13 +676,13 @@ pose_vel_6dof_t* modal_pose_vel_6dof_validate_pipe_data(char* data, int bytes, i
  *             cast to an vio_data_t* struct for convenience. If there was an
  *             error then NULL is returned and n_packets is set to 0
  */
-__attribute__((deprecated("\npipe_validate_vio_data_t() instead")))
+__attribute__((deprecated("\nPlease use pipe_validate_vio_data_t() instead")))
 vio_data_t* modal_vio_validate_pipe_data(char* data, int bytes, int* n_packets);
 
-__attribute__((deprecated("\npipe_print_vio_state() instead")))
+__attribute__((deprecated("\nPlease use pipe_print_vio_state() instead")))
 void modal_vio_print_state(int s);
 
-__attribute__((deprecated("\npipe_print_vio_error() instead")))
+__attribute__((deprecated("\nPlease use pipe_print_vio_error() instead")))
 void modal_vio_print_error_code(int e);
 
 /**
@@ -694,7 +694,7 @@ void modal_vio_print_error_code(int e);
  *
  * @return     const char8 string of the format
  */
-__attribute__((deprecated("\npipe_image_format_to_sring() instead")))
+__attribute__((deprecated("\nPlease use pipe_image_format_to_string() instead")))
 const char* modal_image_format_name(int i);
 
 
@@ -731,7 +731,7 @@ const char* modal_image_format_name(int i);
  *
  * @return     0 on success, -1 on failure
  */
-__attribute__((deprecated("\npipe_sink_create() instead")))
+__attribute__((deprecated("\nPlease use pipe_sink_create() instead")))
 int pipe_sink_init_channel(int ch, char* path, int flags, int buf_len);
 
 
@@ -745,7 +745,7 @@ int pipe_sink_init_channel(int ch, char* path, int flags, int buf_len);
  *
  * @param[in]  ch    channel to close
  */
-__attribute__((deprecated("\npipe_sink_close() instead")))
+__attribute__((deprecated("\nPlease use pipe_sink_close() instead")))
 void pipe_sink_close_channel(int ch);
 
 

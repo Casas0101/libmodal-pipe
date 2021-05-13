@@ -86,7 +86,7 @@ void pipe_print_error(int e)
 
 
 
-int pipe_exists(char* name_or_location)
+int pipe_exists(const char* name_or_location)
 {
 	// construct the full path to where the request FIFO should be
 	char request_path[MODAL_PIPE_MAX_PATH_LEN];
@@ -100,7 +100,7 @@ int pipe_exists(char* name_or_location)
 }
 
 
-int pipe_is_type(char* name_or_location, char* desired_type)
+int pipe_is_type(const char* name_or_location, const char* desired_type)
 {
 	// pipe_get_info_json should fail silently!
 	cJSON* json = pipe_get_info_json(name_or_location);
@@ -124,7 +124,7 @@ int pipe_is_type(char* name_or_location, char* desired_type)
 
 
 
-int pipe_get_info(char* name_or_location, pipe_info_t* info)
+int pipe_get_info(const char* name_or_location, pipe_info_t* info)
 {
 	// pipe_get_info_json should fail silently!
 	// Silently fail!! this function will be used in cases where failure
@@ -153,7 +153,7 @@ int pipe_get_info(char* name_or_location, pipe_info_t* info)
 
 
 
-cJSON* pipe_get_info_json(char* name_or_location)
+cJSON* pipe_get_info_json(const char* name_or_location)
 {
 	// first make sure the pipe exists before trying to read
 	// Silently fail!! this function will be used in cases where failure
@@ -179,7 +179,7 @@ cJSON* pipe_get_info_json(char* name_or_location)
 }
 
 
-int pipe_expand_location_string(char* in, char* out)
+int pipe_expand_location_string(const char* in, char* out)
 {
 	// sanity checks
 	if(in==NULL || out==NULL){
@@ -218,7 +218,7 @@ int pipe_expand_location_string(char* in, char* out)
 
 
 
-int pipe_kill_server_process(char* name_or_location, float timeout_s)
+int pipe_kill_server_process(const char* name_or_location, float timeout_s)
 {
 	if(timeout_s<0.1f){
 		fprintf(stderr, "ERROR in %s timeout_s must be >= 0.1f\n", __FUNCTION__);

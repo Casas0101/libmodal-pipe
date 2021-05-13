@@ -197,7 +197,7 @@ void pipe_server_close_all(void);
  *
  * @return     0 on success, -1 on failure
  */
-int pipe_server_write(int ch, char* data, int bytes);
+int pipe_server_write(int ch, const void* data, int bytes);
 
 
 /**
@@ -224,7 +224,7 @@ int pipe_server_write(int ch, char* data, int bytes);
  *
  * @return     0 on success, -1 on failure
  */
-int pipe_server_write_camera_frame(int ch, camera_image_metadata_t meta, char* data);
+int pipe_server_write_camera_frame(int ch, camera_image_metadata_t meta, const void* data);
 
 
 /**
@@ -260,7 +260,7 @@ int pipe_server_write_camera_frame(int ch, camera_image_metadata_t meta, char* d
  *
  * @return     0 on success, -1 on failure
  */
-int pipe_server_write_stereo_frame(int ch, camera_image_metadata_t meta, char* left, char* right);
+int pipe_server_write_stereo_frame(int ch, camera_image_metadata_t meta, const void* left, const void* right);
 
 
 /**
@@ -280,7 +280,7 @@ int pipe_server_write_stereo_frame(int ch, camera_image_metadata_t meta, char* l
  *
  * @return     0 on success, -1 on failure
  */
-int pipe_server_write_point_cloud(int ch, point_cloud_metadata_t meta, void* data);
+int pipe_server_write_point_cloud(int ch, point_cloud_metadata_t meta, const void* data);
 
 
 /**
@@ -302,8 +302,42 @@ int pipe_server_get_num_clients(int ch);
 
 
 ////////////////////////////////////////////////////////////////////////////////
-// Functions to set callbacks on client connect/disconnect and control pipe
+// Functions to set optional config such as callbacks and control pipe size
 ////////////////////////////////////////////////////////////////////////////////
+
+
+/**
+ * @brief      Update the control pipe size and read buffer from default.
+ *
+ *             Call this BEFORE creating a new pipe with pipe_server_create().
+ *             You can't update or change these values after creating a pipe.
+ *
+ *             The default control pipe size is 64k and read buf size is 1k
+ *             which should be more than sufficient for basic text control pipe
+ *             commands. You should increase these values for high data rate
+ *             applications such as receiving mavlink data through a control
+ *             pipe.
+ *
+ *             For receiving fixed-length structs over a control pipe, make sure
+ *             to make the read buf size a multiple of the struct size so that
+ *             when the pipes fills up, the data is read out without splitting
+ *             packets. You can also use the "pipe_validate_x" function in
+ *             modal_pipe_interfaces.h
+ *
+ *             For example, for receiving mavlink messages over a control pipe,
+ *             we suggest the same values from modal_pipe_interfaces.h:
+ *
+ *             MAVLINK_MESSAGE_T_RECOMMENDED_PIPE_SIZE
+ *             MAVLINK_MESSAGE_T_RECOMMENDED_READ_BUF_SIZE
+ *
+ * @param[in]  ch             channel to set values for
+ * @param[in]  pipe_size      The pipe size
+ * @param[in]  read_buf_size  The read buffer size
+ *
+ * @return     0 on success, -1 on failure
+ */
+int pipe_server_set_control_pipe_size(int ch, int pipe_size, int read_buf_size);
+
 
 /**
  * @brief      assign a callback function to be called when a message is
@@ -510,7 +544,7 @@ int pipe_server_set_pipe_size(int ch, int client_id, int size_bytes);
  *
  * @return     0 on success, -1 on failure
  */
-int pipe_server_write_to_client(int ch, int client_id, char* data, int bytes);
+int pipe_server_write_to_client(int ch, int client_id, const void* data, int bytes);
 
 
 /**

@@ -61,6 +61,10 @@ purposes it can be started from the command line manually with any of the follow
 debug options. When started from the command line, modal-hello-server will automatically\n\
 stop the background service so you don't have to stop it manually\n\
 \n\
+modal-hello-server also creates a control pipe to test sending commands back to\n\
+the server from either a client or from the command line. To test, try this:\n\
+echo -n test > /run/mpa/hello/control\n\
+\n\
 -d, --debug                 print debug info\n\
 -h, --help                  print this help message\n\
 \n");
