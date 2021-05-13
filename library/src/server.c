@@ -114,9 +114,12 @@ static void _sigpipe_handler(__attribute__((unused)) int signum)
 // reset a channel to all 0's as if the program just started
 static void _wipe_channel(int ch)
 {
+	fprintf(stderr, "wiping channel: %d\n", ch);
 	if(ch<0 || ch>=N_CH) return;
 	if(c[ch].info_json!=NULL){
+		fprintf(stderr, "wiping cjson\n");
 		cJSON_Delete(c[ch].info_json);
+		fprintf(stderr, "wiped cjson\n");
 	}
 	memset(&c[ch], 0, sizeof(server_channel_t));
 	return;
@@ -552,17 +555,6 @@ int pipe_server_add_client(int ch, const char* name)
 	return new_client_id;
 }
 
-
-// DEPRECATED
-int pipe_server_set_info_string(__attribute__((unused))int ch, __attribute__((unused))const char* string)
-{
-	fprintf(stderr, "ERROR pipe_server_set_info_string() is now deprecated\n");
-	fprintf(stderr, "Please use pipe_server_get_info_json_ptr() and\n");
-	fprintf(stderr, "pipe_server_update_info_json() instead\n");
-	return -1;
-
-}
-
 int pipe_server_bytes_in_pipe(int ch, int client_id)
 {
 	if(ch<0 || ch>=N_CH){
@@ -678,6 +670,38 @@ int pipe_server_set_connect_cb(int ch, server_connect_cb* cb, void* context)
 	c[ch].connect_cb_func = cb;
 	pthread_mutex_unlock(&mtx[ch]);
 	return 0;
+}
+
+int pipe_server_set_available_control_commands(int ch, const char* commands)
+{
+	//Server has not been initialized
+	if(c[ch].info_json == NULL){
+		return -1;
+	}
+
+	char buffer[256];
+	strcpy(buffer, commands);
+
+	if(cJSON_HasObjectItem(c[ch].info_json, "available_commands")){
+		cJSON_DeleteItemFromObject(c[ch].info_json, "available_commands");
+	}
+
+	cJSON* cmds = cJSON_CreateArray();
+
+	cJSON_AddItemToObject(c[ch].info_json, "available_commands", cmds);
+
+	// Extract the first token
+	char * token = strtok(buffer, ",");
+	// loop through the string to extract all other tokens
+	while( token != NULL ) {
+		cJSON_AddItemToArray(cmds, cJSON_CreateString(token));
+		token = strtok(NULL, ",");
+	}
+
+	pipe_server_update_info(ch);
+
+	return 0;
+
 }
 
 
@@ -1186,3 +1210,12 @@ int pipe_server_set_default_pipe_size(int ch, int size_bytes)
 	return 0;
 }
 
+// DEPRECATED
+int pipe_server_set_info_string(__attribute__((unused))int ch, __attribute__((unused))const char* string)
+{
+	fprintf(stderr, "ERROR pipe_server_set_info_string() is now deprecated\n");
+	fprintf(stderr, "Please use pipe_server_get_info_json_ptr() and\n");
+	fprintf(stderr, "pipe_server_update_info_json() instead\n");
+	return -1;
+
+}

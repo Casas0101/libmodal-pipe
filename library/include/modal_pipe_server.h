@@ -498,6 +498,20 @@ int pipe_server_get_pipe_size(int ch, int client_id);
  */
 int pipe_server_set_pipe_size(int ch, int client_id, int size_bytes);
 
+/**
+ * @brief      adds a list of available commands to the info cJSON that the users
+ *             can see 
+ *
+ *             must be called after client is initialized
+ *
+ *
+ * @param[in]  ch         channel to send to
+ * @param[in]  commands   comma-separated list of available commands
+ *
+ * @return     0 on success, -1 on failure
+ */
+
+int pipe_server_set_available_control_commands(int ch, const char* commands);
 
 /**
  * @brief      send data to just one specified client instead of to every client
