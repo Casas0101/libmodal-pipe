@@ -144,6 +144,7 @@ static void _wipe_channel(int ch)
 	if(c[ch].info_json!=NULL){
 
 		cJSON_Delete(c[ch].info_json);
+		c[ch].info_json == NULL;
 	}
 
 	// everything else in the struct can be left alone
