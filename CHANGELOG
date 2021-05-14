@@ -1,3 +1,5 @@
+2.0.5
+    * new function: pipe_server_set_available_control_commands
 2.0.4
     * add const qualifiers where appropriate
     * new function: pipe_server_set_control_pipe_size
