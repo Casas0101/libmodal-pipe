@@ -144,7 +144,7 @@ static void _wipe_channel(int ch)
 	if(c[ch].info_json!=NULL){
 
 		cJSON_Delete(c[ch].info_json);
-		c[ch].info_json == NULL;
+		c[ch].info_json = NULL;
 	}
 
 	// everything else in the struct can be left alone
@@ -790,7 +790,7 @@ int pipe_server_set_available_control_commands(int ch, const char* commands)
 		return -1;
 	}
 
-	char buffer[256];
+	char buffer[2048];
 	strcpy(buffer, commands);
 
 	if(cJSON_HasObjectItem(c[ch].info_json, "available_commands")){
