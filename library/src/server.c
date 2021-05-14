@@ -33,6 +33,7 @@
 
 #define _GNU_SOURCE		// for pthread_timedjoin_np and possibly other things
 #include <stdio.h>		// for fprintf
+#include <stdlib.h>		// for fprintf
 #include <unistd.h>		// for read() & write()
 #include <errno.h>		// to check error in read() and write()
 #include <sys/ioctl.h>
@@ -122,7 +123,6 @@ static void _sigpipe_handler(__attribute__((unused)) int signum)
 // preserve a few user-defined settings
 static void _wipe_channel(int ch)
 {
-	fprintf(stderr, "wiping channel: %d\n", ch);
 	if(ch<0 || ch>=N_CH) return;
 
 	c[ch].running = 0;
@@ -142,9 +142,8 @@ static void _wipe_channel(int ch)
 	memset(&c[ch].info, 0, sizeof(pipe_info_t));
 
 	if(c[ch].info_json!=NULL){
-		fprintf(stderr, "wiping cjson\n");
+
 		cJSON_Delete(c[ch].info_json);
-		fprintf(stderr, "wiped cjson\n");
 	}
 
 	// everything else in the struct can be left alone
@@ -1211,15 +1210,6 @@ void pipe_server_close_all(void)
 ////////////////////////////////////////////////////////////////////////////////
 // DEPRECATED FUNCTIONS
 ////////////////////////////////////////////////////////////////////////////////
-
-// DEPRECATED
-int pipe_server_set_info_string(__attribute__((unused))int ch, __attribute__((unused))const char* string)
-{
-	fprintf(stderr, "ERROR pipe_server_set_info_string() is now deprecated\n");
-	fprintf(stderr, "Please use pipe_server_get_info_json_ptr() and\n");
-	fprintf(stderr, "pipe_server_update_info_json() instead\n");
-	return 0;
-}
 
 // DEPRECATED
 void pipe_server_close_all_channels(void)
