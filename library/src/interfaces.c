@@ -33,6 +33,8 @@
 
 
 #include <stdio.h>
+// include mavlink BEFORE interfaces so we get the mavlink helper included
+#include <c_library_v2/common/mavlink.h>
 #include <modal_pipe_interfaces.h>
 #include <modal_pipe_deprecated.h>
 

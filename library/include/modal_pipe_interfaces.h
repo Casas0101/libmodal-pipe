@@ -40,7 +40,6 @@ extern "C" {
 #endif
 
 #include <stdint.h>
-#include <c_library_v2/common/mavlink.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -437,6 +436,8 @@ int pipe_point_cloud_meta_to_size_bytes(point_cloud_metadata_t meta);
 // mavlink_message_t around via pipes.
 ////////////////////////////////////////////////////////////////////////////////
 
+#ifdef MAVLINK_H // mavlink is optional, most clients won't use it
+
 /**
  * You don't have to use this read buffer size, but it is HIGHLY recommended to
  * use a multiple of the packet size so that you never read a partial packet
@@ -485,7 +486,7 @@ int pipe_point_cloud_meta_to_size_bytes(point_cloud_metadata_t meta);
  */
 mavlink_message_t* pipe_validate_mavlink_message_t(char* data, int bytes, int* n_packets);
 
-
+#endif // MAVLINK_H
 
 ////////////////////////////////////////////////////////////////////////////////
 // 4DOF pose
