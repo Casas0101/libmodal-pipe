@@ -1,3 +1,5 @@
+2.0.6
+    * remove mavlink submodule, now uses voxl-mavlink package to build
 2.0.5
     * new function: pipe_server_set_available_control_commands
 2.0.4

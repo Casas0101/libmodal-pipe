@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # list all your dependencies here
-DEPS="libmodal_json"
+DEPS="libmodal_json voxl-mavlink"
 
 
 # variables

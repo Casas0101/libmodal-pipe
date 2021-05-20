@@ -40,7 +40,7 @@ extern "C" {
 #endif
 
 #include <stdint.h>
-#include <mavlink/c_library_v2/common/mavlink.h>
+#include <c_library_v2/common/mavlink.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////
