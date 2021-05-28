@@ -127,6 +127,12 @@ extern "C" {
  */
 int pipe_server_create(int ch, pipe_info_t info, int flags);
 
+/**
+ * @brief      Checks all the channels and returns the first channel number not in use
+ *
+ * @return     channel number on success, -1 if no channels are available.
+ */
+int pipe_server_get_next_available_channel(void);
 
 /**
  * @brief      Fetches a pointer to the cJSON representation of the info JSON

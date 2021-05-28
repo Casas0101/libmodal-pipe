@@ -501,6 +501,17 @@ int pipe_server_create(int ch, pipe_info_t info, int flags)
 	return 0;
 }
 
+int pipe_server_get_next_available_channel()
+{
+	for(int ch = 0; ch < N_CH; ch++){
+
+		if(!c[ch].running){
+			return ch;
+		}
+	}
+
+	return PIPE_ERROR_OTHER;
+}
 
 cJSON* pipe_server_get_info_json_ptr(int ch)
 {

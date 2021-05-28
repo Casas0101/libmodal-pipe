@@ -533,9 +533,6 @@ static void* _helper_func(void* context)
 }
 
 
-
-
-
 int pipe_client_open(int ch, const char* name_or_location, const char* client_name, int flags, int buf_len)
 {
 	// sanity checks
@@ -647,6 +644,18 @@ int pipe_client_open(int ch, const char* name_or_location, const char* client_na
 	}
 
 	return 0;
+}
+
+int pipe_client_get_next_available_channel()
+{
+	for(int ch = 0; ch < N_CH; ch++){
+
+		if(!c[ch].running){
+			return ch;
+		}
+	}
+
+	return PIPE_ERROR_OTHER;
 }
 
 int pipe_client_get_info(int ch, pipe_info_t* info)
