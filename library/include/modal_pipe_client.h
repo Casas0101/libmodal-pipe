@@ -126,6 +126,12 @@ extern "C" {
  */
 int pipe_client_open(int ch, const char* name_or_location, const char* client_name, int flags, int buf_len);
 
+/**
+ * @brief      Checks all the channels and returns the first channel number not in use
+ *
+ * @return     channel number on success, -1 if no channels are available.
+ */
+int pipe_client_get_next_available_channel(void);
 
 /**
  * @brief      reads the JSON info file from a given pipe name or pipe location
