@@ -39,38 +39,38 @@
 #include <modal_pipe_deprecated.h>
 
 
-apriltag_data_t* pipe_validate_apriltag_data_t(char* data, int bytes, int* n_packets)
+tag_detection_t* pipe_validate_tag_detection_t(char* data, int bytes, int* n_packets)
 {
 	// cast raw data from buffer to an vio_data_t array so we can read data
 	// without memcpy. Also write out packets read as 0 until we validate data.
-	apriltag_data_t* new_ptr = (apriltag_data_t*) data;
+	tag_detection_t* new_ptr = (tag_detection_t*) data;
 	*n_packets = 0;
 
 	// basic sanity checks
 	if(bytes<0){
-		fprintf(stderr, "ERROR validating apriltag data received through pipe: number of bytes = %d\n", bytes);
+		fprintf(stderr, "ERROR validating tag detection received through pipe: number of bytes = %d\n", bytes);
 		return NULL;
 	}
 	if(data==NULL){
-		fprintf(stderr, "ERROR validating apriltag data received through pipe: got NULL data pointer\n");
+		fprintf(stderr, "ERROR validating tag detection received through pipe: got NULL data pointer\n");
 		return NULL;
 	}
-	if(bytes%sizeof(apriltag_data_t)){
-		fprintf(stderr, "ERROR validating apriltag data received through pipe: read partial packet\n");
-		fprintf(stderr, "read %d bytes, but it should be a multiple of %zu\n", bytes, sizeof(apriltag_data_t));
+	if(bytes%sizeof(tag_detection_t)){
+		fprintf(stderr, "ERROR validating tag detection received through pipe: read partial packet\n");
+		fprintf(stderr, "read %d bytes, but it should be a multiple of %zu\n", bytes, sizeof(tag_detection_t));
 		return NULL;
 	}
 
 	// calculate number of packets locally until we validate each packet
-	int n_packets_tmp = bytes/sizeof(apriltag_data_t);
+	int n_packets_tmp = bytes/sizeof(tag_detection_t);
 
 	// check if any packets failed the magic number check
 	int i, n_failed = 0;
 	for(i=0;i<n_packets_tmp;i++){
-		if(new_ptr[i].magic_number != APRILTAG_MAGIC_NUMBER) n_failed++;
+		if(new_ptr[i].magic_number != TAG_DETECTION_MAGIC_NUMBER) n_failed++;
 	}
 	if(n_failed>0){
-		fprintf(stderr, "ERROR validating apriltag data received through pipe: %d of %d packets failed\n", n_failed, n_packets_tmp);
+		fprintf(stderr, "ERROR validating tag detection received through pipe: %d of %d packets failed\n", n_failed, n_packets_tmp);
 		return NULL;
 	}
 
@@ -81,6 +81,22 @@ apriltag_data_t* pipe_validate_apriltag_data_t(char* data, int bytes, int* n_pac
 	return new_ptr;
 }
 
+
+const char* pipe_tag_location_type_to_string(int i)
+{
+	switch(i){
+		case TAG_LOCATION_UNKNOWN:
+			return "unknown";
+		case TAG_LOCATION_FIXED:
+			return "fixed";
+		case TAG_LOCATION_STATIC:
+			return "static";
+		case TAG_LOCATION_DYNAMIC:
+			return "dynamic";
+		default:
+			return "unknown";
+	}
+}
 
 const char* pipe_image_format_to_string(int i)
 {
@@ -459,12 +475,6 @@ void pipe_print_vio_error(int e)
 }
 
 
-
-// DEPRECATED
-apriltag_data_t* modal_apriltag_validate_pipe_data(char* data, int bytes, int* n_packets)
-{
-	return pipe_validate_apriltag_data_t(data, bytes, n_packets);
-}
 
 // DEPRECATED
 const char* modal_image_format_name(int i)
