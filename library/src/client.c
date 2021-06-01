@@ -408,6 +408,17 @@ static int _connect_to_server(int ch)
 	return 0;
 }
 
+static void _flush_pipe(int ch){
+
+	int bytes = pipe_client_bytes_in_pipe();
+	if(bytes == 0) return;
+
+	char *buf = (char *)malloc(bytes+1);
+	if(buf == NULL) return;
+
+	read(c[ch].data_fd, buf, bytes);
+	free(buf);
+}
 
 
 // function for simple helper thread
@@ -485,9 +496,11 @@ static void* _helper_func(void* context)
 
 		// camera and point cloud helpers just read in metadata, so check it
 		if(is_camera_helper && _check_cam_meta(ch, cam_meta, &bytes_to_read)<0){
+			_flush_pipe(ch);
 			continue;
 		}
 		else if(is_point_helper && _check_point_meta(ch, point_meta, &bytes_to_read)<0){
+			_flush_pipe(ch);
 			continue;
 		}
 
