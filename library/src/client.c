@@ -956,6 +956,8 @@ void pipe_client_close(int ch)
 	// nothing to do if not initialized
 	if(c[ch].running==0) return;
 
+	int in_own_thread = pthread_self() == c[ch].helper_thread_id;
+
 	pthread_mutex_lock(&mtx[ch]);
 
 	// signal to stop running and disable callback
@@ -969,17 +971,20 @@ void pipe_client_close(int ch)
 
 		if(en_debug) printf("trying to join helper thread channel %d\n", ch);
 
-#ifdef __ANDROID__
-		errno = pthread_join(c[ch].helper_thread_id, NULL);
-#else
-		// do a timed join, 1 second timeout
-		struct timespec thread_timeout;
-		clock_gettime(CLOCK_REALTIME, &thread_timeout);
-		thread_timeout.tv_sec += 1;
-		errno = pthread_timedjoin_np(c[ch].helper_thread_id, NULL, &thread_timeout);
-#endif
-		if(errno==ETIMEDOUT){
-			fprintf(stderr, "WARNING, %s timed out joining read thread\n", __FUNCTION__);
+		if(!in_own_thread){
+
+		#ifdef __ANDROID__
+			errno = pthread_join(c[ch].helper_thread_id, NULL);
+		#else
+			// do a timed join, 1 second timeout
+			struct timespec thread_timeout;
+			clock_gettime(CLOCK_REALTIME, &thread_timeout);
+			thread_timeout.tv_sec += 1;
+			errno = pthread_timedjoin_np(c[ch].helper_thread_id, NULL, &thread_timeout);
+		#endif
+			if(errno==ETIMEDOUT){
+				fprintf(stderr, "WARNING, %s timed out joining read thread\n", __FUNCTION__);
+			}
 		}
 
 		// thread joined, turn off the flag
@@ -995,6 +1000,8 @@ void pipe_client_close(int ch)
 	// zero out the channel struct so we start fresh next time
 	_clean_channel(ch);
 	pthread_mutex_unlock(&mtx[ch]);
+
+	if(in_own_thread) pthread_exit(0);
 
 	return;
 }
