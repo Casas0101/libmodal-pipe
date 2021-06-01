@@ -199,13 +199,18 @@ int pipe_expand_location_string(const char* in, char* out)
 		return PIPE_ERROR_INVALID_ARG;
 	}
 
+	len = 0;
 	// if user didn't provide a full path starting with '/' then prepend the
 	// default path and write out, recording the new length.
 	if(in[0]!='/'){
-		len = sprintf(out,"%s%s", MODAL_PIPE_DEFAULT_BASE_DIR, in);
+		len += sprintf(out,"%s", MODAL_PIPE_DEFAULT_BASE_DIR);
 	}
-	// otherwise just write out the full path provided
-	else len = sprintf(out,"%s", in);
+	// write out the full path provided (excluding non-printable characters)
+	for(int i = 0; in[i] != 0; i++){
+		if(in[i] > ' ' && in[i] <= '~') out[len++] = in[i];
+	}
+	out[len] = 0;
+
 
 	// make sure the path ends in '/' since it should be a directory
 	if(out[len-1]!='/'){

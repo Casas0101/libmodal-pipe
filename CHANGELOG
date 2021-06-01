@@ -1,4 +1,5 @@
 2.0.7
+    * pipe_expand_location_string now purges unreadable characters from the input
     * add clients being able to exit from their own helper threads
     * add tag_detection_t and helpers
     * add get_next_available_channel functions to server and client
