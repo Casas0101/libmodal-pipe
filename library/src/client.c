@@ -410,7 +410,7 @@ static int _connect_to_server(int ch)
 
 static void _flush_pipe(int ch){
 
-	int bytes = pipe_client_bytes_in_pipe();
+	int bytes = pipe_client_bytes_in_pipe(ch);
 	if(bytes == 0) return;
 
 	char *buf = (char *)malloc(bytes+1);
