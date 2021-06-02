@@ -523,7 +523,7 @@ static void* _helper_func(void* context)
 
 		// check if we failed to read enough bytes after 10 attempts
 		if(total_read != bytes_to_read){
-			fprintf(stderr, "ERROR: only read %d bytes of data, expected %d\n", bytes_to_read, total_read);
+			fprintf(stderr, "ERROR: only read %d bytes of data, expected %d\n", total_read, bytes_to_read);
 			continue;
 		}
 
