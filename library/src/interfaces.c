@@ -33,8 +33,10 @@
 
 
 #include <stdio.h>
+#ifdef MAVLINK_H // mavlink is optional, most clients won't use it
 // include mavlink BEFORE interfaces so we get the mavlink helper included
 #include <c_library_v2/common/mavlink.h>
+#endif // MAVLINK_H
 #include <modal_pipe_interfaces.h>
 #include <modal_pipe_deprecated.h>
 
@@ -264,7 +266,7 @@ int pipe_point_cloud_meta_to_size_bytes(point_cloud_metadata_t meta)
 }
 
 
-
+#ifdef MAVLINK_H // mavlink is optional, most clients won't use it
 mavlink_message_t* pipe_validate_mavlink_message_t(char* data, int bytes, int* n_packets)
 {
 	// cast raw data from buffer to an vio_data_t array so we can read data
@@ -308,7 +310,7 @@ mavlink_message_t* pipe_validate_mavlink_message_t(char* data, int bytes, int* n
 	*n_packets = n_packets_tmp;
 	return new_ptr;
 }
-
+#endif // MAVLINK_H
 
 pose_4dof_t* pipe_validate_pose_4dof_t(char* data, int bytes, int* n_packets)
 {
