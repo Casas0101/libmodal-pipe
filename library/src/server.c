@@ -48,6 +48,19 @@
 
 #include <modal_pipe_server.h>
 #include "misc.h"
+#ifdef __ANDROID__
+#include <android/log.h>
+
+#define LOG_TAG "LIBMODAL_PIPE"
+#define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
+#define LOGW(...) __android_log_print(ANDROID_LOG_WARN, LOG_TAG, __VA_ARGS__)
+#define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
+#define ASSERT(cond, fmt, ...)                                \
+  if (!(cond)) {                                              \
+    __android_log_assert(#cond, LOG_TAG, fmt, ##__VA_ARGS__); \
+  }
+
+#endif // __ANDROID__
 
 // shorten these names to improve code readability
 #define N_CH		PIPE_SERVER_MAX_CHANNELS
@@ -729,14 +742,22 @@ int pipe_server_set_pipe_size(int ch, int client_id, int size_bytes)
 
 	// error check
 	if(new_size<size_bytes){
+#ifdef __ANDROID__
+		LOGE( "ERROR failed to set pipe size");
+#else				
 		perror("ERROR failed to set pipe size");
+#endif		
 		if(errno == EPERM){
 			fprintf(stderr, "You may need to be root to make a pipe that big\n");
 		}
 		// if fcntl fails, it may return 0 instead of the actual size, so fetch
 		// the new size and return that instead.
-		return pipe_server_get_pipe_size(ch, client_id);
+		new_size = pipe_server_get_pipe_size(ch, client_id);
 	}
+
+	#ifdef __ANDROID__
+		LOGI( "new pipe size %d", new_size);
+	#endif
 
 	// if fcntl was successful it returned the new size in bytes, so return it
 	return new_size;
@@ -957,9 +978,15 @@ int pipe_server_write_camera_frame(int ch, camera_image_metadata_t meta, const v
 	for(int i=0; i<c[ch].n_clients; i++){
 		// first try writing metadata
 		int ret = pipe_server_write_to_client(ch, i, (char*)&meta, sizeof(camera_image_metadata_t));
+#ifdef __ANDROID__		
+LOGI( "wrote meta %d %d", ret, meta.size_bytes );		
+#endif
 		// only write the camera frame if the metadata succeeded
 		if(ret==0){
 			pipe_server_write_to_client(ch, i, data, meta.size_bytes);
+#ifdef __ANDROID__			
+LOGI( "wrote %d bytes %d", meta.size_bytes, ret );			
+#endif
 		}
 	}
 	return 0;

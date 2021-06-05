@@ -485,7 +485,7 @@ static void* _helper_func(void* context)
 
 		// go back to beginning of the loop if the read helper says to do so
 		if(bytes_read<=0) continue;
-
+printf( "bytes_read %d\n", bytes_read);
 		// simple helper is done here, send callback if requested
 		if(is_simple_helper){
 			if(c[ch].simple_cb){
