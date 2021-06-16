@@ -33,42 +33,46 @@
 
 
 #include <stdio.h>
+#ifndef __ANDROID__ // mavlink is optional, most clients won't use it
+// include mavlink BEFORE interfaces so we get the mavlink helper included
+#include <c_library_v2/common/mavlink.h>
+#endif // __ANDROID__
 #include <modal_pipe_interfaces.h>
+#include <modal_pipe_deprecated.h>
 
 
-
-apriltag_data_t* modal_apriltag_validate_pipe_data(char* data, int bytes, int* n_packets)
+tag_detection_t* pipe_validate_tag_detection_t(char* data, int bytes, int* n_packets)
 {
 	// cast raw data from buffer to an vio_data_t array so we can read data
 	// without memcpy. Also write out packets read as 0 until we validate data.
-	apriltag_data_t* new_ptr = (apriltag_data_t*) data;
+	tag_detection_t* new_ptr = (tag_detection_t*) data;
 	*n_packets = 0;
 
 	// basic sanity checks
 	if(bytes<0){
-		fprintf(stderr, "ERROR validating apriltag data received through pipe: number of bytes = %d\n", bytes);
+		fprintf(stderr, "ERROR validating tag detection received through pipe: number of bytes = %d\n", bytes);
 		return NULL;
 	}
 	if(data==NULL){
-		fprintf(stderr, "ERROR validating apriltag data received through pipe: got NULL data pointer\n");
+		fprintf(stderr, "ERROR validating tag detection received through pipe: got NULL data pointer\n");
 		return NULL;
 	}
-	if(bytes%sizeof(apriltag_data_t)){
-		fprintf(stderr, "ERROR validating apriltag data received through pipe: read partial packet\n");
-		fprintf(stderr, "read %d bytes, but it should be a multiple of %zu\n", bytes, sizeof(apriltag_data_t));
+	if(bytes%sizeof(tag_detection_t)){
+		fprintf(stderr, "ERROR validating tag detection received through pipe: read partial packet\n");
+		fprintf(stderr, "read %d bytes, but it should be a multiple of %zu\n", bytes, sizeof(tag_detection_t));
 		return NULL;
 	}
 
 	// calculate number of packets locally until we validate each packet
-	int n_packets_tmp = bytes/sizeof(apriltag_data_t);
+	int n_packets_tmp = bytes/sizeof(tag_detection_t);
 
 	// check if any packets failed the magic number check
 	int i, n_failed = 0;
 	for(i=0;i<n_packets_tmp;i++){
-		if(new_ptr[i].magic_number != APRILTAG_MAGIC_NUMBER) n_failed++;
+		if(new_ptr[i].magic_number != TAG_DETECTION_MAGIC_NUMBER) n_failed++;
 	}
 	if(n_failed>0){
-		fprintf(stderr, "ERROR validating apriltag data received through pipe: %d of %d packets failed\n", n_failed, n_packets_tmp);
+		fprintf(stderr, "ERROR validating tag detection received through pipe: %d of %d packets failed\n", n_failed, n_packets_tmp);
 		return NULL;
 	}
 
@@ -80,9 +84,23 @@ apriltag_data_t* modal_apriltag_validate_pipe_data(char* data, int bytes, int* n
 }
 
 
+const char* pipe_tag_location_type_to_string(int i)
+{
+	switch(i){
+		case TAG_LOCATION_UNKNOWN:
+			return "unknown";
+		case TAG_LOCATION_FIXED:
+			return "fixed";
+		case TAG_LOCATION_STATIC:
+			return "static";
+		case TAG_LOCATION_DYNAMIC:
+			return "dynamic";
+		default:
+			return "unknown";
+	}
+}
 
-
-const char* modal_image_format_name(int i)
+const char* pipe_image_format_to_string(int i)
 {
 	switch(i){
 		case IMAGE_FORMAT_RAW8:
@@ -114,7 +132,8 @@ const char* modal_image_format_name(int i)
 	}
 }
 
-tof_data_t* modal_tof_validate_pipe_data(char* data, int bytes, int* n_packets)
+
+tof_data_t* pipe_validate_tof_data_t(char* data, int bytes, int* n_packets)
 {
 	// cast raw data from buffer to an tof_data_t array so we can read data
 	// without memcpy. Also write out packets read as 0 until we validate data.
@@ -157,7 +176,7 @@ tof_data_t* modal_tof_validate_pipe_data(char* data, int bytes, int* n_packets)
 }
 
 
-imu_data_t* modal_imu_validate_pipe_data(char* data, int bytes, int* n_packets)
+imu_data_t* pipe_validate_imu_data_t(char* data, int bytes, int* n_packets)
 {
 	// cast raw data from buffer to an imu_data_t array so we can read data
 	// without memcpy. Also write out packets read as 0 until we validate data.
@@ -199,12 +218,101 @@ imu_data_t* modal_imu_validate_pipe_data(char* data, int bytes, int* n_packets)
 	return new_ptr;
 }
 
+const char* pipe_point_cloud_format_to_string(int i)
+{
+	switch(i){
+		case POINT_CLOUD_FORMAT_FLOAT_XYZ:
+			return "Float XYZ";
+	    case POINT_CLOUD_FORMAT_FLOAT_XYZC:
+			return "Float XYZC";
+	    case POINT_CLOUD_FORMAT_FLOAT_XYZRGB:
+			return "Float XYZ, Int RGB";
+	    case POINT_CLOUD_FORMAT_FLOAT_XYZCRGB:
+			return "Float XYZC, Int RGB";
+	    case POINT_CLOUD_FORMAT_FLOAT_XY:
+			return "Float XY";
+	    case POINT_CLOUD_FORMAT_FLOAT_XYC:
+			return "Float XYC";
+		default:
+			return "Unknown Format";
+	}
+}
+
+int pipe_point_cloud_meta_to_size_bytes(point_cloud_metadata_t meta)
+{
+	switch( meta.format ){
+		case POINT_CLOUD_FORMAT_FLOAT_XYZ:
+			return meta.n_points * 3 * sizeof(float);
+
+	    case POINT_CLOUD_FORMAT_FLOAT_XYZC:
+			return meta.n_points * 4 * sizeof(float);
+
+	    case POINT_CLOUD_FORMAT_FLOAT_XYZRGB:
+			return meta.n_points * ((3 * sizeof(float)) + 3);
+
+	    case POINT_CLOUD_FORMAT_FLOAT_XYZCRGB:
+			return meta.n_points * ((4 * sizeof(float)) + 3);
+
+	    case POINT_CLOUD_FORMAT_FLOAT_XY:
+			return meta.n_points * 2 * sizeof(float);
+
+	    case POINT_CLOUD_FORMAT_FLOAT_XYC:
+			return meta.n_points * 3 * sizeof(float);
+
+	}
+
+	fprintf(stderr, "ERROR in %s, invalid point cloud format: %d\n", __FUNCTION__, meta.format);
+	return -1;
+}
 
 
+#ifndef __ANDROID__ // mavlink is optional, most clients won't use it
+mavlink_message_t* pipe_validate_mavlink_message_t(char* data, int bytes, int* n_packets)
+{
+	// cast raw data from buffer to an vio_data_t array so we can read data
+	// without memcpy. Also write out packets read as 0 until we validate data.
+	mavlink_message_t* new_ptr = (mavlink_message_t*) data;
+	*n_packets = 0;
 
+	// basic sanity checks
+	if(bytes<0){
+		fprintf(stderr, "ERROR validating mavlink_message_t data received through pipe: number of bytes = %d\n", bytes);
+		return NULL;
+	}
+	if(data==NULL){
+		fprintf(stderr, "ERROR validating mavlink_message_t data received through pipe: got NULL data pointer\n");
+		return NULL;
+	}
+	if(bytes%sizeof(mavlink_message_t)){
+		fprintf(stderr, "ERROR validating mavlink_message_t data received through pipe: read partial packet\n");
+		fprintf(stderr, "read %d bytes, but it should be a multiple of %zu\n", bytes, sizeof(pose_4dof_t));
+		return NULL;
+	}
 
+	// calculate number of packets locally until we validate each packet
+	int n_packets_tmp = bytes/sizeof(mavlink_message_t);
 
-pose_4dof_t* modal_pose_4dof_validate_pipe_data(char* data, int bytes, int* n_packets)
+	// check if any packets failed the magic number check
+	int i, n_failed = 0;
+	for(i=0;i<n_packets_tmp;i++){
+		if(new_ptr[i].magic != MAVLINK_STX){
+			n_failed++;
+		}
+	}
+	if(n_failed>0){
+		fprintf(stderr, "ERROR validating mavlink_message_t data received through pipe: %d of %d packets failed\n", n_failed, n_packets_tmp);
+		return NULL;
+	}
+
+	// if we get here, all good. Write out the number of packets read and return
+	// the new cast pointer. It's the same pointer the user provided but cast to
+	// the right type for simplicity and easy of use.
+	*n_packets = n_packets_tmp;
+	return new_ptr;
+}
+#endif // __ANDROID__
+
+pose_4dof_t* pipe_validate_pose_4dof_t(char* data, int bytes, int* n_packets)
 {
 	// cast raw data from buffer to an vio_data_t array so we can read data
 	// without memcpy. Also write out packets read as 0 until we validate data.
@@ -247,9 +355,7 @@ pose_4dof_t* modal_pose_4dof_validate_pipe_data(char* data, int bytes, int* n_pa
 }
 
 
-
-
-pose_vel_6dof_t* modal_pose_vel_6dof_validate_pipe_data(char* data, int bytes, int* n_packets)
+pose_vel_6dof_t* pipe_validate_pose_vel_6dof_t(char* data, int bytes, int* n_packets)
 {
 	// cast raw data from buffer to an vio_data_t array so we can read data
 	// without memcpy. Also write out packets read as 0 until we validate data.
@@ -292,8 +398,7 @@ pose_vel_6dof_t* modal_pose_vel_6dof_validate_pipe_data(char* data, int bytes, i
 }
 
 
-
-vio_data_t* modal_vio_validate_pipe_data(char* data, int bytes, int* n_packets)
+vio_data_t* pipe_validate_vio_data_t(char* data, int bytes, int* n_packets)
 {
 	// cast raw data from buffer to an vio_data_t array so we can read data
 	// without memcpy. Also write out packets read as 0 until we validate data.
@@ -335,7 +440,8 @@ vio_data_t* modal_vio_validate_pipe_data(char* data, int bytes, int* n_packets)
 	return new_ptr;
 }
 
-void modal_vio_print_state(int s)
+
+void pipe_print_vio_state(int s)
 {
 	if     (s == VIO_STATE_FAILED)          printf("FAIL");
 	else if(s == VIO_STATE_INITIALIZING)    printf("INIT");
@@ -344,7 +450,8 @@ void modal_vio_print_state(int s)
 	return;
 }
 
-void modal_vio_print_error_code(int e)
+
+void pipe_print_vio_error(int e)
 {
 	if(e & ERROR_CODE_COVARIANCE)     printf("COV_ERROR ");
 	if(e & ERROR_CODE_IMU_OOB)        printf("IMU_OOB ");
@@ -367,6 +474,56 @@ void modal_vio_print_error_code(int e)
 	if(e & ERROR_CODE_CAM_BAD_RES)    printf("CAM_BAD_RES ");
 	if(e & ERROR_CODE_CAM_BAD_FORMAT) printf("CAM_BAD_FORMAT ");
 	return;
+}
+
+
+
+// DEPRECATED
+const char* modal_image_format_name(int i)
+{
+	return pipe_image_format_to_string(i);
+}
+
+// DEPRECATED
+tof_data_t* modal_tof_validate_pipe_data(char* data, int bytes, int* n_packets)
+{
+	return pipe_validate_tof_data_t(data, bytes, n_packets);
+}
+
+// DEPRECATED
+imu_data_t* modal_imu_validate_pipe_data(char* data, int bytes, int* n_packets)
+{
+	return pipe_validate_imu_data_t(data, bytes, n_packets);
+}
+
+// DEPRECATED
+pose_4dof_t* modal_pose_4dof_validate_pipe_data(char* data, int bytes, int* n_packets)
+{
+	return pipe_validate_pose_4dof_t(data, bytes, n_packets);
+}
+
+// DEPRECATED
+pose_vel_6dof_t* modal_pose_vel_6dof_validate_pipe_data(char* data, int bytes, int* n_packets)
+{
+	return pipe_validate_pose_vel_6dof_t(data, bytes, n_packets);
+}
+
+// DEPRECATED
+vio_data_t* modal_vio_validate_pipe_data(char* data, int bytes, int* n_packets)
+{
+	return pipe_validate_vio_data_t(data, bytes, n_packets);
+}
+
+// DEPRECATED
+void modal_vio_print_state(int s)
+{
+	return pipe_print_vio_state(s);
+}
+
+// DEPRECATED
+void modal_vio_print_error_code(int e)
+{
+	return pipe_print_vio_error(e);
 }
 
 

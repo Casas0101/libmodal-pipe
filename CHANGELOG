@@ -1,3 +1,39 @@
+2.0.7
+    * pipe client cam & pc helpers now flush their pipe if they get out of sync
+    * pipe_expand_location_string now purges unreadable characters from the input
+    * add clients being able to exit from their own helper threads
+    * add tag_detection_t and helpers
+    * add get_next_available_channel functions to server and client
+2.0.6
+    * remove mavlink submodule, now uses voxl-mavlink package to build
+    * mavlink is optional in the header now
+2.0.5
+    * new function: pipe_server_set_available_control_commands
+2.0.4
+    * add const qualifiers where appropriate
+    * new function: pipe_server_set_control_pipe_size
+    * improve control pipe robustness at large data rates
+    * add point cloud XY and XYC formats
+2.0.3
+    * remove unnecessary argument check to improve backwards compatability
+2.0.2
+    * keep track of info struct locally for future use
+2.0.1
+    * fix default pipe size
+2.0.0
+    * add in mavlink headers for convenience
+    * new mavlink validate helper and recommended pipe sizes
+    * default pipe size added (1M)
+    * use libmodal_json for pipe information
+    * add a standard info file for every pipe
+    * refresh client server and sink APIs to be consistent
+    * new functions to check status and info of pipes
+1.8.1
+    * improve robustness when servers publish infrequently
+    * improve robustness when servers crash and don't clean up
+1.8.0
+    * client and server inits can now take a base topic name
+    * clients has dedicated context pointers for all 5 callbacks
 1.7.9
     * add all-in-one tof data packet type
 1.7.8

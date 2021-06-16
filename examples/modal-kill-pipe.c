@@ -62,7 +62,7 @@ specified pipe dangling in the file system. If that were to\n\
 occur, this program will cleanup the pipe from the file system.\n\
 \n\
 You can perform this same operation with this function that is\n\
-part of libmodal_pipe: kill_pipe_server_process(pipe_path, 2.0)\n\
+part of libmodal_pipe: pipe_kill_server_process(pipe_path, 2.0)\n\
 \n\
 -h, --help                print this help message\n\
 -t, --timeout_s{seconds}  timeout to wait before sending SIGKILL\n\
@@ -123,8 +123,8 @@ static int parse_opts(int argc, char* argv[])
 			_print_usage();
 			exit(-1);
 		}
-		if(pipe_client_construct_full_path(argv[i], pipe_path)<0){
-			fprintf(stderr, "ERROR: Invalid pipe name: %s\n", argv[i]);
+		if(pipe_expand_location_string(argv[i], pipe_path)<0){
+			fprintf(stderr, "ERROR: Invalid pipe name or location: %s\n", argv[i]);
 			exit(-1);
 		}
 	}
@@ -145,7 +145,7 @@ int main(int argc, char* argv[])
 	// check for options
 	if(parse_opts(argc, argv)) return -1;
 
-	kill_pipe_server_process(pipe_path, timeout_s);
+	pipe_kill_server_process(pipe_path, timeout_s);
 
 	return 0;
 }

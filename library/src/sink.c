@@ -117,7 +117,7 @@ static void* _simple_helper_func(void* context)
 }
 
 
-int pipe_sink_init_channel(int ch, char* path, int flags, int buf_len)
+int pipe_sink_create(int ch, const char* path, int flags, int pipe_size, int buf_len)
 {
 	// sanity checks
 	if(ch<0 || ch>=N_CH){
@@ -128,12 +128,21 @@ int pipe_sink_init_channel(int ch, char* path, int flags, int buf_len)
 		fprintf(stderr, "ERROR in %s, channel %d already running\n", __FUNCTION__, ch);
 		return -1;
 	}
-	if((flags & EN_PIPE_SINK_SIMPLE_HELPER) && buf_len<1){
+	if((flags & SINK_FLAG_EN_SIMPLE_HELPER) && buf_len<1){
 		fprintf(stderr, "ERROR in %s, buffer length should be >0 when enabling simple helper\n", __FUNCTION__);
 		return -1;
 	}
-	if(flags & EN_PIPE_SINK_DEBUG_PRINTS){
+	if(flags & SINK_FLAG_EN_DEBUG_PRINTS){
 		en_debug = 1;
+	}
+
+	// validate pipe size
+	if(pipe_size < (4*1024)){
+		fprintf(stderr, "WARNING in %s, requested pipe size less than 4k, using default of 1M\n", __FUNCTION__);
+		pipe_size = 1024*1024;
+	}
+	if(pipe_size>(256*1024*1024)){
+		fprintf(stderr, "WARNING in %s, trying to set default pipe size >256MiB probably won't work\n", __FUNCTION__);
 	}
 
 	// validity checking
@@ -175,6 +184,20 @@ int pipe_sink_init_channel(int ch, char* path, int flags, int buf_len)
 		return -1;
 	}
 
+	// set pipe size
+	errno = 0;
+	int new_size = fcntl(fd, F_SETPIPE_SZ, pipe_size);
+	pthread_mutex_unlock(&mtx[ch]);
+
+	// error check
+	if(new_size<pipe_size){
+		fprintf(stderr,"WARNING in %s, failed to set pipe size\n", __FUNCTION__);
+		perror(" ");
+		if(errno == EPERM){
+			fprintf(stderr, "You may need to be root to make a pipe that big\n");
+		}
+	}
+
 	// save information for later
 	c[ch].pipe_fd = fd;
 	strcpy(c[ch].path, path);
@@ -183,7 +206,7 @@ int pipe_sink_init_channel(int ch, char* path, int flags, int buf_len)
 	c[ch].running = 1;
 
 	// start helper thread if requested
-	if(flags & EN_PIPE_SINK_SIMPLE_HELPER){
+	if(flags & SINK_FLAG_EN_SIMPLE_HELPER){
 		// allocate memory for the read buffer
 		c[ch].buf = malloc(buf_len);
 		c[ch].buf_len = buf_len;
@@ -227,7 +250,7 @@ int pipe_sink_get_fd(int ch)
 }
 
 
-void pipe_sink_close_channel(int ch)
+void pipe_sink_close(int ch)
 {
 	if(ch<0 || ch>=N_CH){
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
@@ -276,8 +299,20 @@ void pipe_sink_close_channel(int ch)
 
 void pipe_sink_close_all(void)
 {
-	for(int i=0; i<N_CH; i++) pipe_sink_close_channel(i);
+	for(int i=0; i<N_CH; i++) pipe_sink_close(i);
 	return;
 }
 
+
+// DEPRECATED
+int pipe_sink_init_channel(int ch, char* path, int flags, int buf_len)
+{
+	return pipe_sink_create(ch, path, flags, 1024*1024, buf_len);
+}
+
+// DEPRECATED
+void pipe_sink_close_channel(int ch)
+{
+	return pipe_sink_close(ch);
+}
 

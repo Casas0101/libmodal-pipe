@@ -113,7 +113,7 @@ rm -rf ${ANDROID_BUILD_DIR}/libs
 # Make the android libs
 CWD=$(pwd)
 cd ${ANDROID_BUILD_DIR}/jni
-$NDK/ndk-build -e ALL_BUILD_DIR=${BUILD_INSTALL_DIR} -e APP_ABI=arm64-v8a
+$NDK/ndk-build -e ALL_BUILD_DIR=${BUILD_INSTALL_DIR} -e APP_ABI=arm64-v8a V=1
 cd ${CWD}
 
 

@@ -41,11 +41,11 @@
 
 
 // this is the directory used by the voxl-hello-server for named pipes
-#define CHANNEL1_PATH	(MODAL_PIPE_DEFAULT_BASE_DIR "hello-sink")
-#define CHANNEL2_PATH	(MODAL_PIPE_DEFAULT_BASE_DIR "hello-sink2")
+#define SINK_PATH	(MODAL_PIPE_DEFAULT_BASE_DIR "hello-sink")
 
 // you may need a larger buffer for your application!
-#define PIPE_READ_BUF_SIZE	1024
+#define READ_BUF_SIZE	1024
+#define PIPE_SIZE		(64*1024)
 
 
 static void simple_cb(int ch, char* data, int bytes, __attribute__((unused)) void* context){
@@ -64,16 +64,12 @@ int main()
 	enable_signal_handler();
 
 	// start both sinks
-	if(pipe_sink_init_channel(0, CHANNEL1_PATH, EN_PIPE_SINK_SIMPLE_HELPER, PIPE_READ_BUF_SIZE)) return -1;
+	if(pipe_sink_create(0, SINK_PATH, SINK_FLAG_EN_SIMPLE_HELPER, PIPE_SIZE, READ_BUF_SIZE)) return -1;
 	pipe_sink_set_simple_cb(0, &simple_cb, NULL);
 
-	if(pipe_sink_init_channel(1, CHANNEL2_PATH, EN_PIPE_SINK_SIMPLE_HELPER, PIPE_READ_BUF_SIZE)) return -1;
-	pipe_sink_set_simple_cb(1, &simple_cb, NULL);
 
-
-	printf("done initializing, try the following commands:\n");
-	printf("echo hello > %s\n", CHANNEL1_PATH);
-	printf("echo hello > %s\n", CHANNEL2_PATH);
+	printf("done initializing, try the following command in another terminal:\n");
+	printf("echo hello > %s\n", SINK_PATH);
 
 	// keep going until signal handler sets the running flag to 0
 	main_running = 1;

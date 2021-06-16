@@ -74,7 +74,11 @@ typedef struct client_channel_t{
 	client_pc_cb*		point_cb;			///< callback for the point cloud helper
 	client_connect_cb*	connect_cb;			///< optional callback set when server connects
 	client_disc_cb*		disconnect_cb;		///< optional callback set when server disconnects
-	void*				cb_context;			///< context pointer shared by all callbacks
+	void*				cb_context_simple;	///< context pointer for simple callback
+	void*				cb_context_camera;	///< context pointer for camera callback
+	void*				cb_context_point;	///< context pointer for point callback
+	void*				cb_context_connect;	///< context pointer for connect callback
+	void*				cb_context_dc;		///< context pointer for disconnect
 } client_channel_t;
 
 // array of structs defining the state of each channel
@@ -123,16 +127,6 @@ static void _clean_channel(int ch)
 	// All that's left are callbacks which we should leave alone so the user
 	// only needs to set them once without them getting wiped.
 	return;
-}
-
-
-// wrapper for access() to check if a file exists to make code more readable
-static int _exists(char* path)
-{
-	// file exists
-	if(access(path, F_OK ) != -1 ) return 1;
-	// file doesn't exist
-	return 0;
 }
 
 
@@ -194,7 +188,7 @@ static int _read_helper(int ch, char* buf, int bytes_to_read)
 
 		// server disconnected or some other unexpected error, if not in
 		// auto-reconnect mode just exit the thread
-		if(!(c[ch].flags & EN_PIPE_CLIENT_AUTO_RECONNECT)){
+		if(c[ch].flags & CLIENT_FLAG_DISABLE_AUTO_RECONNECT){
 			c[ch].running = 0;
 		}
 
@@ -210,7 +204,7 @@ static int _read_helper(int ch, char* buf, int bytes_to_read)
 
 		// inform client of the disconnect
 		if(c[ch].disconnect_cb){
-			c[ch].disconnect_cb(ch, c[ch].cb_context);
+			c[ch].disconnect_cb(ch, c[ch].cb_context_dc);
 		}
 		return -1;
 	}
@@ -276,7 +270,10 @@ static int _check_point_meta(int ch, point_cloud_metadata_t meta, int* bytes_to_
 
 	// next to allocate or reallocate the read buffer if necessary, see how many
 	// bytes we need to fit in the point cloud
-	int size_bytes = meta.n_points * 3 * sizeof(float);
+	int size_bytes = pipe_point_cloud_meta_to_size_bytes(meta);
+	if(size_bytes<0){
+		return -1;
+	}
 
 	// allocate a buffer if it's not allocated already
 	if(c[ch].buf == NULL){
@@ -346,6 +343,8 @@ static int _connect_to_server(int ch)
 		perror("ERROR in pipe_client_init_channel opening request pipe");
 		if(errno==ENXIO){
 			fprintf(stderr, "Most likely the server stopped without cleaning up\n");
+			fprintf(stderr, "Client is cleaning up pipes for the server\n");
+			_remove_recursive(c[ch].pipe_dir);
 		}
 		pthread_mutex_unlock(&mtx[ch]);
 		return PIPE_ERROR_FILE_IO;
@@ -403,12 +402,23 @@ static int _connect_to_server(int ch)
 
 	// run the connect callback if set
 	if(c[ch].connect_cb){
-		c[ch].connect_cb(ch, c[ch].cb_context);
+		c[ch].connect_cb(ch, c[ch].cb_context_connect);
 	}
 
 	return 0;
 }
 
+static void _flush_pipe(int ch){
+
+	int bytes = pipe_client_bytes_in_pipe(ch);
+	if(bytes == 0) return;
+
+	char *buf = (char *)malloc(bytes+1);
+	if(buf == NULL) return;
+
+	read(c[ch].data_fd, buf, bytes);
+	free(buf);
+}
 
 
 // function for simple helper thread
@@ -421,9 +431,9 @@ static void* _helper_func(void* context)
 	point_cloud_metadata_t point_meta;
 
 	// flags indicating which helper mode we are in
-	int is_simple_helper = c[ch].flags & EN_PIPE_CLIENT_SIMPLE_HELPER;
-	int is_camera_helper = c[ch].flags & EN_PIPE_CLIENT_CAMERA_HELPER;
-	int is_point_helper  = c[ch].flags & EN_PIPE_CLIENT_POINT_CLOUD_HELPER;
+	int is_simple_helper = c[ch].flags & CLIENT_FLAG_EN_SIMPLE_HELPER;
+	int is_camera_helper = c[ch].flags & CLIENT_FLAG_EN_CAMERA_HELPER;
+	int is_point_helper  = c[ch].flags & CLIENT_FLAG_EN_POINT_CLOUD_HELPER;
 
 	// catch the SIGUSR1 signal which we use to quit the blocking read
 	struct sigaction action;
@@ -449,11 +459,11 @@ static void* _helper_func(void* context)
 	while(c[ch].running){
 
 		// first check is a pipe open, we may need to connect/reconnect
-		if(c[ch].data_fd==0 && (c[ch].flags & EN_PIPE_CLIENT_AUTO_RECONNECT)){
+		if(c[ch].data_fd==0 && !(c[ch].flags & CLIENT_FLAG_DISABLE_AUTO_RECONNECT)){
 			int ret = _connect_to_server(ch);
 			if(ret<0){
 				if(en_debug){
-					pipe_client_print_error(ret);
+					pipe_print_error(ret);
 					printf("going to sleep, will try to reconnect shortly\n");
 				}
 				usleep(500000);
@@ -479,16 +489,18 @@ static void* _helper_func(void* context)
 		// simple helper is done here, send callback if requested
 		if(is_simple_helper){
 			if(c[ch].simple_cb){
-				c[ch].simple_cb(ch, c[ch].buf, bytes_read, c[ch].cb_context);
+				c[ch].simple_cb(ch, c[ch].buf, bytes_read, c[ch].cb_context_simple);
 			}
 			continue;
 		}
 
 		// camera and point cloud helpers just read in metadata, so check it
 		if(is_camera_helper && _check_cam_meta(ch, cam_meta, &bytes_to_read)<0){
+			_flush_pipe(ch);
 			continue;
 		}
 		else if(is_point_helper && _check_point_meta(ch, point_meta, &bytes_to_read)<0){
+			_flush_pipe(ch);
 			continue;
 		}
 
@@ -511,16 +523,16 @@ static void* _helper_func(void* context)
 
 		// check if we failed to read enough bytes after 10 attempts
 		if(total_read != bytes_to_read){
-			fprintf(stderr, "ERROR: only read %d bytes of data, expected %d\n", bytes_to_read, total_read);
+			fprintf(stderr, "ERROR: only read %d bytes of data, expected %d\n", total_read, bytes_to_read);
 			continue;
 		}
 
 		// send callbacks if set!
 		if(is_camera_helper && c[ch].camera_cb){
-			c[ch].camera_cb(ch, cam_meta, c[ch].buf, c[ch].cb_context);
+			c[ch].camera_cb(ch, cam_meta, c[ch].buf, c[ch].cb_context_camera);
 		}
 		else if(is_point_helper && c[ch].point_cb){
-			c[ch].point_cb(ch, point_meta, (float*)c[ch].buf, c[ch].cb_context);
+			c[ch].point_cb(ch, point_meta, (void*)c[ch].buf, c[ch].cb_context_point);
 		}
 
 	} // end of helper while loop!
@@ -534,10 +546,7 @@ static void* _helper_func(void* context)
 }
 
 
-
-
-
-int pipe_client_init_channel(int ch, char* dir, const char* name, int flags, int buf_len)
+int pipe_client_open(int ch, const char* name_or_location, const char* client_name, int flags, int buf_len)
 {
 	// sanity checks
 	if(ch<0 || ch>=N_CH){
@@ -549,57 +558,52 @@ int pipe_client_init_channel(int ch, char* dir, const char* name, int flags, int
 		return PIPE_ERROR_OTHER;
 	}
 	// helper specific sanity checks
-	if((flags & EN_PIPE_CLIENT_SIMPLE_HELPER) && (buf_len<1)){
+	if((flags & CLIENT_FLAG_EN_SIMPLE_HELPER) && (buf_len<1)){
 		fprintf(stderr, "ERROR in %s, buffer length should be >0\n", __FUNCTION__);
 		return PIPE_ERROR_INVALID_ARG;
 	}
-	if((flags & EN_PIPE_CLIENT_POINT_CLOUD_HELPER) && (buf_len<1)){
+	if((flags & CLIENT_FLAG_EN_POINT_CLOUD_HELPER) && (buf_len<1)){
 		fprintf(stderr, "ERROR in %s, buffer length should be >0\n", __FUNCTION__);
 		return PIPE_ERROR_INVALID_ARG;
 	}
 	// make sure multiple helpers aren't enabled
 	int n_helpers = 0;
-	if(flags & EN_PIPE_CLIENT_SIMPLE_HELPER)		n_helpers++;
-	if(flags & EN_PIPE_CLIENT_CAMERA_HELPER)		n_helpers++;
-	if(flags & EN_PIPE_CLIENT_POINT_CLOUD_HELPER)	n_helpers++;
+	if(flags & CLIENT_FLAG_EN_SIMPLE_HELPER)		n_helpers++;
+	if(flags & CLIENT_FLAG_EN_CAMERA_HELPER)		n_helpers++;
+	if(flags & CLIENT_FLAG_EN_POINT_CLOUD_HELPER)	n_helpers++;
 	if(n_helpers>1){
 		fprintf(stderr, "ERROR in %s, can't enable multiple helpers\n", __FUNCTION__);
 		return PIPE_ERROR_INVALID_ARG;
 	}
-	// make sure auto-reconnect is not enabled without a helper
-	if((flags & EN_PIPE_CLIENT_AUTO_RECONNECT) && n_helpers<1){
-		fprintf(stderr, "ERROR in %s, can't enable multiple helpers\n", __FUNCTION__);
-		return PIPE_ERROR_INVALID_ARG;
+
+	// if no helpers are set, auto-reconnect won't work. The user didn't need to
+	// set this flag, but do it here anyway so we can check later if needed
+	if(n_helpers<1){
+		flags |= CLIENT_FLAG_DISABLE_AUTO_RECONNECT;
 	}
 
 	// turn on debugging if requested
-	if(flags & EN_PIPE_CLIENT_DEBUG_PRINTS) en_debug = 1;
+	if(flags & CLIENT_FLAG_EN_DEBUG_PRINTS) en_debug = 1;
 
 	// validity checking
-	int dirlen = strlen(dir);
-	if(dirlen<1){
-		fprintf(stderr, "ERROR in %s, empty directory string provided\n", __FUNCTION__);
+	char dir[MODAL_PIPE_MAX_DIR_LEN];
+	if(pipe_expand_location_string(name_or_location, dir)<0){
+		fprintf(stderr, "ERROR in %s, invalid name or location: %s\n", __FUNCTION__, name_or_location);
 		return PIPE_ERROR_INVALID_ARG;
 	}
-	if(dirlen>=PATH_LEN){
-		fprintf(stderr, "ERROR in %s, directory string is too long\n", __FUNCTION__);
-		return PIPE_ERROR_INVALID_ARG;
-	}
-	if(dir[dirlen-1]!='/'){
-		fprintf(stderr, "ERROR in %s, directory string should end in '/'\n", __FUNCTION__);
-		return PIPE_ERROR_INVALID_ARG;
-	}
-	int namelen = strlen(name);
-	if(namelen<1){
+
+	// validate the client's name string
+	int client_namelen = strlen(client_name);
+	if(client_namelen<1){
 		fprintf(stderr, "ERROR in %s, empty name string provided\n", __FUNCTION__);
 		return PIPE_ERROR_INVALID_ARG;
 	}
-	if(namelen>=(NAME_LEN-1)){
+	if(client_namelen>=(NAME_LEN-1)){
 		// check >= NAME_LEN-1 since we will append a digit to the end later
 		fprintf(stderr, "ERROR in %s, name string is too long\n", __FUNCTION__);
 		return PIPE_ERROR_INVALID_ARG;
 	}
-	if(strchr(name, '/')!=NULL){
+	if(strchr(client_name, '/')!=NULL){
 		fprintf(stderr, "ERROR in %s, name string can't contain '/'\n", __FUNCTION__);
 		return PIPE_ERROR_INVALID_ARG;
 	}
@@ -607,7 +611,7 @@ int pipe_client_init_channel(int ch, char* dir, const char* name, int flags, int
 	// passed our sanity checks, now start setting up the channel
 	pthread_mutex_lock(&mtx[ch]);
 	strcpy(c[ch].pipe_dir, dir);
-	strcpy(c[ch].name, name);
+	strcpy(c[ch].name, client_name);
 	c[ch].flags = flags;
 
 	// construct request path for later use
@@ -623,7 +627,7 @@ int pipe_client_init_channel(int ch, char* dir, const char* name, int flags, int
 	// When not in auto-reconnect mode, try to connect to the server now and
 	// return the error that caused the failure.
 	// The helper thread will do that for us in auto-reconnect, mode.
-	if(!(flags & EN_PIPE_CLIENT_AUTO_RECONNECT)){
+	if(flags & CLIENT_FLAG_DISABLE_AUTO_RECONNECT){
 		int ret = _connect_to_server(ch);
 		if(ret<0){
 			_clean_channel(ch);
@@ -655,83 +659,47 @@ int pipe_client_init_channel(int ch, char* dir, const char* name, int flags, int
 	return 0;
 }
 
-
-void pipe_client_print_error(int e)
+int pipe_client_get_next_available_channel()
 {
-	if(e == PIPE_ERROR_SERVER_NOT_AVAILABLE){
-		fprintf(stderr, "Server not available\n");
+	for(int ch = 0; ch < N_CH; ch++){
+
+		if(!c[ch].running){
+			return ch;
+		}
 	}
-	else if(e == PIPE_ERROR_REACHED_MAX_NAME_INDEX){
-		fprintf(stderr, "ERROR: Reached maximum number of clients with the same name\n");
+
+	return PIPE_ERROR_OTHER;
+}
+
+int pipe_client_get_info(int ch, pipe_info_t* info)
+{
+	// sanity checks
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
+		return PIPE_ERROR_CHANNEL_OOB;
 	}
-	else if(e == PIPE_ERROR_FILE_IO){
-		fprintf(stderr, "ERROR: File IO\n");
+	if(!c[ch].data_fd){
+		fprintf(stderr, "ERROR in %s, channel %d not initialized yet\n", __FUNCTION__, ch);
+		return PIPE_ERROR_NOT_CONNECTED;
 	}
-	else if(e == PIPE_ERROR_TIMEOUT){
-		fprintf(stderr, "ERROR: timeout waiting for server\n");
-	}
-	else if(e == PIPE_ERROR_OTHER){
-		fprintf(stderr, "ERROR: other\n");
-	}
-	else if(e == PIPE_ERROR_INVALID_ARG){
-		fprintf(stderr, "ERROR: Invalid Argument\n");
-	}
-	else if(e == PIPE_ERROR_NOT_CONNECTED){
-		fprintf(stderr, "ERROR: not connected\n");
-	}
-	else if(e == PIPE_ERROR_CTRL_NOT_AVAILABLE){
-		fprintf(stderr, "ERROR: control pipe not available\n");
-	}
-	else if(e == PIPE_ERROR_INFO_NOT_AVAILABLE){
-		fprintf(stderr, "ERROR: info pipe not available\n");
-	}
-	else if(e == PIPE_ERROR_CHANNEL_OOB){
-		fprintf(stderr, "ERROR: channel out of bounds\n");
-	}
-	else if(e < 0){
-		fprintf(stderr, "ERROR: unknown error\n");
-	}
-	// note, there is no final else here so that the client can call this
-	// function even when there is no error (e>=0) and nothing will print out.
-	return;
+
+	return pipe_get_info(c[ch].pipe_dir, info);
 }
 
 
-int pipe_client_construct_full_path(char* in, char* out)
+cJSON* pipe_client_get_info_json(int ch)
 {
 	// sanity checks
-	if(in==NULL || out==NULL){
-		fprintf(stderr, "ERROR in %s, received NULL pointer\n", __FUNCTION__);
-		return PIPE_ERROR_INVALID_ARG;
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
+		return NULL;
+	}
+	if(!c[ch].data_fd){
+		fprintf(stderr, "ERROR in %s, channel %d not initialized yet\n", __FUNCTION__, ch);
+		return NULL;
 	}
 
-	int len = strlen(in);
-
-	// TODO test for more edge cases
-	if(len<1){
-		fprintf(stderr, "ERROR in %s, recevied empty string\n", __FUNCTION__);
-		return PIPE_ERROR_INVALID_ARG;
-	}
-	if(len==1 && in[0]=='/'){
-		fprintf(stderr, "ERROR in %s, pipe path can't just be root '/'\n", __FUNCTION__);
-		return PIPE_ERROR_INVALID_ARG;
-	}
-
-	// if user didn't provide a full path starting with '/' then prepend the
-	// default path and write out, recording the new length.
-	if(in[0]!='/'){
-		len = sprintf(out,"%s%s", MODAL_PIPE_DEFAULT_BASE_DIR, in);
-	}
-	// otherwise just write out the full path provided
-	else len = sprintf(out,"%s", in);
-
-	// make sure the path ends in '/' since it should be a directory
-	if(out[len-1]!='/'){
-		out[len]='/';
-		out[len+1]=0;
-	}
-
-	return 0;
+	return pipe_get_info_json(c[ch].pipe_dir);
 }
 
 
@@ -825,7 +793,7 @@ int pipe_client_set_simple_helper_cb(int ch, client_simple_cb* cb, void* context
 		return PIPE_ERROR_CHANNEL_OOB;
 	}
 	pthread_mutex_lock(&mtx[ch]);
-	c[ch].cb_context = context;
+	c[ch].cb_context_simple = context;
 	c[ch].simple_cb = cb;
 	pthread_mutex_unlock(&mtx[ch]);
 	return 0;
@@ -840,7 +808,7 @@ int pipe_client_set_camera_helper_cb(int ch, client_camera_cb* cb, void* context
 		return PIPE_ERROR_CHANNEL_OOB;
 	}
 	pthread_mutex_lock(&mtx[ch]);
-	c[ch].cb_context = context;
+	c[ch].cb_context_camera = context;
 	c[ch].camera_cb = cb;
 	pthread_mutex_unlock(&mtx[ch]);
 	return 0;
@@ -855,7 +823,7 @@ int pipe_client_set_point_cloud_helper_cb(int ch, client_pc_cb* cb, void* contex
 		return PIPE_ERROR_CHANNEL_OOB;
 	}
 	pthread_mutex_lock(&mtx[ch]);
-	c[ch].cb_context = context;
+	c[ch].cb_context_point = context;
 	c[ch].point_cb = cb;
 	pthread_mutex_unlock(&mtx[ch]);
 	return 0;
@@ -869,7 +837,7 @@ int pipe_client_set_connect_cb(int ch, client_connect_cb* cb, void* context)
 		return PIPE_ERROR_CHANNEL_OOB;
 	}
 	pthread_mutex_lock(&mtx[ch]);
-	c[ch].cb_context = context;
+	c[ch].cb_context_connect = context;
 	c[ch].connect_cb = cb;
 	pthread_mutex_unlock(&mtx[ch]);
 	return 0;
@@ -884,7 +852,7 @@ int pipe_client_set_disconnect_cb(int ch, client_disc_cb* cb, void* context)
 		return PIPE_ERROR_CHANNEL_OOB;
 	}
 	pthread_mutex_lock(&mtx[ch]);
-	c[ch].cb_context = context;
+	c[ch].cb_context_dc = context;
 	c[ch].disconnect_cb = cb;
 	pthread_mutex_unlock(&mtx[ch]);
 	return 0;
@@ -940,7 +908,7 @@ int pipe_client_get_fd(int ch)
 }
 
 
-int pipe_client_send_control_cmd(int ch, char* cmd)
+int pipe_client_send_control_cmd(int ch, const void* cmd)
 {
 	// sanity checks
 	if(ch<0 || ch>=N_CH){
@@ -965,7 +933,7 @@ int pipe_client_send_control_cmd(int ch, char* cmd)
 }
 
 
-int pipe_client_send_control_cmd_bytes(int ch, char* data, int bytes)
+int pipe_client_send_control_cmd_bytes(int ch, const void* data, int bytes)
 {
 	// sanity checks
 	if(ch<0 || ch>=N_CH){
@@ -990,6 +958,84 @@ int pipe_client_send_control_cmd_bytes(int ch, char* data, int bytes)
 }
 
 
+void pipe_client_close(int ch)
+{
+	// sanity checks
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
+		return;
+	}
+
+	// nothing to do if not initialized
+	if(c[ch].running==0) return;
+
+	int in_own_thread = pthread_self() == c[ch].helper_thread_id;
+
+	pthread_mutex_lock(&mtx[ch]);
+
+	// signal to stop running and disable callback
+	c[ch].running		= 0;
+
+	// if helper thread is running, quit it
+	if(c[ch].helper_enabled){
+		// send signal to thread, this is just to make the blocking read quit
+		if(en_debug) printf("sending SIGUSR1 to stop blocking reads in helper%d\n", ch);
+		pthread_kill(c[ch].helper_thread_id, SIGUSR1);
+
+		if(en_debug) printf("trying to join helper thread channel %d\n", ch);
+
+		if(!in_own_thread){
+
+		#ifdef __ANDROID__
+			errno = pthread_join(c[ch].helper_thread_id, NULL);
+		#else
+			// do a timed join, 1 second timeout
+			struct timespec thread_timeout;
+			clock_gettime(CLOCK_REALTIME, &thread_timeout);
+			thread_timeout.tv_sec += 1;
+			errno = pthread_timedjoin_np(c[ch].helper_thread_id, NULL, &thread_timeout);
+		#endif
+			if(errno==ETIMEDOUT){
+				fprintf(stderr, "WARNING, %s timed out joining read thread\n", __FUNCTION__);
+			}
+		}
+
+		// thread joined, turn off the flag
+		c[ch].helper_enabled = 0;
+	}
+
+	// remove the data pipe from the file system. This indicates to any other
+	// clients that the data pipe name is now free to use
+	if(c[ch].data_path[0]!=0){
+		remove(c[ch].data_path);
+	}
+
+	// zero out the channel struct so we start fresh next time
+	_clean_channel(ch);
+	pthread_mutex_unlock(&mtx[ch]);
+
+	if(in_own_thread) pthread_exit(0);
+
+	return;
+}
+
+
+void pipe_client_close_all(void)
+{
+	for(int i=0; i<N_CH; i++) pipe_client_close(i);
+	return;
+}
+
+
+
+
+// DEPRECATED
+void pipe_client_print_error(int e)
+{
+	return pipe_print_error(e);
+}
+
+// DEPRECATED
 int pipe_client_get_info_string(int ch, char* buf, int buf_len)
 {
 	if(ch<0 || ch>=N_CH){
@@ -1016,66 +1062,22 @@ int pipe_client_get_info_string(int ch, char* buf, int buf_len)
 	return num_bytes;
 }
 
+// DEPRECATED
+int pipe_client_construct_full_path(char* in, char* out)
+{
+	return pipe_expand_location_string(in, out);
+}
 
+
+// DEPRECATED
+int pipe_client_init_channel(int ch, char* name_or_location, const char* client_name, int flags, int buf_len)
+{
+	return pipe_client_open(ch, name_or_location, client_name, flags, buf_len);
+}
+
+// DEPRECATED
 void pipe_client_close_channel(int ch)
 {
-	// sanity checks
-	if(ch<0 || ch>=N_CH){
-		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
-		return;
-	}
-
-	// nothing to do if not initialized
-	if(c[ch].running==0) return;
-
-	pthread_mutex_lock(&mtx[ch]);
-
-	// signal to stop running and disable callback
-	c[ch].running		= 0;
-
-	// if helper thread is running, quit it
-	if(c[ch].helper_enabled){
-		// send signal to thread, this is just to make the blocking read quit
-		if(en_debug) printf("sending SIGUSR1 to stop blocking reads in helper%d\n", ch);
-		pthread_kill(c[ch].helper_thread_id, SIGUSR1);
-
-		if(en_debug) printf("trying to join helper thread channel %d\n", ch);
-
-#ifdef __ANDROID__
-		errno = pthread_join(c[ch].helper_thread_id, NULL);
-#else
-		// do a timed join, 1 second timeout
-		struct timespec thread_timeout;
-		clock_gettime(CLOCK_REALTIME, &thread_timeout);
-		thread_timeout.tv_sec += 1;
-		errno = pthread_timedjoin_np(c[ch].helper_thread_id, NULL, &thread_timeout);
-#endif
-		if(errno==ETIMEDOUT){
-			fprintf(stderr, "WARNING, %s timed out joining read thread\n", __FUNCTION__);
-		}
-
-		// thread joined, turn off the flag
-		c[ch].helper_enabled = 0;
-	}
-
-	// remove the data pipe from the file system. This indicates to any other
-	// clients that the data pipe name is now free to use
-	if(c[ch].data_path[0]!=0){
-		remove(c[ch].data_path);
-	}
-
-	// zero out the channel struct so we start fresh next time
-	_clean_channel(ch);
-	pthread_mutex_unlock(&mtx[ch]);
-
+	pipe_client_close(ch);
 	return;
 }
-
-
-void pipe_client_close_all(void)
-{
-	for(int i=0; i<N_CH; i++) pipe_client_close_channel(i);
-	return;
-}
-
-

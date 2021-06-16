@@ -33,6 +33,7 @@
 
 #define _GNU_SOURCE		// for pthread_timedjoin_np and possibly other things
 #include <stdio.h>		// for fprintf
+#include <stdlib.h>		// for fprintf
 #include <unistd.h>		// for read() & write()
 #include <errno.h>		// to check error in read() and write()
 #include <sys/ioctl.h>
@@ -43,9 +44,23 @@
 #include <signal.h>		// for pthread_kill
 #include <pthread.h>
 #include <ftw.h>		// for file tree walk
+#include <modal_json.h>
 
 #include <modal_pipe_server.h>
 #include "misc.h"
+#ifdef __ANDROID__
+#include <android/log.h>
+
+#define LOG_TAG "LIBMODAL_PIPE"
+#define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
+#define LOGW(...) __android_log_print(ANDROID_LOG_WARN, LOG_TAG, __VA_ARGS__)
+#define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
+#define ASSERT(cond, fmt, ...)                                \
+  if (!(cond)) {                                              \
+    __android_log_assert(#cond, LOG_TAG, fmt, ##__VA_ARGS__); \
+  }
+
+#endif // __ANDROID__
 
 // shorten these names to improve code readability
 #define N_CH		PIPE_SERVER_MAX_CHANNELS
@@ -57,6 +72,10 @@
 
 // struct containing the full state of each channel
 typedef struct server_channel_t{
+
+	// this first section are things that are manipulated by internal functions
+	// in normal operation. Most are protected by a mutex. If you add anything
+	// here in the future, make sure it's cleanup up by _wipe_channel()!!
 	int			running;					///< set to 1 once a channel is running
 	char		base_dir[DIR_LEN];			///< string containing base directory for each channel
 	char		request_path[DIR_LEN+16];	///< string containing request pipe path for each channel
@@ -66,23 +85,25 @@ typedef struct server_channel_t{
 	int			control_fd;					///< one control pipe per channel, store fd here
 	pthread_t	request_thread;				///< thread ID reading the request pipe
 	pthread_t	control_thread;				///< thread ID reading the control pipe
-	pthread_t	info_thread;				///< thread ID writing to the info pipe
-	pthread_t	pid_thread;					///< thread ID writing to the pid pipe
 	int			n_clients;					///< number of clients in any state
 	int			data_fd[N_CLIENT];			///< 2D array of all file descriptors for data pipes
 	char		data_path[N_CLIENT][PATH_LEN];		///< store path of each data pipe to check for duplicates
 	char		client_names[N_CLIENT][NAME_LEN];	///< store name of each client
 	int			client_state[N_CLIENT];		///< keep track as clients connect and disconnect
-	int			default_size;				///< 0 means use the kernel default, otherwise use this
-	char*		info_string;				///< Pointer to the user's info string, must be null terminated
-	int			info_string_len;			///< Length of the user's info string
+	pipe_info_t	info;
+	cJSON*		info_json;
 
-	// callback functions and their context pointers
+	// everything below is set by the user as a configurable option before
+	// creating the pipe. None of these things are wiped in _wipe_channel()
+	int						control_pipe_size;		// global variable, so starts at 0
+	int						control_read_buf_size;	// global variable, so starts at 0
 	server_control_cb*		control_cb_func;
-	server_request_cb*		request_cb_func;
+	server_request_cb*		request_cb_func;		// DEPRECATED
+	server_connect_cb*		connect_cb_func;
 	server_disconnect_cb*	disconnect_cb_func;
 	void*					control_cb_context;
-	void*					request_cb_context;
+	void*					connect_cb_context;
+	void*					request_cb_context;		// DEPRECATED
 	void*					disconnect_cb_context;
 } server_channel_t;
 
@@ -112,10 +133,35 @@ static void _sigpipe_handler(__attribute__((unused)) int signum)
 
 
 // reset a channel to all 0's as if the program just started
-static void _wipe_channel(int i)
+// preserve a few user-defined settings
+static void _wipe_channel(int ch)
 {
-	if(i<0 || i>=N_CH) return;
-	memset(&c[i], 0, sizeof(server_channel_t));
+	if(ch<0 || ch>=N_CH) return;
+
+	c[ch].running = 0;
+	memset(c[ch].base_dir, 0, DIR_LEN);
+	memset(c[ch].request_path, 0, DIR_LEN+16);
+	memset(c[ch].control_path, 0, DIR_LEN+16);
+	memset(c[ch].info_path, 0, DIR_LEN+16);
+	c[ch].request_fd = 0;
+	c[ch].control_fd = 0;
+	c[ch].request_thread = 0;
+	c[ch].control_thread = 0;
+	c[ch].n_clients = 0;
+	memset(c[ch].data_fd, 0, sizeof(int)*N_CLIENT);
+	memset(c[ch].data_path, 0, N_CLIENT*PATH_LEN);
+	memset(c[ch].client_names, 0, N_CLIENT*NAME_LEN);
+	memset(c[ch].client_state, 0, sizeof(int)*N_CLIENT);
+	memset(&c[ch].info, 0, sizeof(pipe_info_t));
+
+	if(c[ch].info_json!=NULL){
+
+		cJSON_Delete(c[ch].info_json);
+		c[ch].info_json = NULL;
+	}
+
+	// everything else in the struct can be left alone
+
 	return;
 }
 
@@ -160,9 +206,18 @@ static void* _request_listener_func(void* context)
 
 static void* _control_listener_func(void* context)
 {
-	char buf[256];
 	int ch = (long)context;
 	int bytes_read;
+
+	// should never get here, creating the pipe should have set the read_buf_size
+	// but check anyway since we are about to allocate memory
+	if(c[ch].control_read_buf_size<=0){
+		fprintf(stderr, "ERROR in control listener thread control read buf size must be nonzero\n");
+		return NULL;
+	}
+
+	int buflen = c[ch].control_read_buf_size;
+	char buf[buflen];
 
 	// catch the SIGUSR1 signal which we use to quit the blocking read
 	struct sigaction sigusr_action = {.sa_handler=_sigusr_cb};
@@ -170,130 +225,82 @@ static void* _control_listener_func(void* context)
 
 
 	while(c[ch].running){
-		bytes_read = read(c[ch].control_fd, buf, sizeof(buf));
-		// if we got a valid read and callback exists, execute it
-		if(bytes_read>0){
+
+		if(c[ch].control_fd == 0){
+			if(en_debug){
+				fprintf(stderr, "channel %d helper tried to read from closed fd\n", ch);
+			}
+			break;
+		}
+
+		bytes_read = read(c[ch].control_fd, buf, buflen);
+
+		// might have closed pipe while reading, if so exit thread
+		if(!c[ch].running){
+			break;
+		}
+
+		if(bytes_read<=0){
+			if(en_debug){
+				printf("read returned %d, errno: %d, server likely disconnected\n", bytes_read, errno);
+				perror("errno=");
+			}
+			if(errno==EINTR) break; // caught the interrupt signal (ctrl-c), exit loop
+		}
+		else{
+			// if we got a valid read and callback exists, execute it
 			if(c[ch].control_cb_func){
 				c[ch].control_cb_func(ch, buf, bytes_read, c[ch].control_cb_context);
 			}
 		}
-		else if(bytes_read==0){
-			// return of 0 means nobody is on the other end of the pipe
-			// just sleep waiting for a client to start
-			usleep(200000);
-		}
-		else{
-			if(errno==EINTR) break; // caught the interrupt signal (ctrl-c), exit loop
-			perror("control listener read error:");
-			usleep(500000); // sleep and try again
-		}
 	}
 
 	if(en_debug) printf("channel %d control thread closing\n", ch);
 	return NULL;
 }
 
-static void* _info_writer_func(void* context)
+
+
+static cJSON* _make_new_cjson_from_info(pipe_info_t info)
 {
-	int ch = (long)context;
+	cJSON* new_json;
 
-	// catch the SIGUSR1 signal which we use to quit the blocking read
-	struct sigaction sigusr_action = {.sa_handler=_sigusr_cb};
-	sigaction(SIGUSR1, &sigusr_action, 0);
-
-	while(c[ch].running){
-		int fd = open(c[ch].info_path, O_WRONLY);
-		if(fd<0){
-			perror("Error opening info path");
-			return NULL;
-		}
-
-		// Blocking write, will return when SIGUSR is thrown
-		int ret = write(fd, c[ch].info_string, c[ch].info_string_len + 1);
-		if(en_debug){
-			printf("info thread write returned %d\n", ret);
-		}
-
-		// Close to tell user that there's no more info
-		close(fd);
-
-		// Wait to ensure that we don't write again before the user realizes
-		// that we've closed the pipe
-		if(c[ch].running){
-			usleep(10000);
-		}
+	new_json = cJSON_CreateObject();
+	if(new_json == NULL){
+		fprintf(stderr, "ERROR: in %s, failed to make new cJSON object\n", __FUNCTION__);
+		return NULL;
 	}
 
-	if(en_debug) printf("channel %d control thread closing\n", ch);
-	return NULL;
-}
-
-static void* _pid_writer_func(void* context)
-{
-	int ch = (long)context;
-
-	// catch the SIGUSR1 signal which we use to quit the blocking read
-	struct sigaction sigusr_action = {.sa_handler=_sigusr_cb};
-	sigaction(SIGUSR1, &sigusr_action, 0);
-
-	// construct the path to pid pipe
-	char pid_path[PATH_LEN];
-	strcpy(pid_path,c[ch].base_dir);
-	strcat(pid_path,"pid");
-
-	// make pipe
-	if(mkfifo(pid_path, 0666)){
-		// if it already exists then don't worry
-		if(errno!=EEXIST){
-			perror("Error in PID thread calling mkfifo");
-			return NULL;
-		}
+	if(cJSON_AddStringToObject(new_json, "name", info.name)==NULL){
+		fprintf(stderr, "ERROR: could not add name to JSON object\n");
+		return NULL;
+	}
+	if(cJSON_AddStringToObject(new_json, "location", info.location)==NULL){
+		fprintf(stderr, "ERROR: could not add location to JSON object\n");
+		return NULL;
+	}
+	if(cJSON_AddStringToObject(new_json, "type", info.type)==NULL){
+		fprintf(stderr, "ERROR: could not add type to JSON object\n");
+		return NULL;
+	}
+	if(cJSON_AddStringToObject(new_json, "server_name", info.server_name)==NULL){
+		fprintf(stderr, "ERROR: could not add server_name to JSON object\n");
+		return NULL;
+	}
+	if(cJSON_AddNumberToObject(new_json, "size_bytes", info.size_bytes)==NULL){
+		fprintf(stderr, "ERROR: could not add size_bytes to JSON object\n");
+		return NULL;
+	}
+	if(cJSON_AddNumberToObject(new_json, "server_pid", info.server_pid)==NULL){
+		fprintf(stderr, "ERROR: could not add server_pid to JSON object\n");
+		return NULL;
 	}
 
-	// construct data to write
-	char pid_string[16];
-	int string_len = sprintf(pid_string,"%d",(int)getpid());
-
-	// while running keep writing to the pipe as things read it
-	while(c[ch].running){
-		int fd = open(pid_path, O_WRONLY);
-
-		// we got the interrupt indicating for us to shut down cleanly
-		if(fd<0 && errno==EINTR){
-			if(en_debug){
-				printf("info thread closing\n");
-			}
-			return NULL;
-		}
-
-		// some other unexpected error
-		if(fd<0 && errno!=EINTR){
-			perror("Error opening pid path");
-			return NULL;
-		}
-
-		// Blocking write, will return when SIGUSR is thrown
-		int ret = write(fd, pid_string, string_len + 1);
-		if(en_debug){
-			printf("PID thread write returned %d\n", ret);
-		}
-
-		// Close to tell user that there's no more data
-		close(fd);
-
-		// Wait to ensure that we don't write again before the user realizes
-		// that we've closed the pipe
-		if(c[ch].running){
-			usleep(10000);
-		}
-	}
-
-	if(en_debug) printf("channel %d PID thread closing\n", ch);
-	return NULL;
+	return new_json;
 }
 
 
-int pipe_server_init_channel(int ch, const char* dir, int flags)
+int pipe_server_create(int ch, pipe_info_t info, int flags)
 {
 	// sanity checks
 	if(ch<0 || ch>=N_CH){
@@ -305,21 +312,59 @@ int pipe_server_init_channel(int ch, const char* dir, int flags)
 		return -1;
 	}
 
-	// validity checking
-	int dirlen = strlen(dir);
-	if(dirlen<1){
-		fprintf(stderr, "ERROR in %s, empty directory string provided\n", __FUNCTION__);
+	// validate name
+	if(strlen(info.name)<=0){
+		fprintf(stderr, "ERROR in %s, invalid pipe name: %s\n", __FUNCTION__, info.name);
 		return -1;
 	}
-	if(dirlen>=DIR_LEN){
-		fprintf(stderr, "ERROR in %s, directory string is too long\n", __FUNCTION__);
+	if(strstr(info.name, "/") != NULL){
+		fprintf(stderr, "ERROR in %s, pipe name can't contain a '/'\n", __FUNCTION__);
 		return -1;
 	}
-	if(dir[dirlen-1]!='/'){
-		fprintf(stderr, "ERROR in %s, directory string should end in '/'\n", __FUNCTION__);
+	if(strstr(info.name, "unknown") != NULL){
+		fprintf(stderr, "ERROR in %s, pipe name can't be 'unknown'\n", __FUNCTION__);
 		return -1;
 	}
 
+	// clean up the pipe path location in case the user messed it up
+	char dir[MODAL_PIPE_MAX_DIR_LEN];
+	if(info.location[0]!='/'){
+		// user either gave a bad location or no location at all, construct from name
+		if(pipe_expand_location_string(info.name, dir)){
+			fprintf(stderr, "ERROR in %s, invalid pipe name: %s\n", __FUNCTION__, info.name);
+		}
+	}
+	else{
+		// user gave both name and location, check location for validity
+		if(pipe_expand_location_string(info.location, dir)){
+			fprintf(stderr, "ERROR in %s, invalid pipe location: %s\n", __FUNCTION__, info.location);
+		}
+	}
+
+	// save the cleaned up location back to info struct
+	strcpy(info.location, dir);
+
+	// set the PID
+	info.server_pid = (int)getpid();
+
+	// validate pipe size
+	if(info.size_bytes < (4*1024)){
+		fprintf(stderr, "WARNING in %s, requested pipe size less than 4k, using default of 1M\n", __FUNCTION__);
+		info.size_bytes = 1024*1024;
+	}
+	if(info.size_bytes>(256*1024*1024)){
+		fprintf(stderr, "WARNING in %s, trying to set default pipe size >256MiB probably won't work\n", __FUNCTION__);
+	}
+
+	// fix control pipe size to defaults if the user didn't set them
+	if(c[ch].control_pipe_size<=0){
+		c[ch].control_pipe_size = 64*1024;
+	}
+	if(c[ch].control_read_buf_size<=0){
+		c[ch].control_read_buf_size = 1024;
+	}
+
+	// lock mutex before we start accessing the state
 	pthread_mutex_lock(&mtx[ch]);
 
 	// check if directory is already being used by another channel
@@ -331,7 +376,7 @@ int pipe_server_init_channel(int ch, const char* dir, int flags)
 		}
 	}
 
-	// turn of debug prints if requested
+	// turn on debug prints if requested
 	if(flags & SERVER_FLAG_EN_DEBUG_PRINTS) en_debug = 1;
 
 	// set up handler for sigpipe which occurs when client disconnects
@@ -355,10 +400,27 @@ int pipe_server_init_channel(int ch, const char* dir, int flags)
 		return -1;
 	}
 
+	// construct info JSON and write to file
+	c[ch].info_json = _make_new_cjson_from_info(info);
+	if(c[ch].info_json == NULL){
+		fprintf(stderr,"ERROR in %s, failed to construct json\n", __FUNCTION__);
+		_wipe_channel(ch);
+		pthread_mutex_unlock(&mtx[ch]);
+		return -1;
+	}
+	strcpy(c[ch].info_path, dir);
+	strcat(c[ch].info_path,"info");
+	if(json_write_to_file(c[ch].info_path, c[ch].info_json)){
+		fprintf(stderr,"ERROR in %s, failed to write info json file\n", __FUNCTION__);
+		_wipe_channel(ch);
+		pthread_mutex_unlock(&mtx[ch]);
+		return -1;
+	}
+
 	// make the request pipe
 	if(mkfifo(c[ch].request_path, 0666)){
 		if(errno!=EEXIST){
-			perror("Error in pipe_server_init_channel calling mkfifo");
+			perror("Error in pipe_server_create calling mkfifo");
 			_wipe_channel(ch);
 			pthread_mutex_unlock(&mtx[ch]);
 			return -1;
@@ -368,7 +430,7 @@ int pipe_server_init_channel(int ch, const char* dir, int flags)
 	// so open read-write to avoid this even though we don't write to it
 	c[ch].request_fd = open(c[ch].request_path, O_RDWR);
 	if(c[ch].request_fd<0){
-		perror("Error in pipe_server_init_channel opening request path");
+		perror("Error in pipe_server_create opening request path");
 		_wipe_channel(ch);
 		pthread_mutex_unlock(&mtx[ch]);
 		return -1;
@@ -383,7 +445,7 @@ int pipe_server_init_channel(int ch, const char* dir, int flags)
 		if(mkfifo(c[ch].control_path, 0666)){
 			// if it already exists then don't worry
 			if(errno!=EEXIST){
-				perror("Error in pipe_server_init_channel calling mkfifo");
+				perror("Error in pipe_server_create calling mkfifo");
 				_wipe_channel(ch);
 				pthread_mutex_unlock(&mtx[ch]);
 				return -1;
@@ -393,7 +455,22 @@ int pipe_server_init_channel(int ch, const char* dir, int flags)
 		// so open read-write to avoid this even though we don't write to it
 		c[ch].control_fd = open(c[ch].control_path, O_RDWR);
 		if(c[ch].control_fd<0){
-			perror("Error in pipe_server_init_channel opening control path");
+			perror("Error in pipe_server_create opening control path");
+			_wipe_channel(ch);
+			pthread_mutex_unlock(&mtx[ch]);
+			return -1;
+		}
+
+		// set the control pipe size
+		errno = 0;
+		int new_size = fcntl(c[ch].control_fd, F_SETPIPE_SZ, c[ch].control_pipe_size);
+
+		// error check setting control pipe size
+		if(new_size<c[ch].control_pipe_size){
+			perror("ERROR failed to set control pipe size\n");
+			if(errno == EPERM){
+				fprintf(stderr, "You may need to be root to make a pipe that big\n");
+			}
 			_wipe_channel(ch);
 			pthread_mutex_unlock(&mtx[ch]);
 			return -1;
@@ -409,7 +486,7 @@ int pipe_server_init_channel(int ch, const char* dir, int flags)
 		if(mkfifo(c[ch].info_path, 0666)){
 			// if it already exists then don't worry
 			if(errno!=EEXIST){
-				perror("Error in pipe_server_init_channel calling mkfifo");
+				perror("Error in pipe_server_create calling mkfifo");
 				_wipe_channel(ch);
 				pthread_mutex_unlock(&mtx[ch]);
 				return -1;
@@ -418,29 +495,67 @@ int pipe_server_init_channel(int ch, const char* dir, int flags)
 	}
 
 	// flag everything as initialized and start the request thread
+	c[ch].info = info;
 	c[ch].running = 1;
 	pthread_attr_t attr;
 	pthread_attr_init(&attr);
 	pthread_create(&c[ch].request_thread, &attr, _request_listener_func, (void*)(long)ch);
-
-	// start pid thread
-	pthread_create(&c[ch].pid_thread, &attr, _pid_writer_func, (void*)(long)ch);
 
 	// optionally start the control thread
 	if(flags & SERVER_FLAG_EN_CONTROL_PIPE){
 		pthread_create(&c[ch].control_thread, &attr, _control_listener_func, (void*)(long)ch);
 	}
 
-	// optionally start the info thread
-	if(flags & SERVER_FLAG_EN_INFO_PIPE){
-		pthread_create(&c[ch].info_thread, &attr, _info_writer_func, (void*)(long)ch);
-	}
-
 	pthread_attr_destroy(&attr);
 
-	// finally unlock the mutex so other things
+	// finally unlock the mutex
 	pthread_mutex_unlock(&mtx[ch]);
 
+	return 0;
+}
+
+int pipe_server_get_next_available_channel()
+{
+	for(int ch = 0; ch < N_CH; ch++){
+
+		if(!c[ch].running){
+			return ch;
+		}
+	}
+
+	return PIPE_ERROR_OTHER;
+}
+
+cJSON* pipe_server_get_info_json_ptr(int ch)
+{
+	// sanity checks
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH);
+		return NULL;
+	}
+	if(!c[ch].running){
+		fprintf(stderr, "ERROR in %s, channel %d not initialized yet\n", __FUNCTION__, ch);
+		return NULL;
+	}
+	return c[ch].info_json;
+}
+
+
+int pipe_server_update_info(int ch)
+{
+	// sanity checks
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH);
+		return -1;
+	}
+	if(!c[ch].running){
+		fprintf(stderr, "ERROR in %s, channel %d not initialized yet\n", __FUNCTION__, ch);
+		return -1;
+	}
+	if(json_write_to_file(c[ch].info_path, c[ch].info_json)){
+		fprintf(stderr,"ERROR in %s, failed to write info json file\n", __FUNCTION__);
+		return -1;
+	}
 	return 0;
 }
 
@@ -476,11 +591,6 @@ int pipe_server_add_client(int ch, const char* name)
 	// check if client already exists before making a new one
 	for(int i=0; i<c[ch].n_clients; i++){
 		if(strcmp(name, c[ch].client_names[i])==0){
-			if(c[ch].client_state[i]!=CLIENT_DISCONNECTED){
-				fprintf(stderr, "ERROR, can't add client %s to channel %d, already connected\n", name, ch);
-				pthread_mutex_unlock(&mtx[ch]);
-				return -1;
-			}
 			if(en_debug) printf("client %s (id %d) reconnecting to channel %d\n", name, i, ch);
 			new_client_id = i;
 		}
@@ -544,52 +654,15 @@ int pipe_server_add_client(int ch, const char* name)
 	// done manipulating the struct, unlock the mutex  before setting pipe size
 	pthread_mutex_unlock(&mtx[ch]);
 
-	// set default pipe size if set
-	if(c[ch].default_size>0){
-		pipe_server_set_pipe_size(ch, new_client_id, c[ch].default_size);
+	// set default pipe size
+	pipe_server_set_pipe_size(ch, new_client_id, c[ch].info.size_bytes);
+
+
+	if(c[ch].connect_cb_func != NULL){
+		c[ch].connect_cb_func(ch,new_client_id,c[ch].client_names[new_client_id],c[ch].connect_cb_context);
 	}
 
 	return new_client_id;
-}
-
-
-int pipe_server_set_default_pipe_size(int ch, int size_bytes)
-{
-	if(ch<0 || ch>=N_CH){
-		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
-		return -1;
-	}
-	if(size_bytes<0){
-		fprintf(stderr, "ERROR in %s, size_bytes must be >=0\n", __FUNCTION__);
-		return -1;
-	}
-	if(size_bytes>(256*1024*1024)){
-		fprintf(stderr, "WARNING in %s, trying to set default pipe size >256MiB probably won't work\n", __FUNCTION__);
-	}
-	pthread_mutex_lock(&mtx[ch]);
-	c[ch].default_size = size_bytes;
-	pthread_mutex_unlock(&mtx[ch]);
-	return 0;
-}
-
-int pipe_server_set_info_string(int ch, const char* string)
-{
-
-	if(ch<0 || ch>=N_CH){
-		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
-		return -1;
-	}
-
-	int size_bytes = strlen(string);
-	if(size_bytes<0){
-		fprintf(stderr, "ERROR in %s, size_bytes must be >=0\n", __FUNCTION__);
-		return -1;
-	}
-	pthread_mutex_lock(&mtx[ch]);
-	c[ch].info_string = (char*)string;
-	c[ch].info_string_len = size_bytes;
-	pthread_mutex_unlock(&mtx[ch]);
-	return 0;
 }
 
 int pipe_server_bytes_in_pipe(int ch, int client_id)
@@ -669,19 +742,52 @@ int pipe_server_set_pipe_size(int ch, int client_id, int size_bytes)
 
 	// error check
 	if(new_size<size_bytes){
+#ifdef __ANDROID__
+		LOGE( "ERROR failed to set pipe size");
+#else				
 		perror("ERROR failed to set pipe size");
+#endif		
 		if(errno == EPERM){
 			fprintf(stderr, "You may need to be root to make a pipe that big\n");
 		}
 		// if fcntl fails, it may return 0 instead of the actual size, so fetch
 		// the new size and return that instead.
-		return pipe_server_get_pipe_size(ch, client_id);
+		new_size = pipe_server_get_pipe_size(ch, client_id);
 	}
+
+	#ifdef __ANDROID__
+		LOGI( "new pipe size %d", new_size);
+	#endif
 
 	// if fcntl was successful it returned the new size in bytes, so return it
 	return new_size;
 }
 
+int pipe_server_set_control_pipe_size(int ch, int pipe_size, int read_buf_size)
+{
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
+		return -1;
+	}
+	if(c[ch].running){
+		fprintf(stderr, "ERROR in %s, must set control pipe size before creating the pipe\n", __FUNCTION__);
+		return -1;
+	}
+	if(pipe_size<0){
+		fprintf(stderr, "ERROR in %s, pipe_size must be >=0\n", __FUNCTION__);
+		return -1;
+	}
+	if(read_buf_size<0){
+		fprintf(stderr, "ERROR in %s, read_buf_size must be >=0\n", __FUNCTION__);
+		return -1;
+	}
+	if(pipe_size>(256*1024*1024)){
+		fprintf(stderr, "WARNING in %s, trying to set default pipe size >256MiB probably won't work\n", __FUNCTION__);
+	}
+	c[ch].control_pipe_size = pipe_size;
+	c[ch].control_read_buf_size = read_buf_size;
+	return 0;
+}
 
 int pipe_server_set_control_cb(int ch, server_control_cb* cb, void* context)
 {
@@ -696,18 +802,49 @@ int pipe_server_set_control_cb(int ch, server_control_cb* cb, void* context)
 	return 0;
 }
 
-
-int pipe_server_set_request_cb(int ch, server_request_cb* cb, void* context)
+int pipe_server_set_connect_cb(int ch, server_connect_cb* cb, void* context)
 {
 	if(ch<0 || ch>=N_CH){
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return -1;
 	}
 	pthread_mutex_lock(&mtx[ch]);
-	c[ch].request_cb_context = context;
-	c[ch].request_cb_func = cb;
+	c[ch].connect_cb_context = context;
+	c[ch].connect_cb_func = cb;
 	pthread_mutex_unlock(&mtx[ch]);
 	return 0;
+}
+
+int pipe_server_set_available_control_commands(int ch, const char* commands)
+{
+	//Server has not been initialized
+	if(c[ch].info_json == NULL){
+		return -1;
+	}
+
+	char buffer[2048];
+	strcpy(buffer, commands);
+
+	if(cJSON_HasObjectItem(c[ch].info_json, "available_commands")){
+		cJSON_DeleteItemFromObject(c[ch].info_json, "available_commands");
+	}
+
+	cJSON* cmds = cJSON_CreateArray();
+
+	cJSON_AddItemToObject(c[ch].info_json, "available_commands", cmds);
+
+	// Extract the first token
+	char * token = strtok(buffer, ",");
+	// loop through the string to extract all other tokens
+	while( token != NULL ) {
+		cJSON_AddItemToArray(cmds, cJSON_CreateString(token));
+		token = strtok(NULL, ",");
+	}
+
+	pipe_server_update_info(ch);
+
+	return 0;
+
 }
 
 
@@ -725,7 +862,7 @@ int pipe_server_set_disconnect_cb(int ch, server_disconnect_cb* cb, void* contex
 }
 
 
-int pipe_server_send_to_channel(int ch, char* data, int bytes)
+int pipe_server_write(int ch, const void* data, int bytes)
 {
 	if(ch<0 || ch>=N_CH){
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
@@ -737,13 +874,13 @@ int pipe_server_send_to_channel(int ch, char* data, int bytes)
 	}
 	// go through all clients, some may be disconnected, and that's okay.
 	for(int i=0; i<c[ch].n_clients; i++){
-		pipe_server_send_to_client(ch, i, data, bytes);
+		pipe_server_write_to_client(ch, i, data, bytes);
 	}
 	return 0;
 }
 
 
-int pipe_server_send_to_client(int ch, int client_id, char* data, int bytes)
+int pipe_server_write_to_client(int ch, int client_id, const void* data, int bytes)
 {
 	// sanity checks
 	if(ch<0 || ch>=N_CH){
@@ -818,7 +955,7 @@ int pipe_server_send_to_client(int ch, int client_id, char* data, int bytes)
 }
 
 
-int pipe_server_send_camera_frame_to_channel(int ch, camera_image_metadata_t meta, char* data)
+int pipe_server_write_camera_frame(int ch, camera_image_metadata_t meta, const void* data)
 {
 	// sanity checks
 	if(ch<0 || ch>=N_CH){
@@ -840,17 +977,23 @@ int pipe_server_send_camera_frame_to_channel(int ch, camera_image_metadata_t met
 	// go through all clients, some may be disconnected, and that's okay.
 	for(int i=0; i<c[ch].n_clients; i++){
 		// first try writing metadata
-		int ret = pipe_server_send_to_client(ch, i, (char*)&meta, sizeof(camera_image_metadata_t));
+		int ret = pipe_server_write_to_client(ch, i, (char*)&meta, sizeof(camera_image_metadata_t));
+#ifdef __ANDROID__		
+LOGI( "wrote meta %d %d", ret, meta.size_bytes );		
+#endif
 		// only write the camera frame if the metadata succeeded
 		if(ret==0){
-			pipe_server_send_to_client(ch, i, data, meta.size_bytes);
+			pipe_server_write_to_client(ch, i, data, meta.size_bytes);
+#ifdef __ANDROID__			
+LOGI( "wrote %d bytes %d", meta.size_bytes, ret );			
+#endif
 		}
 	}
 	return 0;
 }
 
 
-int pipe_server_send_stereo_frame_to_channel(int ch, camera_image_metadata_t meta, char* left, char* right)
+int pipe_server_write_stereo_frame(int ch, camera_image_metadata_t meta, const void* left, const void* right)
 {
 	// sanity checks
 	if(ch<0 || ch>=N_CH){
@@ -880,21 +1023,21 @@ int pipe_server_send_stereo_frame_to_channel(int ch, camera_image_metadata_t met
 	// go through all clients, some may be disconnected, and that's okay.
 	for(int i=0; i<c[ch].n_clients; i++){
 		// first try writing metadata
-		int ret = pipe_server_send_to_client(ch, i, (char*)&meta, sizeof(camera_image_metadata_t));
+		int ret = pipe_server_write_to_client(ch, i, (char*)&meta, sizeof(camera_image_metadata_t));
 		// only write the camera frame if the metadata succeeded
 		if(ret==0){
-			ret = pipe_server_send_to_client(ch, i, left, meta.size_bytes);
+			ret = pipe_server_write_to_client(ch, i, left, meta.size_bytes);
 		}
 		// only write the right camera frame if the left succeeded
 		if(ret==0){
-			ret = pipe_server_send_to_client(ch, i, right, meta.size_bytes);
+			ret = pipe_server_write_to_client(ch, i, right, meta.size_bytes);
 		}
 	}
 	return 0;
 }
 
 
-int pipe_server_send_point_cloud_to_channel(int ch, point_cloud_metadata_t meta, float* data)
+int pipe_server_write_point_cloud(int ch, point_cloud_metadata_t meta, const void* data)
 {
 	// sanity checks
 	if(ch<0 || ch>=N_CH){
@@ -909,13 +1052,19 @@ int pipe_server_send_point_cloud_to_channel(int ch, point_cloud_metadata_t meta,
 	// set the magic number so the user doesn't have to
 	meta.magic_number = POINT_CLOUD_MAGIC_NUMBER;
 
+	int size_bytes = pipe_point_cloud_meta_to_size_bytes(meta);
+	if(size_bytes<0){
+		fprintf(stderr, "ERROR in %s, bad metadata\n", __FUNCTION__);
+		return -1;
+	}
+
 	// go through all clients, some may be disconnected, and that's okay.
 	for(int i=0; i<c[ch].n_clients; i++){
 		// first try writing metadata
-		int ret = pipe_server_send_to_client(ch, i, (char*)&meta, sizeof(point_cloud_metadata_t));
+		int ret = pipe_server_write_to_client(ch, i, (char*)&meta, sizeof(point_cloud_metadata_t));
 		// only write the points if the metadata succeeded and more than 1 point is present
 		if(ret==0 && meta.n_points>0){
-			pipe_server_send_to_client(ch, i, (char*)data, 3*sizeof(float)*meta.n_points);
+			pipe_server_write_to_client(ch, i, (char*)data, size_bytes);
 		}
 	}
 	return 0;
@@ -1007,7 +1156,7 @@ char* pipe_server_get_client_name_from_id(int ch, int client_id)
 }
 
 
-void pipe_server_close_channel(int ch)
+void pipe_server_close(int ch)
 {
 	// sanity checks
 	if(ch<0 || ch>=N_CH){
@@ -1074,18 +1223,6 @@ void pipe_server_close_channel(int ch)
 		remove(c[ch].control_path);
 	}
 
-	// join the pid pipe thread
-	pthread_kill(c[ch].pid_thread, SIGUSR1);
-
-#ifdef __ANDROID__
-	errno = pthread_join(c[ch].pid_thread, NULL);
-#else
-	// do a timed join, 1 second timeout
-	clock_gettime(CLOCK_REALTIME, &thread_timeout);
-	thread_timeout.tv_sec += 1;
-	errno = pthread_timedjoin_np(c[ch].pid_thread, NULL, &thread_timeout);
-#endif
-
 	// close the data pipes
 	for(int i=0; i<c[ch].n_clients; i++){
 		close(c[ch].data_fd[i]);
@@ -1104,16 +1241,130 @@ void pipe_server_close_channel(int ch)
 
 void pipe_server_close_all(void)
 {
-	for(int i=0; i<N_CH; i++) pipe_server_close_channel(i);
+	for(int i=0; i<N_CH; i++) pipe_server_close(i);
 	return;
 }
 
 
-// deprecated, please use pipe_server_close_all() instead
-// changed to match the naming convention of the client function because OCD
+////////////////////////////////////////////////////////////////////////////////
+// DEPRECATED FUNCTIONS
+////////////////////////////////////////////////////////////////////////////////
+
+// DEPRECATED
 void pipe_server_close_all_channels(void)
 {
 	pipe_server_close_all();
 	return;
 }
 
+// DEPRECATED
+void pipe_server_close_channel(int ch)
+{
+	pipe_server_close(ch);
+	return;
+}
+
+// DEPRECATED
+int pipe_server_init_channel(int ch, const char* topic, int flags)
+{
+	pipe_info_t info = PIPE_INFO_INITIALIZER;
+
+	// clean up the pipe path location in case the user messed it up
+	char dir[MODAL_PIPE_MAX_DIR_LEN];
+	if(pipe_expand_location_string((char*)topic, dir)<0){
+		fprintf(stderr, "ERROR in %s, invalid pipe location: %s\n", __FUNCTION__, info.location);
+		return -1;
+	}
+	strcpy(info.location, dir);
+
+	// find the start of the pipe name
+	int dirlen = strlen(dir);
+	int start = 0;
+	for(int i=dirlen-3;i>=0;i--){
+		if(dir[i]=='/'){
+			start = i+1;
+			break;
+		}
+	}
+	// copy pipe name out of the full path
+	if(start>0){
+		memcpy(info.name, &dir[start], dirlen-start-1);
+		info.name[dirlen-start-1] = 0;
+	}
+
+	return pipe_server_create(ch, info, flags);
+}
+
+
+// DEPRECATED
+int pipe_server_send_to_channel(int ch, char* data, int bytes){
+	return pipe_server_write(ch, data, bytes);
+}
+
+// DEPRECATED
+int pipe_server_send_camera_frame_to_channel(int ch, camera_image_metadata_t meta, char* data)
+{
+	return pipe_server_write_camera_frame(ch, meta, data);
+}
+
+// DEPRECATED
+int pipe_server_send_stereo_frame_to_channel(int ch, camera_image_metadata_t meta, char* left, char* right)
+{
+	return pipe_server_write_stereo_frame(ch, meta, left, right);
+}
+
+// DEPRECATED
+int pipe_server_send_point_cloud_to_channel(int ch, point_cloud_metadata_t meta, float* data)
+{
+	return pipe_server_write_point_cloud(ch, meta, data);
+}
+
+// DEPRECATED
+int pipe_server_send_to_client(int ch, int client_id, char* data, int bytes)
+{
+	return pipe_server_write_to_client(ch, client_id, data, bytes);
+}
+
+// DEPRECATED FUNCTION
+int pipe_server_set_request_cb(int ch, server_request_cb* cb, void* context)
+{
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
+		return -1;
+	}
+	pthread_mutex_lock(&mtx[ch]);
+	c[ch].request_cb_context = context;
+	c[ch].request_cb_func = cb;
+	pthread_mutex_unlock(&mtx[ch]);
+	return 0;
+}
+
+// DEPRECATED
+int pipe_server_set_default_pipe_size(int ch, int size_bytes)
+{
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
+		return -1;
+	}
+	if(size_bytes<0){
+		fprintf(stderr, "ERROR in %s, size_bytes must be >=0\n", __FUNCTION__);
+		return -1;
+	}
+	if(size_bytes>(256*1024*1024)){
+		fprintf(stderr, "WARNING in %s, trying to set default pipe size >256MiB probably won't work\n", __FUNCTION__);
+	}
+	pthread_mutex_lock(&mtx[ch]);
+	c[ch].info.size_bytes = size_bytes;
+	pthread_mutex_unlock(&mtx[ch]);
+	return 0;
+}
+
+// DEPRECATED
+int pipe_server_set_info_string(__attribute__((unused))int ch, __attribute__((unused))const char* string)
+{
+	fprintf(stderr, "ERROR pipe_server_set_info_string() is now deprecated\n");
+	fprintf(stderr, "Please use pipe_server_get_info_json_ptr() and\n");
+	fprintf(stderr, "pipe_server_update_info_json() instead\n");
+	return -1;
+
+}

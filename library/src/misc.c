@@ -33,6 +33,8 @@
 
 #define _GNU_SOURCE		// for nftw
 #include <stdio.h>		// for fprintf
+#include <unistd.h>		// for read() & write()
+#include <fcntl.h>		// for O_WRONLY & O_RDONLY
 #include <limits.h>		// for PATH_MAX
 #include <errno.h>
 #include <sys/stat.h>	// for mkdir
@@ -103,4 +105,13 @@ static int _unlink_cb(const char *fpath, __attribute__((unused))const struct sta
 int _remove_recursive(const char *path)
 {
 	return nftw(path, _unlink_cb, 64, FTW_DEPTH | FTW_PHYS);
+}
+
+
+int _exists(char* path)
+{
+	// file exists
+	if(access(path, F_OK ) != -1 ) return 1;
+	// file doesn't exist
+	return 0;
 }
