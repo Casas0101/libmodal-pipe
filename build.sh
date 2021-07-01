@@ -3,6 +3,10 @@
 TOOLCHAIN32="/opt/cross_toolchain/arm-gnueabi-4.9.toolchain.cmake"
 TOOLCHAIN64="/opt/cross_toolchain/aarch64-gnu-4.9.toolchain.cmake"
 
+# remove this if you won't want to build with mavlink, or call cmake yourself
+# without this option. The android build does not use mavlink support!
+EXTRA_OPTS="-DCMAKE_C_FLAGS=-DENABLE_MAVLINK_SUPPORT"
+
 print_usage(){
 	echo "                                                                                "
 	echo " Build the current project in one of 4 modes based on build environment."
@@ -33,7 +37,7 @@ case "$1" in
 	native)
 		mkdir -p build
 		cd build
-		cmake ../
+		cmake ../ ${EXTRA_OPTS}
 		make -j4
 		cd ../
 		;;
@@ -41,7 +45,7 @@ case "$1" in
 	32)
 		mkdir -p build32
 		cd build32
-		cmake -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN32} ../
+		cmake -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN32} ${EXTRA_OPTS} ../
 		make -j4
 		cd ../
 		;;
@@ -49,7 +53,7 @@ case "$1" in
 	64)
 		mkdir -p build64
 		cd build64
-		cmake -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN64} ../
+		cmake -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN64} ${EXTRA_OPTS} ../
 		make -j4
 		cd ../
 		;;
@@ -57,12 +61,12 @@ case "$1" in
 	both)
 		mkdir -p build32
 		cd build32
-		cmake -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN32} ../
+		cmake -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN32} ${EXTRA_OPTS} ../
 		make -j4
 		cd ../
 		mkdir -p build64
 		cd build64
-		cmake -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN64} ../
+		cmake -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN64} ${EXTRA_OPTS} ../
 		make -j4
 		cd ../
 		;;
