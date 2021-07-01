@@ -1,3 +1,5 @@
+2.0.8
+    * cleanup garbage characters from echo when requesting a new pipe
 2.0.7
     * pipe client cam & pc helpers now flush their pipe if they get out of sync
     * pipe_expand_location_string now purges unreadable characters from the input

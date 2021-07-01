@@ -585,12 +585,22 @@ int pipe_server_add_client(int ch, const char* name)
 		return -1;
 	}
 
+	// copy the string in and cleanup potential garbage at the end of the string
+	char newname[NAME_LEN+1];
+	strcpy(newname,name);
+	for(int i=0;i<=namelen;i++){
+		if(newname[i]<32 || newname[i]>122){
+			newname[i]=0;
+			break;
+		}
+	}
+
 	// starting to manipulate the channel struct now, lock the mutex first
 	pthread_mutex_lock(&mtx[ch]);
 
 	// check if client already exists before making a new one
 	for(int i=0; i<c[ch].n_clients; i++){
-		if(strcmp(name, c[ch].client_names[i])==0){
+		if(strcmp(newname, c[ch].client_names[i])==0){
 			if(en_debug) printf("client %s (id %d) reconnecting to channel %d\n", name, i, ch);
 			new_client_id = i;
 		}
@@ -598,7 +608,7 @@ int pipe_server_add_client(int ch, const char* name)
 
 	// construct the string.
 	char full_path[PATH_LEN];
-	int len = sprintf(full_path, "%s%s", c[ch].base_dir, name);
+	int len = sprintf(full_path, "%s%s", c[ch].base_dir, newname);
 	if(len<0){
 		perror("ERROR in pipe_server_add_client constructing path:");
 		pthread_mutex_unlock(&mtx[ch]);
@@ -631,6 +641,8 @@ int pipe_server_add_client(int ch, const char* name)
 	// check if we failed to open the pipe
 	if(fd<0){
 		perror("ERROR in pipe_server_add_client calling open:");
+		fprintf(stderr, "removing failed fifo %s\n", full_path);
+		remove(full_path);
 		pthread_mutex_unlock(&mtx[ch]);
 		return -1;
 	}
@@ -643,7 +655,7 @@ int pipe_server_add_client(int ch, const char* name)
 		// save the path string to check against later
 		strcpy(c[ch].data_path[new_client_id], full_path);
 		// save client name and increment n_client counter
-		strcpy(c[ch].client_names[new_client_id], name);
+		strcpy(c[ch].client_names[new_client_id], newname);
 		c[ch].n_clients++;
 	}
 
