@@ -47,17 +47,19 @@ LOCAL_SRC_FILES := \
   $(LIBMODAL_PIPE_ROOT_ABS)/library/src/client.c \
   $(LIBMODAL_PIPE_ROOT_ABS)/library/src/common.c \
   $(LIBMODAL_PIPE_ROOT_ABS)/library/src/misc.c \
-  $(LIBMODAL_PIPE_ROOT_ABS)/library/src/interfaces.c 
+  $(LIBMODAL_PIPE_ROOT_ABS)/library/src/interfaces.c \
+  $(LIBMODAL_PIPE_ROOT_ABS)/library/src/start_stop.c 
 
 LOCAL_C_INCLUDES += \
   $(LIBMODAL_PIPE_ROOT_ABS)/library/include \
-  $(LIBMODAL_PIPE_ROOT_ABS)/../android_build/include
+  $(LIBMODAL_PIPE_ROOT_ABS)/../android_build/include \
+  $(LIBMODAL_PIPE_ROOT_ABS)/../../android_build/include
 
 LOCAL_EXPORT_C_INCLUDES := \
   $(LIBMODAL_PIPE_ROOT_ABS)/include
 
 
-LOCAL_LDLIBS := -L$(LIBMODAL_PIPE_ROOT_ABS)/../android_build/lib/ -llog -lmodal_json
+LOCAL_LDLIBS := -L$(LIBMODAL_PIPE_ROOT_ABS)/../android_build/lib/ -L$(LIBMODAL_PIPE_ROOT_ABS)/../../android_build/lib/ -llog -lmodal_json
 
 
 LOCAL_MODULE := libmodal_pipe
