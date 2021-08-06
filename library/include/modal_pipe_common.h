@@ -58,10 +58,17 @@
  * pipes exist on startup after improper shutdown. It can also be mounted inside
  * of docker images to share pipe data in/out of dockers.
  */
+
+#ifdef __ANDROID__
+#warning Building for Android
+#define MODAL_PIPE_DEFAULT_BASE_DIR "/data/data/com.modalai.sensors.server/mpa/"
+#define MODAL_PIPE_MAX_DIR_LEN      128
+#else
 #define MODAL_PIPE_DEFAULT_BASE_DIR	"/run/mpa/"
+#define MODAL_PIPE_MAX_DIR_LEN      64
+#endif // __ANDROID__
 
 // Sensible limits of the length of directories and paths
-#define MODAL_PIPE_MAX_DIR_LEN		64
 #define MODAL_PIPE_MAX_NAME_LEN		32
 #define MODAL_PIPE_MAX_PATH_LEN		(MODAL_PIPE_MAX_DIR_LEN + MODAL_PIPE_MAX_NAME_LEN)
 #define MODAL_PIPE_MAX_TYPE_LEN		32
