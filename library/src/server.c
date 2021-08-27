@@ -1038,11 +1038,11 @@ int pipe_server_write_stereo_frame(int ch, camera_image_metadata_t meta, const v
 		int ret = pipe_server_write_to_client(ch, i, (char*)&meta, sizeof(camera_image_metadata_t));
 		// only write the camera frame if the metadata succeeded
 		if(ret==0){
-			ret = pipe_server_write_to_client(ch, i, left, meta.size_bytes);
+			ret = pipe_server_write_to_client(ch, i, left, meta.size_bytes/2);
 		}
 		// only write the right camera frame if the left succeeded
 		if(ret==0){
-			ret = pipe_server_write_to_client(ch, i, right, meta.size_bytes);
+			ret = pipe_server_write_to_client(ch, i, right, meta.size_bytes/2);
 		}
 	}
 	return 0;
