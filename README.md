@@ -4,6 +4,10 @@ This is a library to support named-pipe communication between a local server and
 
 To test and demonstrate its function, this includes an example "modal-hello-server" and "modal-hello-client" that can be tried for fun. The server simple sends "hello" to the client once a second. This can be used to test the pipe behavior of multiple clients starting and stopping.
 
+## Dependencies
+
+* [voxl-mavlink](https://gitlab.com/voxl-public/core-libs/voxl-mavlink)
+* [libmodal_json](https://gitlab.com/voxl-public/core-libs/libmodal_json)
 
 ## Build Instructions
 
