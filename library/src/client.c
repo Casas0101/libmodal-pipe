@@ -58,6 +58,7 @@
 // struct to define the state of each channel
 typedef struct client_channel_t{
 	int					running;			///< flag to indicate if helper thread should shut down
+	int                 claimed;            ///< flag to indicate that the channel has been claimed, even if it is not yet running
 	int					data_fd;			///< this is the file descriptor to read data from
 	int					control_fd;			///< one control pipe per channel, store fd here
 	char*				buf;				///< read buffers on heap
@@ -566,6 +567,7 @@ int pipe_client_open(int ch, const char* name_or_location, const char* client_na
 		fprintf(stderr, "ERROR in %s, buffer length should be >0\n", __FUNCTION__);
 		return PIPE_ERROR_INVALID_ARG;
 	}
+	c[ch].claimed = 1;
 	// make sure multiple helpers aren't enabled
 	int n_helpers = 0;
 	if(flags & CLIENT_FLAG_EN_SIMPLE_HELPER)		n_helpers++;
@@ -663,7 +665,8 @@ int pipe_client_get_next_available_channel()
 {
 	for(int ch = 0; ch < N_CH; ch++){
 
-		if(!c[ch].running){
+		if(!c[ch].claimed){
+			c[ch].claimed = 1;
 			return ch;
 		}
 	}
@@ -965,6 +968,8 @@ void pipe_client_close(int ch)
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return;
 	}
+
+	c[ch].claimed = 0;
 
 	// nothing to do if not initialized
 	if(c[ch].running==0) return;
