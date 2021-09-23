@@ -487,6 +487,34 @@ void pipe_client_close(int ch);
 
 
 /**
+ * @brief      resumes a single pipe connection that has been paused
+ *
+ *             This resumes the normal operation of the pipe client
+ *
+ * @param[in]  ch    channel to resume (0-15)
+ */
+int pipe_client_resume(int ch);
+
+
+/**
+ * @brief      closes a single pipe connection but does not deinitialize it
+ *
+ *             This will allow for the ceasing of the processing of data without
+ *             cleaning all of the pipe's info, can be resumed with pipe_client_resume
+ *
+ *             If a read helper thread is enabled, this functions signals the
+ *             thread to close. This also closes any open file descriptors
+ *             including the data fd even if the client grabbed it with the
+ *             pipe_client_get_fd() function.
+ *	
+ *	           This function can be safely called from within a helper thread,
+ *             but it will not return
+ *
+ * @param[in]  ch    channel to pause (0-15)
+ */
+void pipe_client_pause(int ch);
+
+/**
  * @brief      closes all open channels
  */
 void pipe_client_close_all(void);
