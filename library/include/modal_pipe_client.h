@@ -43,8 +43,8 @@ extern "C" {
 #include <modal_pipe_interfaces.h>
 #include <modal_pipe_deprecated.h>
 
-// Sensible limit on the number of servers a client can connect to
-#define PIPE_CLIENT_MAX_CHANNELS	32
+// Sensible limit on the number of pipes a client can connect to
+#define PIPE_CLIENT_MAX_CHANNELS	128
 
 
 // Flags that can be passed to pipe_client_init_channel()
