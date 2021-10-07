@@ -1,3 +1,6 @@
+2.0.11
+    * add support for claiming channels without yet initializing them
+    * add support for pausing and resuming clients
 2.0.10
     * fix pipe_server_write_stereo_frame
 2.0.9

@@ -70,6 +70,7 @@ typedef struct client_channel_t{
 	int					flags;				///< copy of flags passed to client_init function
 	pthread_t			helper_thread_id;	///< only one helper pthread per channel
 	int					helper_enabled;		///< flag to indicate if we started a helper thread
+	int                 helper_ready;       ///< flag that the helper thread sets once its running
 	client_simple_cb*	simple_cb;			///< callback for the simple helper
 	client_camera_cb*	camera_cb;			///< callback for the camera helper
 	client_pc_cb*		point_cb;			///< callback for the point cloud helper
@@ -85,7 +86,7 @@ typedef struct client_channel_t{
 // array of structs defining the state of each channel
 static client_channel_t c[N_CH];
 // set to 1 to enable debug prints
-static int en_debug;
+static int en_debug = 0;
 // each channel gets a mutex to protect during init or cleanup
 static pthread_mutex_t mtx[N_CH];
 
@@ -443,6 +444,7 @@ static void* _helper_func(void* context)
 	action.sa_flags = 0;
 	sigaction(SIGUSR1, &action, NULL);
 
+	c[ch].helper_ready = 1;
 	if(en_debug) printf("starting helper thread for channel %d\n", ch);
 
 	// simple helper needs a read buffer, the other helpers will figure out how
@@ -537,7 +539,6 @@ static void* _helper_func(void* context)
 		}
 
 	} // end of helper while loop!
-
 
 	if(en_debug){
 		printf("Exiting helper thread for channel %d\n", ch);
@@ -652,6 +653,8 @@ int pipe_client_open(int ch, const char* name_or_location, const char* client_na
 		pthread_create(&c[ch].helper_thread_id, &attr, _helper_func, (void*)(long)ch);
 		pthread_attr_destroy(&attr);
 		pthread_mutex_unlock(&mtx[ch]);
+		//1 ms sleep to give the helper thread a chance to initialize before we return
+		usleep(1000);
 	}
 	else{
 		// no helper enabled!!
@@ -700,6 +703,8 @@ int pipe_client_resume(int ch)
 		pthread_create(&c[ch].helper_thread_id, &attr, _helper_func, (void*)(long)ch);
 		pthread_attr_destroy(&attr);
 		pthread_mutex_unlock(&mtx[ch]);
+		//1 ms sleep to give the helper thread a chance to initialize before we return
+		usleep(1000);
 	}
 
 	return 0;
@@ -1015,7 +1020,7 @@ void pipe_client_pause(int ch)
 	// nothing to do if not running
 	if(c[ch].running==0) return;
 
-	int in_own_thread = pthread_self() == c[ch].helper_thread_id;
+	int in_own_thread = pthread_equal(pthread_self(), c[ch].helper_thread_id);
 
 	pthread_mutex_lock(&mtx[ch]);
 
@@ -1024,6 +1029,15 @@ void pipe_client_pause(int ch)
 
 	// if helper thread is running, quit it
 	if(c[ch].helper_enabled){
+
+		//Make sure that the help thread has actually set up its signal handler
+		while(c[ch].helper_ready == 0) {
+			if(en_debug){
+				printf("Waiting for helper thread to start in order to pause\n");
+			}
+			usleep(100000);
+		}
+
 		// send signal to thread, this is just to make the blocking read quit
 		if(en_debug) printf("sending SIGUSR1 to stop blocking reads in helper%d\n", ch);
 		pthread_kill(c[ch].helper_thread_id, SIGUSR1);
@@ -1041,6 +1055,7 @@ void pipe_client_pause(int ch)
 			thread_timeout.tv_sec += 1;
 			errno = pthread_timedjoin_np(c[ch].helper_thread_id, NULL, &thread_timeout);
 		#endif
+			c[ch].helper_ready = 0;
 			if(errno==ETIMEDOUT){
 				fprintf(stderr, "WARNING, %s timed out joining read thread\n", __FUNCTION__);
 			}
@@ -1074,7 +1089,7 @@ void pipe_client_close(int ch)
 	// nothing to do if not running
 	if(c[ch].running==0) return;
 
-	int in_own_thread = pthread_self() == c[ch].helper_thread_id;
+	int in_own_thread = pthread_equal(pthread_self(), c[ch].helper_thread_id);
 
 	pthread_mutex_lock(&mtx[ch]);
 
@@ -1083,6 +1098,15 @@ void pipe_client_close(int ch)
 
 	// if helper thread is running, quit it
 	if(c[ch].helper_enabled){
+
+		//Make sure that the help thread has actually set up its signal handler
+		while(c[ch].helper_ready == 0) {
+			if(en_debug){
+				printf("Waiting for helper thread to start in order to close\n");
+			}
+			usleep(100000);
+		}
+
 		// send signal to thread, this is just to make the blocking read quit
 		if(en_debug) printf("sending SIGUSR1 to stop blocking reads in helper%d\n", ch);
 		pthread_kill(c[ch].helper_thread_id, SIGUSR1);
@@ -1100,6 +1124,7 @@ void pipe_client_close(int ch)
 			thread_timeout.tv_sec += 1;
 			errno = pthread_timedjoin_np(c[ch].helper_thread_id, NULL, &thread_timeout);
 		#endif
+			c[ch].helper_ready = 0;
 			if(errno==ETIMEDOUT){
 				fprintf(stderr, "WARNING, %s timed out joining read thread\n", __FUNCTION__);
 			}
