@@ -603,7 +603,11 @@ int pipe_client_open(int ch, const char* name_or_location, const char* client_na
 	// if no helpers are set, auto-reconnect won't work. The user didn't need to
 	// set this flag, but do it here anyway so we can check later if needed
 	if(n_helpers<1){
+		c[ch].helper_enabled = 0;
 		flags |= CLIENT_FLAG_DISABLE_AUTO_RECONNECT;
+	}
+	else{
+		c[ch].helper_enabled = 1;
 	}
 
 	// turn on debugging if requested
@@ -652,43 +656,17 @@ int pipe_client_open(int ch, const char* name_or_location, const char* client_na
 	c[ch].buf_len = buf_len;
 	pthread_mutex_unlock(&mtx[ch]);
 
-	// When not in auto-reconnect mode, try to connect to the server now and
-	// return the error that caused the failure.
-	// The helper thread will do that for us in auto-reconnect, mode.
-	if(flags & CLIENT_FLAG_DISABLE_AUTO_RECONNECT){
-		int ret = _connect_to_server(ch);
-		if(ret<0){
-			if(!old_claim) _safe_unclaim(ch);
-			_clean_channel(ch);
-			return ret;
-		}
+	// if opening paused, there is nothing left to do since everything below
+	// is just connecting to the server and starting helper threads.
+	if(flags & CLIENT_FLAG_START_PAUSED){
+		return 0;
 	}
 
-	// mark channel as running, switch to 0 to tell potential helper threads
-	// that we should shut down. This also indicates the channel has been
-	// initialized
-	c[ch].running = 1;
-
-	// start a helper if requested
-	if(n_helpers>0){
-		pthread_mutex_lock(&mtx[ch]);
-		pthread_attr_t attr;
-		pthread_attr_init(&attr);
-		c[ch].helper_enabled = 1;
-		if(en_debug) printf("spawning helper pthread\n");
-		pthread_create(&c[ch].helper_thread_id, &attr, _helper_func, (void*)(long)ch);
-		pthread_attr_destroy(&attr);
-		pthread_mutex_unlock(&mtx[ch]);
-		//1 ms sleep to give the helper thread a chance to initialize before we return
-		usleep(1000);
-	}
-	else{
-		// no helper enabled!!
-		c[ch].helper_enabled = 0;
-	}
-
-	return 0;
+	// now "resume" the channel which will start the helper thread if enabled
+	// or connect to server if no helper if enabled
+	return pipe_client_resume(ch);
 }
+
 
 int pipe_client_resume(int ch)
 {
@@ -1045,6 +1023,67 @@ int pipe_client_send_control_cmd_bytes(int ch, const void* data, int bytes)
 	return 0;
 }
 
+
+// used by both pause and close
+static int _stop_helper_and_remove_pipe(int ch, int in_own_thread)
+{
+	int ret = 0;
+
+	// signal to stop running and disable callback
+	c[ch].running = 0;
+
+	// if helper thread is running, quit it
+	if(c[ch].helper_enabled){
+
+		// Make sure that the help thread has actually set up its signal handler
+		int counter = 0;
+		while(c[ch].helper_ready == 0){
+			if(en_debug){
+				printf("Waiting for helper thread to start in order to pause\n");
+			}
+			if(counter++ > 20){
+				fprintf(stderr, "ERROR in %s, timeout waiting for helper to be ready\n", __FUNCTION__);
+				ret = -1;
+				break;
+			}
+			usleep(100000);
+		}
+
+		// send signal to thread, this is just to make the blocking read quit
+		if(en_debug) printf("sending SIGUSR1 to stop blocking reads in helper%d\n", ch);
+		pthread_kill(c[ch].helper_thread_id, SIGUSR1);
+
+		if(en_debug) printf("trying to join helper thread channel %d\n", ch);
+
+		if(!in_own_thread && ret==0){
+
+		#ifdef __ANDROID__
+			errno = pthread_join(c[ch].helper_thread_id, NULL);
+		#else
+			// do a timed join, 1 second timeout
+			struct timespec thread_timeout;
+			clock_gettime(CLOCK_REALTIME, &thread_timeout);
+			thread_timeout.tv_sec += 1;
+			errno = pthread_timedjoin_np(c[ch].helper_thread_id, NULL, &thread_timeout);
+		#endif
+			c[ch].helper_ready = 0;
+			if(errno==ETIMEDOUT){
+				fprintf(stderr, "WARNING, %s timed out joining read thread\n", __FUNCTION__);
+			}
+		}
+
+	}
+
+	// remove the data pipe from the file system. This indicates to any other
+	// clients that the data pipe name is now free to use
+	if(c[ch].data_path[0]!=0){
+		remove(c[ch].data_path);
+	}
+
+	return ret;
+}
+
+
 void pipe_client_pause(int ch)
 {
 	// sanity checks
@@ -1056,61 +1095,20 @@ void pipe_client_pause(int ch)
 	// nothing to do if not running
 	if(c[ch].running==0) return;
 
+	// slightly different behavior if closing from within our own helper thread
 	int in_own_thread = pthread_equal(pthread_self(), c[ch].helper_thread_id);
 
+	// lock the channel mutex, stop helper, and remove the pipe
 	pthread_mutex_lock(&mtx[ch]);
-
-	// signal to stop running and disable callback
-	c[ch].running		= 0;
-
-	// if helper thread is running, quit it
-	if(c[ch].helper_enabled){
-
-		//Make sure that the help thread has actually set up its signal handler
-		while(c[ch].helper_ready == 0) {
-			if(en_debug){
-				printf("Waiting for helper thread to start in order to pause\n");
-			}
-			usleep(100000);
-		}
-
-		// send signal to thread, this is just to make the blocking read quit
-		if(en_debug) printf("sending SIGUSR1 to stop blocking reads in helper%d\n", ch);
-		pthread_kill(c[ch].helper_thread_id, SIGUSR1);
-
-		if(en_debug) printf("trying to join helper thread channel %d\n", ch);
-
-		if(!in_own_thread){
-
-		#ifdef __ANDROID__
-			errno = pthread_join(c[ch].helper_thread_id, NULL);
-		#else
-			// do a timed join, 1 second timeout
-			struct timespec thread_timeout;
-			clock_gettime(CLOCK_REALTIME, &thread_timeout);
-			thread_timeout.tv_sec += 1;
-			errno = pthread_timedjoin_np(c[ch].helper_thread_id, NULL, &thread_timeout);
-		#endif
-			c[ch].helper_ready = 0;
-			if(errno==ETIMEDOUT){
-				fprintf(stderr, "WARNING, %s timed out joining read thread\n", __FUNCTION__);
-			}
-		}
-
-	}
-
-	// remove the data pipe from the file system. This indicates to any other
-	// clients that the data pipe name is now free to use
-	if(c[ch].data_path[0]!=0){
-		remove(c[ch].data_path);
-	}
-
+	_stop_helper_and_remove_pipe(ch, in_own_thread);
 	pthread_mutex_unlock(&mtx[ch]);
 
+	// all done, leave the channel claimed
 	if(in_own_thread) pthread_exit(0);
 
 	return;
 }
+
 
 void pipe_client_close(int ch)
 {
@@ -1120,69 +1118,26 @@ void pipe_client_close(int ch)
 		return;
 	}
 
-	pthread_mutex_lock(&claim_mtx);
-	c[ch].claimed = 0;
-	pthread_mutex_unlock(&claim_mtx);
-
 	// nothing to do if not running
 	if(c[ch].running==0) return;
 
-	// slightly different behavior if closing from within its own helper thread
+	// slightly different behavior if closing from within our own helper thread
 	int in_own_thread = pthread_equal(pthread_self(), c[ch].helper_thread_id);
 
+	// lock the channel mutex, stop helper, and remove the pipe
 	pthread_mutex_lock(&mtx[ch]);
-
-	// signal to stop running and disable callback
-	c[ch].running = 0;
-
-	// if helper thread is running, quit it
-	if(c[ch].helper_enabled){
-
-		//Make sure that the help thread has actually set up its signal handler
-		while(c[ch].helper_ready == 0) {
-			if(en_debug){
-				printf("Waiting for helper thread to start in order to close\n");
-			}
-			usleep(100000);
-		}
-
-		// send signal to thread, this is just to make the blocking read quit
-		if(en_debug) printf("sending SIGUSR1 to stop blocking reads in helper%d\n", ch);
-		pthread_kill(c[ch].helper_thread_id, SIGUSR1);
-
-		if(en_debug) printf("trying to join helper thread channel %d\n", ch);
-
-		if(!in_own_thread){
-
-		#ifdef __ANDROID__
-			errno = pthread_join(c[ch].helper_thread_id, NULL);
-		#else
-			// do a timed join, 1 second timeout
-			struct timespec thread_timeout;
-			clock_gettime(CLOCK_REALTIME, &thread_timeout);
-			thread_timeout.tv_sec += 1;
-			errno = pthread_timedjoin_np(c[ch].helper_thread_id, NULL, &thread_timeout);
-		#endif
-			c[ch].helper_ready = 0;
-			if(errno==ETIMEDOUT){
-				fprintf(stderr, "WARNING, %s timed out joining read thread\n", __FUNCTION__);
-			}
-		}
-
-		// thread joined, turn off the flag
-		c[ch].helper_enabled = 0;
-	}
-
-	// remove the data pipe from the file system. This indicates to any other
-	// clients that the data pipe name is now free to use
-	if(c[ch].data_path[0]!=0){
-		remove(c[ch].data_path);
-	}
+	_stop_helper_and_remove_pipe(ch, in_own_thread);
 
 	// zero out the channel struct so we start fresh next time
 	_clean_channel(ch);
 	pthread_mutex_unlock(&mtx[ch]);
 
+	// unclaim now we are done putting the channel back to a clean state
+	pthread_mutex_lock(&claim_mtx);
+	c[ch].claimed = 0;
+	pthread_mutex_unlock(&claim_mtx);
+
+	// all done!
 	if(in_own_thread) pthread_exit(0);
 
 	return;

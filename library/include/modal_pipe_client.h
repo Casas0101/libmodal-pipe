@@ -53,6 +53,7 @@ extern "C" {
 #define CLIENT_FLAG_EN_POINT_CLOUD_HELPER	(1<<2) // must provide a buffer length on init
 #define CLIENT_FLAG_EN_DEBUG_PRINTS			(1<<3) // turn on debug prints
 #define CLIENT_FLAG_DISABLE_AUTO_RECONNECT	(1<<5) // disable auto-reconnect
+#define CLIENT_FLAG_START_PAUSED			(1<<6) // claim and configure a pipe channel, but don't open it right away
 
 
 /**
@@ -108,12 +109,18 @@ extern "C" {
  *             client can use the pipe_send_control_cmd() function as a helper
  *             to do this.
  *
- *             Up to 16 channels can be opened to receive data from the same or
+ *             Add the PIPE_CLIENT_OPEN_PAUSED flag to claim and initialize the
+ *             channel for the given pipe name and location without actually
+ *             opening the pipe. This saves the need for opening then pausing
+ *             the pipe if the intention is to leave the pipe closed after
+ *             initialization for later use.
+ *
+ *             Up to 128 channels can be opened to receive data from the same or
  *             multiple servers. This channel number has nothing to do with the
  *             server channel. It is only a way to index and differentiate
  *             between multiple open pipes.
  *
- * @param[in]  ch                channel to initialize (0-15)
+ * @param[in]  ch                channel to initialize (0-127)
  * @param      name_or_location  The name or location of the pipe
  * @param[in]  client_name       The client name
  * @param[in]  flags             flags to configure optional features
@@ -281,7 +288,7 @@ int pipe_client_set_pipe_size(int ch, int size_bytes);
  *             helper thread was enabled when the channel was initialized with
  *             pipe_client_init_channel().
  *
- * @param[in]  ch    channel to assign the callback to (0-15)
+ * @param[in]  ch    channel to assign the callback to (0-127)
  * @param[in]  func  The function pointer
  *
  * @return     0 on success, -1 on failure
@@ -307,7 +314,7 @@ int pipe_client_set_simple_helper_cb(int ch, client_simple_cb* cb, void* context
  *             thread was enabled when the channel was initialized with
  *             pipe_client_init_channel().
  *
- * @param[in]  ch    channel to assign the callback to (0-15)
+ * @param[in]  ch    channel to assign the callback to (0-127)
  * @param[in]  func  The function pointer
  *
  * @return     0 on success, -1 on failure
@@ -338,7 +345,7 @@ int pipe_client_set_camera_helper_cb(int ch, client_camera_cb* cb, void* context
  *             helper thread was enabled when the channel was initialized with
  *             pipe_client_init_channel().
  *
- * @param[in]  ch    channel to assign the callback to (0-15)
+ * @param[in]  ch    channel to assign the callback to (0-127)
  * @param[in]  func  The function pointer
  *
  * @return     0 on success, -1 on failure
@@ -365,7 +372,7 @@ int pipe_client_set_point_cloud_helper_cb(int ch, client_pc_cb* cb, void* contex
  *             be assigned for all channels and still be able to differentiate
  *             which channel the message was received on.
  *
- * @param[in]  ch    channel to assign the callback to (0-15)
+ * @param[in]  ch    channel to assign the callback to (0-127)
  * @param[in]  func  The function pointer
  *
  * @return     0 on success, -1 on failure
@@ -391,7 +398,7 @@ int pipe_client_set_connect_cb(int ch, client_connect_cb* cb, void* context);
  *             helpers was enabled when the channel was initialized.
  *             pipe_client_init_channel().
  *
- * @param[in]  ch    channel to assign the callback to (0-15)
+ * @param[in]  ch    channel to assign the callback to (0-127)
  * @param[in]  func  The function pointer
  *
  * @return     0 on success, -1 on failure
@@ -407,7 +414,7 @@ int pipe_client_set_disconnect_cb(int ch, client_disc_cb* cb, void* context);
  *             auto reconnect feature to check if the channel is connected or
  *             not without using the connect/disconnect callbacks.
  *
- * @param[in]  ch    channel to check (0-15)
+ * @param[in]  ch    channel to check (0-127)
  *
  * @return     1 if connected, 0 if not
  */
@@ -423,7 +430,7 @@ int pipe_client_is_connected(int ch);
  *             be closed on a call to pipe_client_close() or
  *             pipe_client_close_all();
  *
- * @param[in]  ch    channel to fetch fd for (0-15)
+ * @param[in]  ch    channel to fetch fd for (0-127)
  *
  * @return     file descriptor
  */
@@ -442,7 +449,7 @@ int pipe_client_get_fd(int ch);
  *             by the server. If the server never enabled a control pipe then
  *             this function will return -1.
  *
- * @param[in]  ch           channel to send the command to (0-15)
+ * @param[in]  ch           channel to send the command to (0-127)
  * @param      control_cmd  The control string
  *
  * @return     0 on success, -1 on failure
@@ -461,7 +468,7 @@ int pipe_client_send_control_cmd(int ch, const void* control_cmd);
  *             by the server. If the server never enabled a control pipe then
  *             this function will return -1.
  *
- * @param[in]  ch     channel to send the command to (0-15)
+ * @param[in]  ch     channel to send the command to (0-127)
  * @param      data   The data
  * @param[in]  bytes  The control string
  *
@@ -481,7 +488,7 @@ int pipe_client_send_control_cmd_bytes(int ch, const void* data, int bytes);
  *	           This function can be safely called from within a helper thread,
  *             but it will not return
  *
- * @param[in]  ch    channel to close (0-15)
+ * @param[in]  ch    channel to close (0-127)
  */
 void pipe_client_close(int ch);
 
@@ -491,7 +498,7 @@ void pipe_client_close(int ch);
  *
  *             This resumes the normal operation of the pipe client
  *
- * @param[in]  ch    channel to resume (0-15)
+ * @param[in]  ch    channel to resume (0-127)
  */
 int pipe_client_resume(int ch);
 
@@ -510,7 +517,7 @@ int pipe_client_resume(int ch);
  *	           This function can be safely called from within a helper thread,
  *             but it will not return
  *
- * @param[in]  ch    channel to pause (0-15)
+ * @param[in]  ch    channel to pause (0-127)
  */
 void pipe_client_pause(int ch);
 
