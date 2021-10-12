@@ -1,3 +1,7 @@
+2.1.0
+    * new test program: modal_hello_pause
+    * pause, resume, and claiming is now thread safe
+    * now builds both an ipk and deb package
 2.0.11
     * add support for claiming channels without yet initializing them
     * add support for pausing and resuming clients

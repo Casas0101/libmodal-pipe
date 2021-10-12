@@ -92,6 +92,7 @@ static pthread_mutex_t mtx[N_CH];
 // One mutex to protect the claimed field of all channels
 static pthread_mutex_t claim_mtx;
 
+
 // reset a channel to all 0's as if the program just started
 // don't lock the mutex in here, the calling function should do that
 static void _clean_channel(int ch)
@@ -142,16 +143,16 @@ static void _sigusr_cb(__attribute__((unused)) int sig)
 
 
 /**
- * @brief	  read from a pipe with error checks
+ * @brief      read from a pipe with error checks
  *
- *			 used by the helper thread to consense the code.
+ *             used by the helper thread to consense the code.
  *
- * @param[in]  ch			 channel
- * @param	  buf			The buffer
+ * @param[in]  ch             channel
+ * @param      buf            The buffer
  * @param[in]  bytes_to_read  The bytes to read
  *
- * @return	 -1 if helper should go back to beginning of the loop, otherwise
- *			 returns the number of bytes read
+ * @return     -1 if helper should go back to beginning of the loop, otherwise
+ *             returns the number of bytes read
  */
 static int _read_helper(int ch, char* buf, int bytes_to_read)
 {
@@ -1071,12 +1072,18 @@ static int _stop_helper_and_remove_pipe(int ch, int in_own_thread)
 				fprintf(stderr, "WARNING, %s timed out joining read thread\n", __FUNCTION__);
 			}
 		}
+	}
 
+	// close the pipe to let the server know we are stopping the read
+	if(c[ch].data_fd){
+		close(c[ch].data_fd);
+		c[ch].data_fd = 0;
 	}
 
 	// remove the data pipe from the file system. This indicates to any other
 	// clients that the data pipe name is now free to use
 	if(c[ch].data_path[0]!=0){
+		if(en_debug) printf("deleting pipe: %s\n", c[ch].data_path);
 		remove(c[ch].data_path);
 	}
 
