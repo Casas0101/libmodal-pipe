@@ -5,18 +5,18 @@
  * modification, are permitted provided that the following conditions are met:
  *
  * 1. Redistributions of source code must retain the above copyright notice,
- *    this list of conditions and the following disclaimer.
+ *	this list of conditions and the following disclaimer.
  *
  * 2. Redistributions in binary form must reproduce the above copyright notice,
- *    this list of conditions and the following disclaimer in the documentation
- *    and/or other materials provided with the distribution.
+ *	this list of conditions and the following disclaimer in the documentation
+ *	and/or other materials provided with the distribution.
  *
  * 3. Neither the name of the copyright holder nor the names of its contributors
- *    may be used to endorse or promote products derived from this software
- *    without specific prior written permission.
+ *	may be used to endorse or promote products derived from this software
+ *	without specific prior written permission.
  *
  * 4. The Software is used solely in conjunction with devices provided by
- *    ModalAI Inc.
+ *	ModalAI Inc.
  *
  * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
  * AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
@@ -58,6 +58,7 @@
 // struct to define the state of each channel
 typedef struct client_channel_t{
 	int					running;			///< flag to indicate if helper thread should shut down
+	int					claimed;			///< flag to indicate that the channel has been claimed, even if it is not yet running
 	int					data_fd;			///< this is the file descriptor to read data from
 	int					control_fd;			///< one control pipe per channel, store fd here
 	char*				buf;				///< read buffers on heap
@@ -69,6 +70,7 @@ typedef struct client_channel_t{
 	int					flags;				///< copy of flags passed to client_init function
 	pthread_t			helper_thread_id;	///< only one helper pthread per channel
 	int					helper_enabled;		///< flag to indicate if we started a helper thread
+	int					helper_ready;		///< flag that the helper thread sets once its running
 	client_simple_cb*	simple_cb;			///< callback for the simple helper
 	client_camera_cb*	camera_cb;			///< callback for the camera helper
 	client_pc_cb*		point_cb;			///< callback for the point cloud helper
@@ -84,9 +86,11 @@ typedef struct client_channel_t{
 // array of structs defining the state of each channel
 static client_channel_t c[N_CH];
 // set to 1 to enable debug prints
-static int en_debug;
+static int en_debug = 0;
 // each channel gets a mutex to protect during init or cleanup
 static pthread_mutex_t mtx[N_CH];
+// One mutex to protect the claimed field of all channels
+static pthread_mutex_t claim_mtx;
 
 
 // reset a channel to all 0's as if the program just started
@@ -442,6 +446,7 @@ static void* _helper_func(void* context)
 	action.sa_flags = 0;
 	sigaction(SIGUSR1, &action, NULL);
 
+	c[ch].helper_ready = 1;
 	if(en_debug) printf("starting helper thread for channel %d\n", ch);
 
 	// simple helper needs a read buffer, the other helpers will figure out how
@@ -537,7 +542,6 @@ static void* _helper_func(void* context)
 
 	} // end of helper while loop!
 
-
 	if(en_debug){
 		printf("Exiting helper thread for channel %d\n", ch);
 	}
@@ -545,6 +549,13 @@ static void* _helper_func(void* context)
 	return NULL;
 }
 
+static void _safe_unclaim(int ch)
+{
+	pthread_mutex_lock(&claim_mtx);
+	c[ch].claimed = 0;
+	pthread_mutex_unlock(&claim_mtx);
+	return;
+}
 
 int pipe_client_open(int ch, const char* name_or_location, const char* client_name, int flags, int buf_len)
 {
@@ -553,25 +564,39 @@ int pipe_client_open(int ch, const char* name_or_location, const char* client_na
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return PIPE_ERROR_CHANNEL_OOB;
 	}
+
+	// claim the channel before we get to setting it up so nothing else will
+	// claim it in the mean time with pipe_client_get_next_available_channel()
+	pthread_mutex_lock(&claim_mtx);
+	int old_claim = c[ch].claimed;
+	c[ch].claimed = 1;
+	pthread_mutex_unlock(&claim_mtx);
+
+	// more sanity checks
 	if(c[ch].running){
+		if(!old_claim) _safe_unclaim(ch);
 		fprintf(stderr, "ERROR in %s, channel %d already running\n", __FUNCTION__, ch);
 		return PIPE_ERROR_OTHER;
 	}
 	// helper specific sanity checks
 	if((flags & CLIENT_FLAG_EN_SIMPLE_HELPER) && (buf_len<1)){
+		if(!old_claim) _safe_unclaim(ch);
 		fprintf(stderr, "ERROR in %s, buffer length should be >0\n", __FUNCTION__);
 		return PIPE_ERROR_INVALID_ARG;
 	}
 	if((flags & CLIENT_FLAG_EN_POINT_CLOUD_HELPER) && (buf_len<1)){
+		if(!old_claim) _safe_unclaim(ch);
 		fprintf(stderr, "ERROR in %s, buffer length should be >0\n", __FUNCTION__);
 		return PIPE_ERROR_INVALID_ARG;
 	}
+
 	// make sure multiple helpers aren't enabled
 	int n_helpers = 0;
 	if(flags & CLIENT_FLAG_EN_SIMPLE_HELPER)		n_helpers++;
 	if(flags & CLIENT_FLAG_EN_CAMERA_HELPER)		n_helpers++;
 	if(flags & CLIENT_FLAG_EN_POINT_CLOUD_HELPER)	n_helpers++;
 	if(n_helpers>1){
+		if(!old_claim) _safe_unclaim(ch);
 		fprintf(stderr, "ERROR in %s, can't enable multiple helpers\n", __FUNCTION__);
 		return PIPE_ERROR_INVALID_ARG;
 	}
@@ -579,7 +604,11 @@ int pipe_client_open(int ch, const char* name_or_location, const char* client_na
 	// if no helpers are set, auto-reconnect won't work. The user didn't need to
 	// set this flag, but do it here anyway so we can check later if needed
 	if(n_helpers<1){
+		c[ch].helper_enabled = 0;
 		flags |= CLIENT_FLAG_DISABLE_AUTO_RECONNECT;
+	}
+	else{
+		c[ch].helper_enabled = 1;
 	}
 
 	// turn on debugging if requested
@@ -588,6 +617,7 @@ int pipe_client_open(int ch, const char* name_or_location, const char* client_na
 	// validity checking
 	char dir[MODAL_PIPE_MAX_DIR_LEN];
 	if(pipe_expand_location_string(name_or_location, dir)<0){
+		if(!old_claim) _safe_unclaim(ch);
 		fprintf(stderr, "ERROR in %s, invalid name or location: %s\n", __FUNCTION__, name_or_location);
 		return PIPE_ERROR_INVALID_ARG;
 	}
@@ -595,15 +625,18 @@ int pipe_client_open(int ch, const char* name_or_location, const char* client_na
 	// validate the client's name string
 	int client_namelen = strlen(client_name);
 	if(client_namelen<1){
+		if(!old_claim) _safe_unclaim(ch);
 		fprintf(stderr, "ERROR in %s, empty name string provided\n", __FUNCTION__);
 		return PIPE_ERROR_INVALID_ARG;
 	}
 	if(client_namelen>=(NAME_LEN-1)){
+		if(!old_claim) _safe_unclaim(ch);
 		// check >= NAME_LEN-1 since we will append a digit to the end later
 		fprintf(stderr, "ERROR in %s, name string is too long\n", __FUNCTION__);
 		return PIPE_ERROR_INVALID_ARG;
 	}
 	if(strchr(client_name, '/')!=NULL){
+		if(!old_claim) _safe_unclaim(ch);
 		fprintf(stderr, "ERROR in %s, name string can't contain '/'\n", __FUNCTION__);
 		return PIPE_ERROR_INVALID_ARG;
 	}
@@ -624,13 +657,43 @@ int pipe_client_open(int ch, const char* name_or_location, const char* client_na
 	c[ch].buf_len = buf_len;
 	pthread_mutex_unlock(&mtx[ch]);
 
+	// if opening paused, there is nothing left to do since everything below
+	// is just connecting to the server and starting helper threads.
+	if(flags & CLIENT_FLAG_START_PAUSED){
+		return 0;
+	}
+
+	// now "resume" the channel which will start the helper thread if enabled
+	// or connect to server if no helper if enabled
+	return pipe_client_resume(ch);
+}
+
+
+int pipe_client_resume(int ch)
+{
+	// sanity checks
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
+		return PIPE_ERROR_CHANNEL_OOB;
+	}
+	if(c[ch].running){//Already running, nothing to resume
+		return 0;
+	}
+
+	pthread_mutex_lock(&claim_mtx);
+	if(!c[ch].claimed || c[ch].pipe_dir[0] == 0){
+		pthread_mutex_unlock(&claim_mtx);
+		fprintf(stderr, "ERROR in %s, attempted to resume channel %d which has not been set up\n", __FUNCTION__, ch);
+		return PIPE_ERROR_OTHER;
+	}
+	pthread_mutex_unlock(&claim_mtx);
+
 	// When not in auto-reconnect mode, try to connect to the server now and
 	// return the error that caused the failure.
 	// The helper thread will do that for us in auto-reconnect, mode.
-	if(flags & CLIENT_FLAG_DISABLE_AUTO_RECONNECT){
+	if(c[ch].flags & CLIENT_FLAG_DISABLE_AUTO_RECONNECT){
 		int ret = _connect_to_server(ch);
 		if(ret<0){
-			_clean_channel(ch);
 			return ret;
 		}
 	}
@@ -641,35 +704,39 @@ int pipe_client_open(int ch, const char* name_or_location, const char* client_na
 	c[ch].running = 1;
 
 	// start a helper if requested
-	if(n_helpers>0){
+	if(c[ch].helper_enabled){
 		pthread_mutex_lock(&mtx[ch]);
 		pthread_attr_t attr;
 		pthread_attr_init(&attr);
-		c[ch].helper_enabled = 1;
 		if(en_debug) printf("spawning helper pthread\n");
 		pthread_create(&c[ch].helper_thread_id, &attr, _helper_func, (void*)(long)ch);
 		pthread_attr_destroy(&attr);
 		pthread_mutex_unlock(&mtx[ch]);
-	}
-	else{
-		// no helper enabled!!
-		c[ch].helper_enabled = 0;
+		//1 ms sleep to give the helper thread a chance to initialize before we return
+		usleep(1000);
 	}
 
 	return 0;
 }
 
+
 int pipe_client_get_next_available_channel()
 {
-	for(int ch = 0; ch < N_CH; ch++){
+	int ret = PIPE_ERROR_OTHER;
 
-		if(!c[ch].running){
-			return ch;
+	pthread_mutex_unlock(&claim_mtx);
+	for(int ch = 0; ch < N_CH; ch++){
+		if(!c[ch].claimed){
+			c[ch].claimed = 1;
+			ret = ch;
+			break;
 		}
 	}
+	pthread_mutex_unlock(&claim_mtx);
 
-	return PIPE_ERROR_OTHER;
+	return ret;
 }
+
 
 int pipe_client_get_info(int ch, pipe_info_t* info)
 {
@@ -958,33 +1025,38 @@ int pipe_client_send_control_cmd_bytes(int ch, const void* data, int bytes)
 }
 
 
-void pipe_client_close(int ch)
+// used by both pause and close
+static int _stop_helper_and_remove_pipe(int ch, int in_own_thread)
 {
-	// sanity checks
-	if(ch<0 || ch>=N_CH){
-		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
-		return;
-	}
-
-	// nothing to do if not initialized
-	if(c[ch].running==0) return;
-
-	int in_own_thread = pthread_self() == c[ch].helper_thread_id;
-
-	pthread_mutex_lock(&mtx[ch]);
+	int ret = 0;
 
 	// signal to stop running and disable callback
-	c[ch].running		= 0;
+	c[ch].running = 0;
 
 	// if helper thread is running, quit it
 	if(c[ch].helper_enabled){
+
+		// Make sure that the help thread has actually set up its signal handler
+		int counter = 0;
+		while(c[ch].helper_ready == 0){
+			if(en_debug){
+				printf("Waiting for helper thread to start in order to pause\n");
+			}
+			if(counter++ > 20){
+				fprintf(stderr, "ERROR in %s, timeout waiting for helper to be ready\n", __FUNCTION__);
+				ret = -1;
+				break;
+			}
+			usleep(100000);
+		}
+
 		// send signal to thread, this is just to make the blocking read quit
 		if(en_debug) printf("sending SIGUSR1 to stop blocking reads in helper%d\n", ch);
 		pthread_kill(c[ch].helper_thread_id, SIGUSR1);
 
 		if(en_debug) printf("trying to join helper thread channel %d\n", ch);
 
-		if(!in_own_thread){
+		if(!in_own_thread && ret==0){
 
 		#ifdef __ANDROID__
 			errno = pthread_join(c[ch].helper_thread_id, NULL);
@@ -995,25 +1067,84 @@ void pipe_client_close(int ch)
 			thread_timeout.tv_sec += 1;
 			errno = pthread_timedjoin_np(c[ch].helper_thread_id, NULL, &thread_timeout);
 		#endif
+			c[ch].helper_ready = 0;
 			if(errno==ETIMEDOUT){
 				fprintf(stderr, "WARNING, %s timed out joining read thread\n", __FUNCTION__);
 			}
 		}
+	}
 
-		// thread joined, turn off the flag
-		c[ch].helper_enabled = 0;
+	// close the pipe to let the server know we are stopping the read
+	if(c[ch].data_fd){
+		close(c[ch].data_fd);
+		c[ch].data_fd = 0;
 	}
 
 	// remove the data pipe from the file system. This indicates to any other
 	// clients that the data pipe name is now free to use
 	if(c[ch].data_path[0]!=0){
+		if(en_debug) printf("deleting pipe: %s\n", c[ch].data_path);
 		remove(c[ch].data_path);
 	}
+
+	return ret;
+}
+
+
+void pipe_client_pause(int ch)
+{
+	// sanity checks
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
+		return;
+	}
+
+	// nothing to do if not running
+	if(c[ch].running==0) return;
+
+	// slightly different behavior if closing from within our own helper thread
+	int in_own_thread = pthread_equal(pthread_self(), c[ch].helper_thread_id);
+
+	// lock the channel mutex, stop helper, and remove the pipe
+	pthread_mutex_lock(&mtx[ch]);
+	_stop_helper_and_remove_pipe(ch, in_own_thread);
+	pthread_mutex_unlock(&mtx[ch]);
+
+	// all done, leave the channel claimed
+	if(in_own_thread) pthread_exit(0);
+
+	return;
+}
+
+
+void pipe_client_close(int ch)
+{
+	// sanity checks
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
+		return;
+	}
+
+	// nothing to do if not running
+	if(c[ch].running==0) return;
+
+	// slightly different behavior if closing from within our own helper thread
+	int in_own_thread = pthread_equal(pthread_self(), c[ch].helper_thread_id);
+
+	// lock the channel mutex, stop helper, and remove the pipe
+	pthread_mutex_lock(&mtx[ch]);
+	_stop_helper_and_remove_pipe(ch, in_own_thread);
 
 	// zero out the channel struct so we start fresh next time
 	_clean_channel(ch);
 	pthread_mutex_unlock(&mtx[ch]);
 
+	// unclaim now we are done putting the channel back to a clean state
+	pthread_mutex_lock(&claim_mtx);
+	c[ch].claimed = 0;
+	pthread_mutex_unlock(&claim_mtx);
+
+	// all done!
 	if(in_own_thread) pthread_exit(0);
 
 	return;
