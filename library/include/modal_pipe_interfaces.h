@@ -185,19 +185,20 @@ const char* pipe_tag_location_type_to_string(int i);
 // and client both agree on the image format.
 // NOTE: when updating this list, also update modal_image_format_name() in
 // src/interfaces.c to print the new name
-#define IMAGE_FORMAT_RAW8           0	// 8-bit gray image, used for tracking camera
-#define IMAGE_FORMAT_NV12           1
-#define IMAGE_FORMAT_STEREO_RAW8    2	// 8-bit stereo gray image for stereo camera
-#define IMAGE_FORMAT_H264           3
-#define IMAGE_FORMAT_H265           4
-#define IMAGE_FORMAT_RAW16          5    // 16-bit image, for disparity maps or HDR gray images
-#define IMAGE_FORMAT_NV21           6
-#define IMAGE_FORMAT_JPG            7
-#define IMAGE_FORMAT_YUV422         8
-#define IMAGE_FORMAT_YUV420         9
-#define IMAGE_FORMAT_RGB            10   // 24-bits per pixel
-#define IMAGE_FORMAT_FLOAT32        11   // 32-bit float per pixel, for depth map
-
+#define IMAGE_FORMAT_RAW8			0	// 8-bit gray image, used for tracking camera
+#define IMAGE_FORMAT_NV12			1
+#define IMAGE_FORMAT_STEREO_RAW8	2	// 8-bit gray, two sequential images
+#define IMAGE_FORMAT_H264			3
+#define IMAGE_FORMAT_H265			4
+#define IMAGE_FORMAT_RAW16			5	// 16-bit image, for disparity maps or HDR gray images
+#define IMAGE_FORMAT_NV21			6	// Android NV21 format from hal3
+#define IMAGE_FORMAT_JPG			7
+#define IMAGE_FORMAT_YUV422			8
+#define IMAGE_FORMAT_YUV420			9
+#define IMAGE_FORMAT_RGB			10	// 24-bits per pixel
+#define IMAGE_FORMAT_FLOAT32		11	// 32-bit float per pixel, for depth map
+#define IMAGE_FORMAT_STEREO_NV21	12	// Android NV21 format from hal3, two sequential images
+#define IMAGE_FORMAT_STEREO_RGB		13	// 24-bits per pixel, two sequential images
 
 
 /**
