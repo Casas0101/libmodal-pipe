@@ -48,8 +48,9 @@
 #define HELLO_PIPE_LOCATION (MODAL_PIPE_DEFAULT_BASE_DIR HELLO_PIPE_NAME "/")
 #define CH			0 // arbitrarily use channel 0 for our one pipe
 
-// local vars
+// vars
 static int en_debug;
+static double frequency_hz = 2.0;
 
 
 // printed if some invalid argument was given
@@ -66,6 +67,7 @@ the server from either a client or from the command line. To test, try this:\n\
 echo -n test > /run/mpa/hello/control\n\
 \n\
 -d, --debug                 print debug info\n\
+-f, --frequency             publish frequency in hz\n\
 -h, --help                  print this help message\n\
 \n");
 	return;
@@ -93,18 +95,19 @@ static void disconnect_handler(int ch, int client_id, char* name, __attribute__(
 }
 
 
-static int __parse_opts(int argc, char* argv[])
+static int _parse_opts(int argc, char* argv[])
 {
 	static struct option long_options[] =
 	{
-		{"debug",				no_argument,	0,	'd'},
-		{"help",				no_argument,	0,	'h'},
+		{"debug",			no_argument,		0,	'd'},
+		{"frequency",		required_argument,	0,	'f'},
+		{"help",			no_argument,		0,	'h'},
 		{0, 0, 0, 0}
 	};
 
 	while(1){
 		int option_index = 0;
-		int c = getopt_long(argc, argv, "dh", long_options, &option_index);
+		int c = getopt_long(argc, argv, "df:h", long_options, &option_index);
 
 		if(c == -1) break; // Detect the end of the options.
 
@@ -117,6 +120,14 @@ static int __parse_opts(int argc, char* argv[])
 
 		case 'd':
 			en_debug = 1;
+			break;
+
+		case 'f':
+			frequency_hz = atof(optarg);
+			if(frequency_hz<0.5){
+				fprintf(stderr, "ERROR: frequency must be > 0.5hz\n");
+				return -1;
+			}
 			break;
 
 		case 'h':
@@ -137,7 +148,7 @@ static int __parse_opts(int argc, char* argv[])
 int main(int argc, char* argv[])
 {
 	// check for options
-	if(__parse_opts(argc, argv)) return -1;
+	if(_parse_opts(argc, argv)) return -1;
 
 ////////////////////////////////////////////////////////////////////////////////
 // gracefully handle an existing instance of the process and associated PID file
@@ -213,8 +224,8 @@ int main(int argc, char* argv[])
 		}
 		pipe_server_write(0, str, len+1);
 
-		// run about 1hz
-		usleep(1000000);
+		// rough publish rate
+		usleep(1000000/frequency_hz);
 	}
 
 ////////////////////////////////////////////////////////////////////////////////

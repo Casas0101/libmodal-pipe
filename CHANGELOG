@@ -1,3 +1,11 @@
+2.1.0
+    * new test program: modal_hello_pause
+    * pause, resume, and claiming is now thread safe
+    * now builds both an ipk and deb package
+2.0.11
+    * add support for claiming channels without yet initializing them
+    * add support for pausing and resuming clients
+    * increase max number of pipes a client can connect to 128
 2.0.10
     * fix pipe_server_write_stereo_frame
 2.0.9
