@@ -1,3 +1,7 @@
+2.1.2
+    * Added new camera frame format YUV422_UYVY
+2.1.0
+    * add new stereo color formats
 2.1.0
     * new test program: modal_hello_pause
     * pause, resume, and claiming is now thread safe
