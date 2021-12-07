@@ -478,14 +478,27 @@ int pipe_client_send_control_cmd_bytes(int ch, const void* data, int bytes);
 
 
 /**
+ * @brief      flush all unread data from a pipe
+ *
+ *             This should be used to discard old data or to get back in sync if
+ *             a partial packet is read;
+ *
+ * @param[in]  ch    channel to flush
+ *
+ * @return     0 on success, PIPE_ERROR code on failure
+ */
+int pipe_client_flush(int ch);
+
+
+/**
  * @brief      closes and deinitializes a single pipe connection
  *
  *             If a read helper thread is enabled, this functions signals the
  *             thread to close. This also closes any open file descriptors
  *             including the data fd even if the client grabbed it with the
  *             pipe_client_get_fd() function.
- *	
- *	           This function can be safely called from within a helper thread,
+ *
+ *             This function can be safely called from within a helper thread,
  *             but it will not return
  *
  * @param[in]  ch    channel to close (0-127)
