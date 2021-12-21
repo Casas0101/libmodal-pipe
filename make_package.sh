@@ -91,10 +91,6 @@ ar -r $IPK_NAME $IPK_DIR/control.tar.gz $IPK_DIR/data.tar.gz $IPK_DIR/debian-bin
 # make a DEB package
 ################################################################################
 
-echo "SKIPPING MAKING DEB FOR NOW UNTIL WE RESOLVE NAMING CONVENTION"
-echo "DONE"
-exit 0
-
 ## make a folder dedicated to IPK building and copy the requires debian-binary file in
 mkdir $DEB_DIR
 
