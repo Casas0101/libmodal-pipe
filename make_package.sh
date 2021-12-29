@@ -2,12 +2,38 @@
 ################################################################################
 # Copyright (c) 2021 ModalAI, Inc. All rights reserved.
 #
-# creates an ipk and a deb package
+# Semi-universal script for making a deb and ipk package. This is shared
+# between the vast majority of VOXL-SDK packages
+#
+# Add the 'timestamp' argument to add a date-timestamp suffix to the deb package
+# version. This is used by CI for making nightly and development builds.
 #
 # author: james@modalai.com
 ################################################################################
 
 set -e # exit on error to prevent bad ipk from being generated
+
+################################################################################
+# Check arguments
+################################################################################
+
+USETIMESTAMP=false
+
+## convert argument to lower case for robustness
+arg=$(echo "$1" | tr '[:upper:]' '[:lower:]')
+case ${arg} in
+	"")
+		echo "Making Normal Package"
+		;;
+	"-t"|"timestamp"|"--timestamp")
+		echo "using timestamp suffix"
+		USETIMESTAMP=true
+		;;
+	*)
+		echo "invalid option"
+		exit 1
+esac
+
 
 ################################################################################
 # variables
@@ -41,22 +67,25 @@ rm -rf $DEB_DIR
 rm -f *.ipk
 rm -f *.deb
 
+
 ################################################################################
-## install useful files into data directory with 'make install'
+## install compiled stuff into data directory with 'make install'
+## try this for all 3 possible build folders, some packages are multi-arch
+## so both 32 and 64 need installing to pkg directory.
 ################################################################################
 
 DID_BUILD=false
 
 if [[ -d "build" ]]; then
-	cd build && sudo make DESTDIR=../pkg/data PREFIX=/usr install && cd -
+	cd build && sudo make DESTDIR=../${DATA_DIR} PREFIX=/usr install && cd -
 	DID_BUILD=true
 fi
 if [[ -d "build32" ]]; then
-	cd build32 && sudo make DESTDIR=../pkg/data PREFIX=/usr install && cd -
+	cd build32 && sudo make DESTDIR=../${DATA_DIR} PREFIX=/usr install && cd -
 	DID_BUILD=true
 fi
 if [[ -d "build64" ]]; then
-	cd build64 && sudo make DESTDIR=../pkg/data PREFIX=/usr install && cd -
+	cd build64 && sudo make DESTDIR=../${DATA_DIR} PREFIX=/usr install && cd -
 	DID_BUILD=true
 fi
 
@@ -68,8 +97,31 @@ fi
 
 
 ################################################################################
+## install standard stuff common across ModalAI projects if they exist
+################################################################################
+
+if [ -d "services" ]; then
+	sudo mkdir -p $DATA_DIR/etc/systemd/system/
+	sudo cp services/* $DATA_DIR/etc/systemd/system/
+fi
+
+if [ -d "scripts" ]; then
+	sudo mkdir -p $DATA_DIR/usr/bin/
+	sudo chmod +x scripts/*
+	sudo cp scripts/* $DATA_DIR/usr/bin/
+fi
+
+if [ -d "bash_completions" ]; then
+	sudo mkdir -p $DATA_DIR/usr/share/bash-completion/completions
+	sudo cp bash_completions/* $DATA_DIR/usr/share/bash-completion/completions
+fi
+
+
+################################################################################
 # make an IPK
 ################################################################################
+
+echo "starting building $IPK_NAME"
 
 ## make a folder dedicated to IPK building and make the required version file
 mkdir $IPK_DIR
@@ -91,6 +143,8 @@ ar -r $IPK_NAME $IPK_DIR/control.tar.gz $IPK_DIR/data.tar.gz $IPK_DIR/debian-bin
 # make a DEB package
 ################################################################################
 
+echo "starting building Debian Package"
+
 ## make a folder dedicated to IPK building and copy the requires debian-binary file in
 mkdir $DEB_DIR
 
@@ -98,8 +152,18 @@ mkdir $DEB_DIR
 cp -rf $CONTROL_DIR/ $DEB_DIR/DEBIAN
 cp -rf $DATA_DIR/*   $DEB_DIR
 
+## update version with timestamp if enabled
+if $USETIMESTAMP; then
+	dts=$(date +"%Y%m%d%H%M")
+	sed -E -i "s/Version.*/&-$dts/" $DEB_DIR/DEBIAN/control
+	VERSION="${VERSION}-${dts}"
+	DEB_NAME=${PACKAGE}_${VERSION}.deb
+	echo "new version with timestamp: $VERSION"
+fi
+
+
 dpkg-deb --build ${DEB_DIR} ${DEB_NAME}
 
 
 echo ""
-echo DONE
+echo "DONE"
