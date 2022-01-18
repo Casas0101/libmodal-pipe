@@ -8,3 +8,4 @@ pkg/IPK
 pkg/DEB
 pkg/data
 *.core
+.vscode
