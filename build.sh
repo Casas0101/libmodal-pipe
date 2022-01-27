@@ -6,8 +6,10 @@ TOOLCHAIN32="/opt/cross_toolchain/arm-gnueabi-4.9.toolchain.cmake"
 TOOLCHAIN64="/opt/cross_toolchain/aarch64-gnu-4.9.toolchain.cmake"
 TOOLCHAIN865="/opt/cross_toolchain/aarch64-gnu-8.toolchain.cmake"
 
-# placeholder in case more cmake opts need to be added later
-EXTRA_OPTS=""
+# remove this if you won't want to build with mavlink, or call cmake yourself
+# without this option. The android build does not use mavlink support!
+EXTRA_OPTS="-DCMAKE_C_FLAGS=-DENABLE_MAVLINK_SUPPORT"
+
 
 # mode variable set by arguments
 MODE=""
