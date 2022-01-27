@@ -57,6 +57,14 @@ case "$MODE" in
 		cd ../
 		;;
 
+	native)
+		mkdir -p build
+		cd build
+		cmake ${EXTRA_OPTS} ../
+		make -j$(nproc)
+		cd ../
+		;;
+
 	*)
 		print_usage
 		exit 1
