@@ -4,7 +4,7 @@
 ## first two for 820, last for 865
 TOOLCHAIN32="/opt/cross_toolchain/arm-gnueabi-4.9.toolchain.cmake"
 TOOLCHAIN64="/opt/cross_toolchain/aarch64-gnu-4.9.toolchain.cmake"
-TOOLCHAIN865="/opt/cross_toolchain/aarch64-gnu-8.toolchain.cmake"
+TOOLCHAIN865="/opt/cross_toolchain/aarch64-gnu-7.toolchain.cmake"
 
 # remove this if you won't want to build with mavlink, or call cmake yourself
 # without this option. The android build does not use mavlink support!
