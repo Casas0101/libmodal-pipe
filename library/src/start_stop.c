@@ -40,6 +40,7 @@
 #include <errno.h>
 #include <limits.h>	// for PATH_MAX
 #include <fcntl.h>
+#include <execinfo.h> // for backtrace
 
 #include <modal_start_stop.h>
 #include <modal_pipe_common.h>
@@ -210,6 +211,26 @@ int remove_pid_file(const char* name)
 }
 
 
+/* Obtain a backtrace and print it to stdout. */
+static void print_trace()
+{
+	void *array[10];
+	char **strings;
+	int size, i;
+
+	size = backtrace (array, 10);
+	strings = backtrace_symbols (array, size);
+	if(strings != NULL){
+		printf ("Obtained %d stack frames.\n", size);
+		for (i = 0; i < size; i++){
+			printf ("\t%s\n", strings[i]);
+		}
+	}
+
+	free (strings);
+	return;
+}
+
 static void segfault_handler(__attribute__ ((unused)) int signum, __attribute__ ((unused)) siginfo_t *info, __attribute__ ((unused)) void *context)
 {
 	fprintf(stderr, "Fault address: %p\n", info->si_addr);
@@ -224,6 +245,7 @@ static void segfault_handler(__attribute__ ((unused)) int signum, __attribute__ 
 		fprintf(stderr, "Unknown reason.\n");
 		break;
 	}
+	print_trace();
 	main_running=0;
 
 	// reset the signal handler to prevent infinite loop, this shouldn't be,
