@@ -6,7 +6,7 @@ To test and demonstrate its function, this includes an example "modal-hello-serv
 
 ## Dependencies
 
-* [voxl-mavlink](https://gitlab.com/voxl-public/core-libs/voxl-mavlink)
+* [voxl-mavlink](https://gitlab.com/voxl-public/core-libs/voxl-mavlink) (optional)
 * [libmodal_json](https://gitlab.com/voxl-public/core-libs/libmodal_json)
 
 ## Build Instructions
