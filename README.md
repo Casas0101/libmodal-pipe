@@ -34,7 +34,7 @@ voxl-cross:~$ ./install_build_deps.sh qrb5165 dev
 ```
 
 
-4) Build for either `qrb5165` or `apq80986`. CI will pass these arguments to the build script based on the job target. The build script in this template will build a multi-arch package with binaries for both 64 and 32 bit.
+4) Build for either `qrb5165` or `apq8096`. CI will pass these arguments to the build script based on the job target. The build script in this template will build a multi-arch package with binaries for both 64 and 32 bit.
 
 ```bash
 voxl-cross:~$ ./build.sh qrb5165
