@@ -200,7 +200,7 @@ const char* pipe_tag_location_type_to_string(int i);
 #define IMAGE_FORMAT_STEREO_NV21	12	// Android NV21 format from hal3, two sequential images
 #define IMAGE_FORMAT_STEREO_RGB		13	// 24-bits per pixel, two sequential images
 #define IMAGE_FORMAT_YUV422_UYVY	14	// YUV422 with alternate UYVY mapping scheme
-
+#define IMAGE_FORMAT_STEREO_NV12	15
 
 /**
  * The metadata for the camera image. One of these is sent before every frame

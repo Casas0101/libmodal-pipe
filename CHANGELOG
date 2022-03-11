@@ -1,3 +1,6 @@
+2.1.6
+    * add IMAGE_FORMAT_STEREO_NV12
+    * add thread name print to segfault handler
 2.1.5
     * print stack trace during segfault handler
 2.1.4
