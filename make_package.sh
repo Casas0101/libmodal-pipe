@@ -88,7 +88,7 @@ done
 VERSION=$(cat pkg/control/control | grep "Version" | cut -d' ' -f 2)
 PACKAGE=$(cat pkg/control/control | grep "Package" | cut -d' ' -f 2)
 IPK_NAME=${PACKAGE}_${VERSION}.ipk
-DEB_NAME=${PACKAGE}_${VERSION}.deb
+
 
 DATA_DIR=pkg/data
 CONTROL_DIR=pkg/control
@@ -221,12 +221,12 @@ if $MAKE_DEB; then
 		dts=$(date +"%Y%m%d%H%M")
 		sed -E -i "s/Version.*/&-$dts/" $DEB_DIR/DEBIAN/control
 		VERSION="${VERSION}-${dts}"
-		DEB_NAME=${PACKAGE}_${VERSION}_arm64.deb
 		echo "new version with timestamp: $VERSION"
 	fi
 
-
+	DEB_NAME=${PACKAGE}_${VERSION}_arm64.deb
 	dpkg-deb --build ${DEB_DIR} ${DEB_NAME}
+
 fi
 
 echo "DONE"

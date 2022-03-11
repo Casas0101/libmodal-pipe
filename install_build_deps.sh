@@ -17,10 +17,16 @@ libmodal-json
 voxl-mavlink"
 
 
+## this list is just for tab-completion
+## it's not an exhaustive list of platforms available.
+AVAILABLE_PLATFORMS="qrb5165 apq8096"
+
+
 print_usage(){
 	echo ""
 	echo " Install build dependencies from a specified repository."
-	echo " For \"dev\" and \"stable\" repos the packages will be pulled as IPKs"
+	echo " For apq8096 \"dev\" and \"stable\" repos the packages"
+	echo " will be pulled as IPKs and installed with opkg."
 	echo " Otherwise debs will be pulled with apt."
 	echo ""
 	echo " Usage:"
@@ -40,8 +46,10 @@ print_usage(){
 	echo "  ./install_build_deps.sh apq8096 stable"
 	echo "        Install from apq8096 stable repo."
 	echo ""
-
 	echo ""
+	echo " These examples are not an exhaustive list."
+	echo " Any platform and section in this deb repo can be used:"
+	echo "     http://voxl-packages.modalai.com/dists/"
 	echo ""
 }
 
