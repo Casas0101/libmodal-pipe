@@ -1,15 +1,12 @@
 #!/bin/sh
 ################################################################################
-# Copyright (c) 2020 ModalAI, Inc. All rights reserved.
+# Copyright (c) 2022 ModalAI, Inc. All rights reserved.
 #
 # author: james@modalai.com
 ################################################################################
 
 set -e
 
-
-echo ""
-echo "Done installing libmodal_pipe"
-echo ""
-
-# make sure there is a newline at the end here or opkg will whine
+if [ -f "/sbin/ldconfig" ]; then
+    ldconfig
+fi

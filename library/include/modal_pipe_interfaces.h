@@ -193,13 +193,14 @@ const char* pipe_tag_location_type_to_string(int i);
 #define IMAGE_FORMAT_RAW16			5	// 16-bit image, for disparity maps or HDR gray images
 #define IMAGE_FORMAT_NV21			6	// Android NV21 format from hal3
 #define IMAGE_FORMAT_JPG			7
-#define IMAGE_FORMAT_YUV422			8
+#define IMAGE_FORMAT_YUV422			8	// Standard YUV422 with YUYV mapping scheme
 #define IMAGE_FORMAT_YUV420			9
 #define IMAGE_FORMAT_RGB			10	// 24-bits per pixel
 #define IMAGE_FORMAT_FLOAT32		11	// 32-bit float per pixel, for depth map
 #define IMAGE_FORMAT_STEREO_NV21	12	// Android NV21 format from hal3, two sequential images
 #define IMAGE_FORMAT_STEREO_RGB		13	// 24-bits per pixel, two sequential images
-
+#define IMAGE_FORMAT_YUV422_UYVY	14	// YUV422 with alternate UYVY mapping scheme
+#define IMAGE_FORMAT_STEREO_NV12	15
 
 /**
  * The metadata for the camera image. One of these is sent before every frame

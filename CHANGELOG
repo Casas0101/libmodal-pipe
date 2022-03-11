@@ -1,3 +1,16 @@
+2.1.6
+    * add IMAGE_FORMAT_STEREO_NV12
+    * add thread name print to segfault handler
+2.1.5
+    * print stack trace during segfault handler
+2.1.4
+    * add 32-bit for qrb5165
+2.1.3
+    * new function pipe_client_flush()
+2.1.2
+    * Added new camera frame format YUV422_UYVY
+2.1.0
+    * add new stereo color formats
 2.1.0
     * new test program: modal_hello_pause
     * pause, resume, and claiming is now thread safe

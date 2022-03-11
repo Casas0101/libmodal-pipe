@@ -6,83 +6,72 @@ To test and demonstrate its function, this includes an example "modal-hello-serv
 
 ## Dependencies
 
-* [voxl-mavlink](https://gitlab.com/voxl-public/core-libs/voxl-mavlink)
+* [voxl-mavlink](https://gitlab.com/voxl-public/core-libs/voxl-mavlink)  (optional)
 * [libmodal_json](https://gitlab.com/voxl-public/core-libs/libmodal_json)
+
 
 ## Build Instructions
 
-1) prerequisite: your own GCC of choice or the voxl-cross docker image
+1) prerequisite: the voxl-cross docker image >= V1.7
 
 Follow the instructions here to build and install the voxl-cross docker image:
 
 https://gitlab.com/voxl-public/voxl-docker
 
-2) load the git submodule(s).
 
-```bash
-git submodule update --init --recursive
-```
-
-3) Launch the voxl-cross docker and make sure this project directory is mounted inside the Docker.
+2) Launch the voxl-cross docker.
 
 ```bash
 ~/git/libmodal_pipe$ voxl-docker -i voxl-cross
-root@silverstone:/home/user#
-root@silverstone:/home/user# ls
-CHANGELOG       LICENSE    build.sh  conf     install_on_voxl.sh  library          readers
-CMakeLists.txt  README.md  clean.sh  example  ipk                 make_package.sh
-root@silverstone:/home/user#
+voxl-cross:~$
 ```
 
-4) Install dependencies inside the docker. Specify the dependencies should be pulled from either the development (dev) or stable modalai package repos. If building the master branch you should specify `stable`, otherwise `dev`.
+
+3) Install dependencies inside the docker. You must specify both the hardware platform and binary repo section to pull from. CI will use the `dev` binary repo for `dev` branch jobs, otherwise it will select the correct target SDK-release based on tags. When building yourself, you must decide what your intended target is, usually `dev` or `staging`
 
 ```bash
-./install_build_deps.sh stable
+voxl-cross:~$ ./install_build_deps.sh qrb5165 dev
 ```
 
 
-5) The build script takes one of these 4 options to set the architecture this should build for:
-
-* `./build.sh native` Builds using whatever native gcc lives at /usr/bin/gcc
-* `./build.sh 32`     Builds using the 32-bit (armv7) arm-linux-gnueabi cross-compiler that's in the voxl-cross docker
-* `./build.sh 64`     Builds using the 64-bit (armv8) aarch64-gnu cross-compiler that's in the voxl-cross docker
-* `./build.sh both`   Builds both 32 and 64 cross-compiled binaries. This is what's used to build the VOXL IPK packages
+4) Build for either `qrb5165` or `apq8096`. CI will pass these arguments to the build script based on the job target. The build script in this template will build a multi-arch package with binaries for both 64 and 32 bit.
 
 ```bash
-bash-4.3$ ./build.sh both
+voxl-cross:~$ ./build.sh qrb5165
+OR
+voxl-cross:~$ ./build.sh apq8096
 ```
 
-6) Make an ipk package while still inside the docker.
+
+5) Make an ipk or deb package while still inside the docker.
 
 ```bash
-~/git/libmodal_pipe$ ./make_package.sh
-
-Package Name:  libmodal_pipe
-version Number:  x.x.x
-ar: creating libmodal_pipe_x.x.x.ipk
-
-DONE
+voxl-cross:~$ ./make_package.sh deb
+OR
+voxl-cross:~$ ./make_package.sh ipk
 ```
 
-This will make a new libmodal_pipe_x.x.x.ipk file in your working directory. The name and version number came from the ipk/control/control file. If you are updating the package version, edit it there.
+This will make a new package file in your working directory. The name and version number came from the package control file. If you are updating the package version, edit it there.
 
-It will install whatever was built in the previous step based on your chosen compiler. For the "both" option it will install 32 and 64 bit versions of the lib, one copy of the headers, and just the 64-bit example programs.
+Optionally add the --timestamp argument to append the current data and time to the package version number in the debian package. This is done automatically by the CI package builder for development and nightly builds, however you can use it yourself if you like.
 
 
 ## Deploy to VOXL
 
-You can now push the ipk package to the VOXL and install with opkg however you like. To do this over ADB, you may use the included helper script: install_on_voxl.sh. Do this OUTSIDE of docker as your docker image probably doesn't have usb permissions for ADB.
+You can now push the ipk or deb package to VOXL and install with dpkg/opkg however you like. To do this over ADB, you may use the included helper script: deploy_to_voxl.sh. Do this outside of docker as your docker image probably doesn't have usb permissions for ADB.
+
+The deploy_to_voxl.sh script will query VOXL over adb to see if it has dpkg installed. If it does then then .deb package will be pushed an installed. Otherwise the .ipk package will be installed with opkg.
 
 ```bash
-~/git/libmodal_pipe$ ./install_on_voxl.sh
-pushing libmodal_pipe_0.0.1_8x96.ipk to target
-searching for ADB device
-adb device found
-libmodal_pipe_1.1.0.ipk: 1 file pushed. 2.1 MB/s (51392 bytes in 0.023s)
-Removing package libmodal_pipe from root...
-Installing libmodal_pipe (0.0.1) on root.
-Configuring libmodal_pipe
+(outside of docker)
+libmodal_pipe$ ./deploy_to_voxl.sh
+```
 
-Done installing libmodal_pipe
+This deploy script can also push over a network given sshpass is installed and the VOXL uses the default root password.
+
+
+```bash
+(outside of docker)
+libmodal_pipe$ ./deploy_to_voxl.sh ssh 192.168.1.123
 ```
 

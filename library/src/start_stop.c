@@ -31,6 +31,7 @@
  * POSSIBILITY OF SUCH DAMAGE.
  ******************************************************************************/
 
+#define _GNU_SOURCE
 
 #include <stdio.h>
 #include <signal.h>
@@ -40,6 +41,8 @@
 #include <errno.h>
 #include <limits.h>	// for PATH_MAX
 #include <fcntl.h>
+#include <pthread.h>
+#include <syscall.h>
 
 #include <modal_start_stop.h>
 #include <modal_pipe_common.h>
@@ -210,9 +213,37 @@ int remove_pid_file(const char* name)
 }
 
 
+// // Obtain a backtrace and print it to stdout.
+// // this only traces within the shared lib, so only really useful if you copy
+// // into your own binary
+// static void print_trace()
+// {
+// 	void *array[10];
+// 	char **strings;
+// 	int size, i;
+
+// 	size = backtrace (array, 10);
+// 	strings = backtrace_symbols (array, size);
+// 	if(strings != NULL){
+// 		printf ("Obtained %d stack frames.\n", size);
+// 		for (i = 0; i < size; i++){
+// 			printf ("\t%s\n", strings[i]);
+// 		}
+// 	}
+
+// 	free (strings);
+// 	return;
+// }
+
 static void segfault_handler(__attribute__ ((unused)) int signum, __attribute__ ((unused)) siginfo_t *info, __attribute__ ((unused)) void *context)
 {
+	char buf[16];
+	pthread_getname_np(pthread_self(), buf, 16);
+
+	fprintf(stderr, "\nSegmentation fault:\n");
+	fprintf(stderr, "Fault thread: %s(tid: %lu)\n", buf, syscall(SYS_gettid));
 	fprintf(stderr, "Fault address: %p\n", info->si_addr);
+
 	switch (info->si_code){
 	case SEGV_MAPERR:
 		fprintf(stderr, "Address not mapped.\n");
@@ -224,6 +255,7 @@ static void segfault_handler(__attribute__ ((unused)) int signum, __attribute__ 
 		fprintf(stderr, "Unknown reason.\n");
 		break;
 	}
+
 	main_running=0;
 
 	// reset the signal handler to prevent infinite loop, this shouldn't be,

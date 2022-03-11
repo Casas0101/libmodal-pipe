@@ -412,16 +412,28 @@ static int _connect_to_server(int ch)
 	return 0;
 }
 
-static void _flush_pipe(int ch){
+int pipe_client_flush(int ch)
+{
+	// sanity checks
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
+		return PIPE_ERROR_CHANNEL_OOB;
+	}
+	if(c[ch].data_fd==0){
+		return PIPE_ERROR_NOT_CONNECTED;
+	}
 
 	int bytes = pipe_client_bytes_in_pipe(ch);
-	if(bytes == 0) return;
+	if(bytes == 0) return 0;
 
 	char *buf = (char *)malloc(bytes+1);
-	if(buf == NULL) return;
+	if(buf == NULL){
+		return PIPE_ERROR_OTHER;
+	}
 
 	read(c[ch].data_fd, buf, bytes);
 	free(buf);
+	return 0;
 }
 
 
@@ -501,11 +513,11 @@ static void* _helper_func(void* context)
 
 		// camera and point cloud helpers just read in metadata, so check it
 		if(is_camera_helper && _check_cam_meta(ch, cam_meta, &bytes_to_read)<0){
-			_flush_pipe(ch);
+			pipe_client_flush(ch);
 			continue;
 		}
 		else if(is_point_helper && _check_point_meta(ch, point_meta, &bytes_to_read)<0){
-			_flush_pipe(ch);
+			pipe_client_flush(ch);
 			continue;
 		}
 
