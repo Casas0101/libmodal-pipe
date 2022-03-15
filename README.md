@@ -1,4 +1,4 @@
-# libmodal_pipe
+# libmodal-pipe
 
 This is a library to support named-pipe communication between a local server and multiple local clients.
 
@@ -7,7 +7,7 @@ To test and demonstrate its function, this includes an example "modal-hello-serv
 ## Dependencies
 
 * [voxl-mavlink](https://gitlab.com/voxl-public/core-libs/voxl-mavlink)  (optional)
-* [libmodal_json](https://gitlab.com/voxl-public/core-libs/libmodal_json)
+* [libmodal-json](https://gitlab.com/voxl-public/core-libs/libmodal_json)
 
 
 ## Build Instructions
@@ -22,7 +22,7 @@ https://gitlab.com/voxl-public/voxl-docker
 2) Launch the voxl-cross docker.
 
 ```bash
-~/git/libmodal_pipe$ voxl-docker -i voxl-cross
+~/git/libmodal-pipe$ voxl-docker -i voxl-cross
 voxl-cross:~$
 ```
 
@@ -64,7 +64,7 @@ The deploy_to_voxl.sh script will query VOXL over adb to see if it has dpkg inst
 
 ```bash
 (outside of docker)
-libmodal_pipe$ ./deploy_to_voxl.sh
+libmodal-pipe$ ./deploy_to_voxl.sh
 ```
 
 This deploy script can also push over a network given sshpass is installed and the VOXL uses the default root password.
@@ -72,6 +72,6 @@ This deploy script can also push over a network given sshpass is installed and t
 
 ```bash
 (outside of docker)
-libmodal_pipe$ ./deploy_to_voxl.sh ssh 192.168.1.123
+libmodal-pipe$ ./deploy_to_voxl.sh ssh 192.168.1.123
 ```
 
