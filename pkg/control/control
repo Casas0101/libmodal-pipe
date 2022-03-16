@@ -2,7 +2,7 @@ Package: libmodal-pipe
 Version: 2.1.6
 Section: base
 Priority: optional
-Architecture: all
+Architecture: arm64
 Depends: libmodal-json(>=0.3.7)
 Maintainer: james@modalai.com
 Description: Interface for services to communicate over posix named pipes

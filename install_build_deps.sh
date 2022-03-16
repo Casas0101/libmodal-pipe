@@ -95,7 +95,7 @@ else
 
 	# write in the new entry
 	LINE="src/gz ${SECTION} http://voxl-packages.modalai.com/${SECTION}"
-	sudo echo "$LINE" > ${OPKG_CONF}
+	sudo echo "$LINE" >> ${OPKG_CONF}
 	sudo echo "" >> ${OPKG_CONF}
 
 	## make sure we have the latest package index
