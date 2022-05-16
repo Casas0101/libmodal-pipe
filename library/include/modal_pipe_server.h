@@ -289,6 +289,25 @@ int pipe_server_write_stereo_frame(int ch, camera_image_metadata_t meta, const v
 int pipe_server_write_point_cloud(int ch, point_cloud_metadata_t meta, const void* data);
 
 
+
+/**
+ * @brief      send a string to a pipe
+ *
+ *             This could be done with the base pipe_server_write() function,
+ *             but this saves the user from needing to call strlen.
+ *
+ *             This does send the null terminator at the end of the string so
+ *             that strings can be differentiated at the other end of the pipe.
+ *             It sends strlen()+1 bytes
+ *
+ * @param[in]  ch     channel to send to
+ * @param[in]  string data to write
+ *
+ * @return     0 on success, -1 on failure
+ */
+int pipe_server_write_string(int ch, const char* string);
+
+
 /**
  * @brief      fetch the number of clients currently connected to a particular
  *             channel. Use this to check if its worth spending CPU resources
