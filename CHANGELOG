@@ -1,5 +1,7 @@
-2.1.7
+2.1.8
     * new function pipe_server_write_string()
+2.1.7
+    * New CI Stuff
 2.1.6
     * add IMAGE_FORMAT_STEREO_NV12
     * add thread name print to segfault handler
