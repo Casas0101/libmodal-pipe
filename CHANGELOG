@@ -1,3 +1,5 @@
+2.1.9
+    * fix bug in server control listener not adding null terminator to strings
 2.1.8
     * new function pipe_server_write_string()
 2.1.7

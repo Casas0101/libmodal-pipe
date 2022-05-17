@@ -234,6 +234,7 @@ static void* _control_listener_func(void* context)
 		}
 
 		bytes_read = read(c[ch].control_fd, buf, buflen);
+        buf[bytes_read] = 0;
 
 		// might have closed pipe while reading, if so exit thread
 		if(!c[ch].running){
