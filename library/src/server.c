@@ -1083,6 +1083,16 @@ int pipe_server_write_point_cloud(int ch, point_cloud_metadata_t meta, const voi
 }
 
 
+int pipe_server_write_string(int ch, const char* string)
+{
+	int len = strlen(string);
+	if(len<1){
+		fprintf(stderr, "ERROR in %s, got empty string\n", __FUNCTION__);
+		return -1;
+	}
+	return pipe_server_write(ch, string, len+1);
+}
+
 
 int pipe_server_get_client_state(int ch, int client_id)
 {
