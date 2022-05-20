@@ -127,6 +127,14 @@ const char* pipe_image_format_to_string(int i)
 			return "RGB";
 		case IMAGE_FORMAT_FLOAT32:
 			return "FLOAT32";
+        case IMAGE_FORMAT_STEREO_NV21:
+            return "STEREO_NV21";
+        case IMAGE_FORMAT_STEREO_RGB :
+            return "STEREO_RGB";
+        case IMAGE_FORMAT_YUV422_UYVY:
+            return "YUV422_UYVY";
+        case IMAGE_FORMAT_STEREO_NV12:
+            return "STEREO_NV12";
 		default:
 			return "Unknown Format";
 	}

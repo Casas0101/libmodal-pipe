@@ -183,8 +183,6 @@ const char* pipe_tag_location_type_to_string(int i);
 // Common image formats for use by a camera server. This is not an exhaustive
 // list and custom values not included here can be used as long as the server
 // and client both agree on the image format.
-// NOTE: when updating this list, also update modal_image_format_name() in
-// src/interfaces.c to print the new name
 #define IMAGE_FORMAT_RAW8			0	// 8-bit gray image, used for tracking camera
 #define IMAGE_FORMAT_NV12			1
 #define IMAGE_FORMAT_STEREO_RAW8	2	// 8-bit gray, two sequential images
@@ -201,6 +199,8 @@ const char* pipe_tag_location_type_to_string(int i);
 #define IMAGE_FORMAT_STEREO_RGB		13	// 24-bits per pixel, two sequential images
 #define IMAGE_FORMAT_YUV422_UYVY	14	// YUV422 with alternate UYVY mapping scheme
 #define IMAGE_FORMAT_STEREO_NV12	15
+// NOTE: when updating this list, also update modal_image_format_name() in
+// src/interfaces.c to print the new name
 
 /**
  * The metadata for the camera image. One of these is sent before every frame
