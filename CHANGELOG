@@ -1,3 +1,5 @@
+2.1.11
+    * new vio error code "stalled"
 2.1.10
     * add missing strings for recently added camera formats
 2.1.9

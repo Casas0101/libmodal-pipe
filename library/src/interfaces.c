@@ -476,11 +476,12 @@ void pipe_print_vio_error(int e)
 	if(e & ERROR_CODE_DROPPED_CAM)    printf("DROPPED_CAM ");
 	if(e & ERROR_CODE_DROPPED_GPS_VEL)printf("DROPPED_GPS_VEL ");
 	if(e & ERROR_CODE_BAD_TIMESTAMP)  printf("BAD_TIMESTAMP ");
-	if(e & ERROR_CODE_UNKNOWN)        printf("UNKNOWN_ERROR ");
 	if(e & ERROR_CODE_IMU_MISSING)    printf("IMU_MISSING ");
 	if(e & ERROR_CODE_CAM_MISSING)    printf("CAM_MISSING ");
 	if(e & ERROR_CODE_CAM_BAD_RES)    printf("CAM_BAD_RES ");
 	if(e & ERROR_CODE_CAM_BAD_FORMAT) printf("CAM_BAD_FORMAT ");
+	if(e & ERROR_CODE_UNKNOWN)        printf("UNKNOWN_ERROR ");
+	if(e & ERROR_CODE_STALLED)        printf("STALLED ");
 	return;
 }
 

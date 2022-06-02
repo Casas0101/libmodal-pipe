@@ -808,7 +808,9 @@ pose_vel_6dof_t* pipe_validate_pose_vel_6dof_t(char* data, int bytes, int* n_pac
 #define ERROR_CODE_CAM_MISSING      (1<<17) // Missing camera frames
 #define ERROR_CODE_CAM_BAD_RES      (1<<18) // camera resolution unsupported
 #define ERROR_CODE_CAM_BAD_FORMAT   (1<<19) // camera format unsupported
-#define ERROR_CODE_UNKNOWN          (1<<20) // Unknwon error
+#define ERROR_CODE_UNKNOWN          (1<<20) // Unknown error
+#define ERROR_CODE_STALLED          (1<<21) // frame processing stalled
+
 
 /**
  * The following commands can be sent to the VIO server over its control pipe.
