@@ -40,6 +40,7 @@
 #include <sys/stat.h>	// for mkdir
 #include <sys/types.h>	// for mode_t in mkdir
 #include <ftw.h>		// for file tree walk
+#include <time.h>
 
 #include "misc.h"
 
@@ -114,4 +115,14 @@ int _exists(char* path)
 	if(access(path, F_OK ) != -1 ) return 1;
 	// file doesn't exist
 	return 0;
+}
+
+int64_t _time_monotonic_ns(void)
+{
+	struct timespec ts;
+	if(clock_gettime(CLOCK_MONOTONIC, &ts)){
+		fprintf(stderr,"ERROR calling clock_gettime\n");
+		return -1;
+	}
+	return (int64_t)ts.tv_sec*1000000000 + (int64_t)ts.tv_nsec;
 }

@@ -1,3 +1,7 @@
+2.2.0
+    * clients connect much more quickly
+    * servers can still write to other clients while a new client connects
+    * pipe size is now guaranteed to be set before server's first write
 2.1.11
     * new vio error code "stalled"
 2.1.10

@@ -384,11 +384,12 @@ static int _connect_to_server(int ch)
 
 	// wait for new pipe to be created by the server
 	// timeout after 1 second
-	const int attempts = 10;
+	const int open_sleep_us = 1000;
+	const int attempts = 500;
 	for(i=0;i<attempts;i++){
 		c[ch].data_fd = open(c[ch].data_path, O_RDONLY);
 		if(c[ch].data_fd>0) break;
-		usleep(1000000/attempts);
+		usleep(open_sleep_us);
 	}
 
 	// check if we failed after several attempts

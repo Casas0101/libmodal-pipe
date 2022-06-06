@@ -70,6 +70,7 @@
 
 
 #include <stdio.h>	// for fprintf
+#include <stdint.h>
 
 /**
  * @brief      helper to make a new directory and all necessary parent
@@ -110,6 +111,10 @@ int _remove_recursive(const char *path);
  * wrapper for access() to check if a file exists to make code more readable
  */
 int _exists(char* path);
+
+
+// current clock time monotonic in nanoseconds
+int64_t _time_monotonic_ns(void);
 
 
 #endif // PIPE_MISC_H

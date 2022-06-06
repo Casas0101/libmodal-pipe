@@ -86,10 +86,15 @@ typedef struct server_channel_t{
 	pthread_t	request_thread;				///< thread ID reading the request pipe
 	pthread_t	control_thread;				///< thread ID reading the control pipe
 	int			n_clients;					///< number of clients in any state
-	int			data_fd[N_CLIENT];			///< 2D array of all file descriptors for data pipes
-	char		data_path[N_CLIENT][PATH_LEN];		///< store path of each data pipe to check for duplicates
 	char		client_names[N_CLIENT][NAME_LEN];	///< store name of each client
-	int			client_state[N_CLIENT];		///< keep track as clients connect and disconnect
+
+	// normal writing and changing pipe size is protected on a per-client basis so 
+	// the server never gets hung up waiting for the main channel mutex
+	pthread_mutex_t client_mtx[N_CLIENT];		///< mutex to protect writing to individual clients
+	int			data_fd[N_CLIENT];				///< 2D array of all file descriptors for data pipes
+	char		data_path[N_CLIENT][PATH_LEN];	///< store path of each data pipe to check for duplicates
+	int			client_state[N_CLIENT];			///< keep track as clients connect and disconnect
+
 	pipe_info_t	info;
 	cJSON*		info_json;
 
@@ -617,7 +622,6 @@ int pipe_server_add_client(int ch, const char* name)
 	}
 	len+=1; // add one to length to include the NULL character.
 
-
 	// make the new pipe in the file system
 	if(en_debug) printf("making new fifo %s\n", full_path);
 	if(mkfifo(full_path, 0666)){
@@ -631,12 +635,14 @@ int pipe_server_add_client(int ch, const char* name)
 	// open the pipe for nonblocking writes so if one client misbehaves and the
 	// pipe overflows then the whole server doesn't hang up.
 	// This may take a moment for the pipe to appear in the file system, so try
-	// a few times until it succeeds.
+	// until it succeeds, timing out after a half second
 	int fd, i;
-	for(i=0;i<10;i++){
+	const int open_sleep_us = 1000;
+	const int attempts = 500;
+	for(i=0;i<attempts;i++){
 		fd = open(full_path, O_WRONLY | O_NONBLOCK);
 		if(fd>0) break;
-		usleep(50000);
+		usleep(open_sleep_us);
 	}
 
 	// check if we failed to open the pipe
@@ -647,7 +653,7 @@ int pipe_server_add_client(int ch, const char* name)
 		pthread_mutex_unlock(&mtx[ch]);
 		return -1;
 	}
-	if(en_debug) printf("opened new pipe for writing after %d attempt(s)\n", i+1);
+	if(en_debug) printf("new fifo took %d tries (%dms) to open\n", i, i*open_sleep_us/1000);
 
 	// if this is a new client (not reconnecting) set up new id and name
 	if(new_client_id<0){
@@ -660,17 +666,34 @@ int pipe_server_add_client(int ch, const char* name)
 		c[ch].n_clients++;
 	}
 
-	// save the file descriptor and bump the counter
+	// save the file descriptor and update that the client has been initialized
+	pthread_mutex_lock(&c[ch].client_mtx[new_client_id]);
 	c[ch].data_fd[new_client_id] = fd;
 	c[ch].client_state[new_client_id] = CLIENT_INITIALIZED;
 
-	// done manipulating the struct, unlock the mutex  before setting pipe size
+	// set the pipe size before unlocking the mutex so it's set for the first write
+	errno = 0;
+	int new_size = fcntl(fd, F_SETPIPE_SZ, c[ch].info.size_bytes);
+	
+	// error check
+	if(new_size < c[ch].info.size_bytes){
+#ifdef __ANDROID__
+		LOGE( "WARNING failed to set pipe size");
+#else				
+		perror("WARNING failed to set pipe size");
+#endif		
+		if(errno == EPERM){
+			fprintf(stderr, "You may need to be root to make a pipe that big\n");
+		}
+	}
+
+	// done manipulating the per-client fifo, unlock that mutex indicating it's ready to write to
+	pthread_mutex_unlock(&c[ch].client_mtx[new_client_id]);
+
+	// also done manipulating the channel struct, unlock the mutex before setting pipe size
 	pthread_mutex_unlock(&mtx[ch]);
 
-	// set default pipe size
-	pipe_server_set_pipe_size(ch, new_client_id, c[ch].info.size_bytes);
-
-
+	// now se can safely let the user know a client has connected with their callback
 	if(c[ch].connect_cb_func != NULL){
 		c[ch].connect_cb_func(ch,new_client_id,c[ch].client_names[new_client_id],c[ch].connect_cb_context);
 	}
@@ -748,10 +771,10 @@ int pipe_server_set_pipe_size(int ch, int client_id, int size_bytes)
 	}
 
 	// use fctl with mutex protection
-	pthread_mutex_lock(&mtx[ch]);
+	pthread_mutex_lock(&c[ch].client_mtx[client_id]);
 	errno = 0;
 	int new_size = fcntl(c[ch].data_fd[client_id], F_SETPIPE_SZ, size_bytes);
-	pthread_mutex_unlock(&mtx[ch]);
+	pthread_mutex_unlock(&c[ch].client_mtx[client_id]);
 
 	// error check
 	if(new_size<size_bytes){
@@ -904,7 +927,7 @@ int pipe_server_write_to_client(int ch, int client_id, const void* data, int byt
 		fprintf(stderr, "ERROR in %s, client_id should be between 0 & %d\n", __FUNCTION__, N_CLIENT-1);
 		return -1;
 	}
-	if(!c[ch].data_fd[client_id]) return -1;
+	if(c[ch].data_fd[client_id]<=0) return -1;
 
 	// client has disconnected, nothing to write.
 	if(c[ch].client_state[client_id] == CLIENT_DISCONNECTED){
@@ -912,7 +935,7 @@ int pipe_server_write_to_client(int ch, int client_id, const void* data, int byt
 	}
 
 	// try a write
-	pthread_mutex_lock(&mtx[ch]);
+	pthread_mutex_lock(&c[ch].client_mtx[client_id]);
 	int result = write(c[ch].data_fd[client_id], data, bytes);
 
 	// optional debug prints
@@ -924,16 +947,16 @@ int pipe_server_write_to_client(int ch, int client_id, const void* data, int byt
 
 	// decide the state of the client from the write value
 	if(result==bytes){
-		// write was successfull! Flag the client as connected and return :)
+		// write was successfull! Flag the client as connected and return
 		c[ch].client_state[client_id] = CLIENT_CONNECTED;
-		pthread_mutex_unlock(&mtx[ch]);
+		pthread_mutex_unlock(&c[ch].client_mtx[client_id]);
 		return 0;
 	}
 
 	// partial write, possible if the pipe is full
 	if(result>0){
 		fprintf(stderr, "ERROR in %s, tried to write %d bytes but write returned %d\n", __FUNCTION__, bytes, result);
-		pthread_mutex_unlock(&mtx[ch]);
+		pthread_mutex_unlock(&c[ch].client_mtx[client_id]);
 		return -1;
 	}
 
@@ -963,7 +986,7 @@ int pipe_server_write_to_client(int ch, int client_id, const void* data, int byt
 		// memory as a previously registered client, then we know if they reconnect
 	}
 
-	pthread_mutex_unlock(&mtx[ch]);
+	pthread_mutex_unlock(&c[ch].client_mtx[client_id]);
 	return -1;
 }
 
