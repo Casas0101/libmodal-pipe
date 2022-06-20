@@ -44,6 +44,7 @@
 #include <limits.h>	// for PATH_MAX
 
 #include <modal_pipe_client.h>
+#include <modal_start_stop.h>
 #include "misc.h"
 
 // shorten these defines to improve code readability
@@ -69,6 +70,7 @@ typedef struct client_channel_t{
 	char				data_path[PATH_LEN];///< path to data pipe
 	int					flags;				///< copy of flags passed to client_init function
 	pthread_t			helper_thread_id;	///< only one helper pthread per channel
+	int					helper_priority;	///< 0 for linux default priority, 1-99 for RT FIFO
 	int					helper_enabled;		///< flag to indicate if we started a helper thread
 	int					helper_ready;		///< flag that the helper thread sets once its running
 	client_simple_cb*	simple_cb;			///< callback for the simple helper
@@ -684,6 +686,8 @@ int pipe_client_open(int ch, const char* name_or_location, const char* client_na
 
 int pipe_client_resume(int ch)
 {
+	int ret = 0;
+
 	// sanity checks
 	if(ch<0 || ch>=N_CH){
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
@@ -705,10 +709,8 @@ int pipe_client_resume(int ch)
 	// return the error that caused the failure.
 	// The helper thread will do that for us in auto-reconnect, mode.
 	if(c[ch].flags & CLIENT_FLAG_DISABLE_AUTO_RECONNECT){
-		int ret = _connect_to_server(ch);
-		if(ret<0){
-			return ret;
-		}
+		ret = _connect_to_server(ch);
+		if(ret<0) return ret;
 	}
 
 	// mark channel as running, switch to 0 to tell potential helper threads
@@ -719,17 +721,16 @@ int pipe_client_resume(int ch)
 	// start a helper if requested
 	if(c[ch].helper_enabled){
 		pthread_mutex_lock(&mtx[ch]);
-		pthread_attr_t attr;
-		pthread_attr_init(&attr);
-		if(en_debug) printf("spawning helper pthread\n");
-		pthread_create(&c[ch].helper_thread_id, &attr, _helper_func, (void*)(long)ch);
-		pthread_attr_destroy(&attr);
+
+		if(en_debug) printf("spawning helper pthread with thread priority %d\n", c[ch].helper_priority);
+		ret = pipe_pthread_create(&c[ch].helper_thread_id, _helper_func, (void*)(long)ch, c[ch].helper_priority);
+
 		pthread_mutex_unlock(&mtx[ch]);
 		//1 ms sleep to give the helper thread a chance to initialize before we return
 		usleep(1000);
 	}
 
-	return 0;
+	return ret;
 }
 
 
@@ -908,6 +909,30 @@ int pipe_client_set_point_cloud_helper_cb(int ch, client_pc_cb* cb, void* contex
 	pthread_mutex_unlock(&mtx[ch]);
 	return 0;
 }
+
+
+int pipe_client_set_helper_thread_priority(int ch, int priority)
+{
+	// sanity checks
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
+		return PIPE_ERROR_CHANNEL_OOB;
+	}
+	if(priority<0 || priority>99){
+		fprintf(stderr, "ERROR in %s, priority should be between 0 & 99\n", __FUNCTION__);
+		return PIPE_ERROR_INVALID_ARG;
+	}
+	if(c[ch].running){
+		fprintf(stderr, "ERROR in %s, call this before pipe_client_open()\n", __FUNCTION__);
+		return PIPE_ERROR_OTHER;
+	}
+
+	pthread_mutex_lock(&mtx[ch]);
+	c[ch].helper_priority = priority;
+	pthread_mutex_unlock(&mtx[ch]);
+	return 0;
+}
+
 
 int pipe_client_set_connect_cb(int ch, client_connect_cb* cb, void* context)
 {

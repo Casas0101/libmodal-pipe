@@ -365,6 +365,34 @@ int pipe_server_set_control_pipe_size(int ch, int pipe_size, int read_buf_size);
 
 
 /**
+ * @brief      Set what priority the thread servigint he control pipe will have
+ *             once it is started.
+ *
+ *             This is intended for use where the control pipe receives critical
+ *             time-sensitive data such as in voxl-mavlink-server.
+ *
+ *             Must be called before pipe_server_create(). If you want to change
+ *             helper thread priorities after it has been started then use
+ *             pipe_pthread_set_priority() from within the helper thread.
+ *
+ *             See THREAD_PRIORITY_* definitions in modal_start_stop.h, setting
+ *             priority to 0 indicates the thread should use Linux pthread
+ *             default scheduler and priority. Otherwise 1-99 sets the thread to
+ *             use the Real-Time FIFO scheduler with specified priority.
+ *
+ *             This is an optional function call, the default behavior is to
+ *             start the control handler pthread with inherited properties from
+ *             the calling process.
+ *
+ * @param[in]  ch        Channel to assign the thread
+ * @param[in]  priority  The priority 0-99
+ *
+ * @return     0 on success, -1 on failure
+ */
+int pipe_client_set_control_thread_priority(int ch, int priority);
+
+
+/**
  * @brief      assign a callback function to be called when a message is
  *             received on a control pipe
  *

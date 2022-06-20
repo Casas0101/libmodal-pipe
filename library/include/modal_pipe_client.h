@@ -355,6 +355,30 @@ int pipe_client_set_point_cloud_helper_cb(int ch, client_pc_cb* cb, void* contex
 
 
 /**
+ * @brief      Set what priority the helper thread will have once it is started.
+ *
+ *             Must be called before pipe_client_open(). If you want to change
+ *             helper thread priorities after it has been started then use
+ *             pipe_pthread_set_priority() from within the helper thread.
+ *
+ *             See THREAD_PRIORITY_* definitions in modal_start_stop.h, setting
+ *             priority to 0 indicates the thread should use Linux pthread
+ *             default scheduler and priority. Otherwise 1-99 sets the thread to
+ *             use the Real-Time FIFO scheduler with specified priority.
+ *
+ *             This is an optional function call, the default behavior is to
+ *             start the helper pthread with inherited properties from the
+ *             calling process.
+ *
+ * @param[in]  ch        Channel to assign the thread
+ * @param[in]  priority  The priority 0-99
+ *
+ * @return     0 on success, -1 on failure
+ */
+int pipe_client_set_helper_thread_priority(int ch, int priority);
+
+
+/**
  * @brief      assign a callback function to be called when a connection is
  *             established with a server
  *

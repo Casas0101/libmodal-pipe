@@ -47,6 +47,7 @@
 #include <modal_json.h>
 
 #include <modal_pipe_server.h>
+#include <modal_start_stop.h>
 #include "misc.h"
 #ifdef __ANDROID__
 #include <android/log.h>
@@ -85,6 +86,7 @@ typedef struct server_channel_t{
 	int			control_fd;					///< one control pipe per channel, store fd here
 	pthread_t	request_thread;				///< thread ID reading the request pipe
 	pthread_t	control_thread;				///< thread ID reading the control pipe
+	int			control_thread_priority;	///< 0-99
 	int			n_clients;					///< number of clients in any state
 	char		client_names[N_CLIENT][NAME_LEN];	///< store name of each client
 
@@ -152,6 +154,7 @@ static void _wipe_channel(int ch)
 	c[ch].control_fd = 0;
 	c[ch].request_thread = 0;
 	c[ch].control_thread = 0;
+	c[ch].control_thread_priority = 0;
 	c[ch].n_clients = 0;
 	memset(c[ch].data_fd, 0, sizeof(int)*N_CLIENT);
 	memset(c[ch].data_path, 0, N_CLIENT*PATH_LEN);
@@ -239,7 +242,7 @@ static void* _control_listener_func(void* context)
 		}
 
 		bytes_read = read(c[ch].control_fd, buf, buflen);
-        buf[bytes_read] = 0;
+		buf[bytes_read] = 0;
 
 		// might have closed pipe while reading, if so exit thread
 		if(!c[ch].running){
@@ -503,16 +506,13 @@ int pipe_server_create(int ch, pipe_info_t info, int flags)
 	// flag everything as initialized and start the request thread
 	c[ch].info = info;
 	c[ch].running = 1;
-	pthread_attr_t attr;
-	pthread_attr_init(&attr);
-	pthread_create(&c[ch].request_thread, &attr, _request_listener_func, (void*)(long)ch);
+	pipe_pthread_create(&c[ch].request_thread, _request_listener_func, (void*)(long)ch, 0);
 
 	// optionally start the control thread
 	if(flags & SERVER_FLAG_EN_CONTROL_PIPE){
-		pthread_create(&c[ch].control_thread, &attr, _control_listener_func, (void*)(long)ch);
+		pipe_pthread_create(&c[ch].control_thread, _control_listener_func, \
+								(void*)(long)ch, c[ch].control_thread_priority);
 	}
-
-	pthread_attr_destroy(&attr);
 
 	// finally unlock the mutex
 	pthread_mutex_unlock(&mtx[ch]);
@@ -799,6 +799,7 @@ int pipe_server_set_pipe_size(int ch, int client_id, int size_bytes)
 	return new_size;
 }
 
+
 int pipe_server_set_control_pipe_size(int ch, int pipe_size, int read_buf_size)
 {
 	if(ch<0 || ch>=N_CH){
@@ -825,6 +826,7 @@ int pipe_server_set_control_pipe_size(int ch, int pipe_size, int read_buf_size)
 	return 0;
 }
 
+
 int pipe_server_set_control_cb(int ch, server_control_cb* cb, void* context)
 {
 	if(ch<0 || ch>=N_CH){
@@ -838,6 +840,30 @@ int pipe_server_set_control_cb(int ch, server_control_cb* cb, void* context)
 	return 0;
 }
 
+
+int pipe_client_set_control_thread_priority(int ch, int priority)
+{
+	// sanity checks
+	if(ch<0 || ch>=N_CH){
+		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
+		return PIPE_ERROR_CHANNEL_OOB;
+	}
+	if(priority<0 || priority>99){
+		fprintf(stderr, "ERROR in %s, priority should be between 0 & 99\n", __FUNCTION__);
+		return PIPE_ERROR_INVALID_ARG;
+	}
+	if(c[ch].running){
+		fprintf(stderr, "ERROR in %s, call this before pipe_client_open()\n", __FUNCTION__);
+		return PIPE_ERROR_OTHER;
+	}
+
+	pthread_mutex_lock(&mtx[ch]);
+	c[ch].control_thread_priority = priority;
+	pthread_mutex_unlock(&mtx[ch]);
+	return 0;
+}
+
+
 int pipe_server_set_connect_cb(int ch, server_connect_cb* cb, void* context)
 {
 	if(ch<0 || ch>=N_CH){
@@ -850,6 +876,7 @@ int pipe_server_set_connect_cb(int ch, server_connect_cb* cb, void* context)
 	pthread_mutex_unlock(&mtx[ch]);
 	return 0;
 }
+
 
 int pipe_server_set_available_control_commands(int ch, const char* commands)
 {
