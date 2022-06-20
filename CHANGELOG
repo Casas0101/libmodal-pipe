@@ -1,3 +1,5 @@
+2.3.0
+    * new functions for setting thread and process priorities
 2.2.0
     * clients connect much more quickly
     * servers can still write to other clients while a new client connects

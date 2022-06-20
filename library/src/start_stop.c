@@ -366,3 +366,206 @@ int disable_signal_handler(void)
 	return 0;
 }
 
+
+int pipe_set_process_priority(int priority)
+{
+	struct sched_param param;
+	memset(&param, 0, sizeof(param));
+	int policy;
+
+	// priority 0 means linux default
+	if(priority==0){
+		policy = SCHED_OTHER;
+	}
+	// otherwise set RT FIFO scheduler
+	else{
+		policy = SCHED_FIFO;
+		const int max_pri = sched_get_priority_max(SCHED_FIFO);
+		const int min_pri = sched_get_priority_min(SCHED_FIFO);
+		if(priority>max_pri || priority<min_pri){
+			fprintf(stderr,"ERROR in %s, priority must be between %d & %d\n", __FUNCTION__, min_pri, max_pri);
+			return -1;
+		}
+	}
+
+	// set policy and priority for calling process ID
+	int ret = sched_setscheduler(0, policy, &param);
+	if(ret==-1){
+		fprintf(stderr, "WARNING Failed to set priority, errno = %d\n", errno);
+		fprintf(stderr, "This seems to be a problem with ADB, the scheduler\n");
+		fprintf(stderr, "should work properly when this is a background process\n");
+	}
+	// check
+	ret = sched_getscheduler(0);
+	if(ret!=policy){
+		fprintf(stderr, "WARNING: failed to set scheduler\n");
+		return -1;
+	}
+
+	return 0;
+}
+
+
+// set thread to 0 to act on the calling pthread
+int pipe_pthread_print_properties(pthread_t thread)
+{
+	int policy;
+	struct sched_param params;
+	if(thread==0) thread=pthread_self();
+
+	// get parameters from pthread_t
+	if(pthread_getschedparam(thread, &policy, &params)){
+		perror("ERROR: pthread_getschedparam");
+		return -1;
+	}
+
+	printf("policy=%s, priority=%d\n",
+		(policy == SCHED_FIFO)  ? "SCHED_FIFO" :
+		(policy == SCHED_RR)    ? "SCHED_RR" :
+		(policy == SCHED_OTHER) ? "SCHED_OTHER" :
+		"???",
+		params.sched_priority);
+	return 0;
+}
+
+// set thread to 0 to act on the calling pthread
+int pipe_pthread_set_priority(pthread_t thread, int priority)
+{
+	struct sched_param params;
+	params.sched_priority = priority;
+	int policy;
+	if(thread==0) thread=pthread_self();
+
+	// priority 0 means linux default
+	if(priority==0){
+		policy = SCHED_OTHER;
+	}
+	// otherwise set RT FIFO scheduler
+	else{
+		policy = SCHED_FIFO;
+		const int max_pri = sched_get_priority_max(SCHED_FIFO);
+		const int min_pri = sched_get_priority_min(SCHED_FIFO);
+		if(priority>max_pri || priority<min_pri){
+			fprintf(stderr,"ERROR in %s, priority must be between %d & %d\n", __FUNCTION__, min_pri, max_pri);
+			return -1;
+		}
+	}
+
+	errno = pthread_setschedparam(thread, policy, &params);
+	if(errno){
+		perror("ERROR in pipe_pthread_set_priority");
+		return -1;
+	}
+	return 0;
+}
+
+
+int pipe_pthread_create(pthread_t *thread, void*(*func)(void*), void* arg, int priority)
+{
+	pthread_attr_t pthread_attr;
+	struct sched_param pthread_param;
+
+	// sanity checks
+	if(thread==NULL || func==NULL){
+		fprintf(stderr,"ERROR in rc_pthread_create: received NULL pointer\n");
+		return -1;
+	}
+
+	// necessary attribute initialization
+	pthread_attr_init(&pthread_attr);
+
+	// if user is requesting an RT priority, make sure we have permission to
+	// do explicit scheduling
+	if(priority!=0){
+		// print warning if no permissions
+		errno = pthread_attr_setinheritsched(&pthread_attr, PTHREAD_EXPLICIT_SCHED);
+		if(errno){
+			perror("ERROR: pthread_attr_setinheritsched: ");
+			return -1;
+		}
+
+		// set scheduling policy
+		const int max_pri = sched_get_priority_max(SCHED_FIFO);
+		const int min_pri = sched_get_priority_min(SCHED_FIFO);
+		if(priority>max_pri || priority<min_pri){
+			fprintf(stderr,"ERROR in %s, priority must be between %d & %d\n", __FUNCTION__, min_pri, max_pri);
+			return -1;
+		}
+
+		// set policy to attributes
+		errno = pthread_attr_setschedpolicy(&pthread_attr, SCHED_FIFO);
+		if(errno){
+			perror("ERROR: pthread_attr_setschedpolicy");
+				return -1;
+		}
+
+		// set priority in attributes
+		pthread_param.sched_priority = priority;
+		errno = pthread_attr_setschedparam(&pthread_attr, &pthread_param);
+		if(errno){
+			perror("ERROR: pthread_attr_setschedparam");
+			return -1;
+		}
+	}
+
+	// create the thread
+	errno=pthread_create(thread, &pthread_attr, func, arg);
+	if(errno==EPERM){
+		fprintf(stderr,"WARNING: in pipe_pthread_create, insufficient privileges to set scheduling policy\n");
+		fprintf(stderr,"starting thread with default scheduling policy instead\n");
+		fprintf(stderr,"to silence this warning, call with policy=SCHED_OTHER & priority=0\n");
+		errno=pthread_create(thread, NULL, func, arg);
+		if(errno!=0){
+			perror("ERROR: in pipe_pthread_create ");
+			pthread_attr_destroy(&pthread_attr);
+			return -1;
+		}
+	}
+	else if(errno){
+		perror("ERROR: in pipe_pthread_create: ");
+		pthread_attr_destroy(&pthread_attr);
+		return -1;
+	}
+
+
+	// destroy the attributes object
+	if(pthread_attr_destroy(&pthread_attr)){
+		fprintf(stderr,"WARNING, failed to destroy pthread_attr\n");
+	}
+
+	return 0;
+}
+
+
+
+
+// static void _check_and_set_affinity(pthread_t thread)
+// {
+// 	cpu_set_t cpuset;
+// 	pthread_t thread;
+// 	if(thread==0){
+// 		thread = pthread_self();
+// 	}
+
+// 	/* Set affinity mask to include CPUs 7 only */
+// 	CPU_ZERO(&cpuset);
+// 	CPU_SET(7, &cpuset);
+// 	if(pthread_setaffinity_np(thread, sizeof(cpu_set_t), &cpuset)){
+// 		perror("pthread_setaffinity_np");
+// 	}
+
+// 	 Check the actual affinity mask assigned to the thread
+// 	if(pthread_getaffinity_np(thread, sizeof(cpu_set_t), &cpuset)){
+// 		perror("pthread_getaffinity_np");
+// 	}
+// 	printf("Camera processing thread is now locked to the following cores:");
+// 	for (int j = 0; j < CPU_SETSIZE; j++){
+// 		if(CPU_ISSET(j, &cpuset)) printf(" %d", j);
+// 	}
+// 	printf("\n");
+
+// 	// only do this once on start
+// 	has_set = 1;
+
+// 	return;
+// }

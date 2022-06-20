@@ -39,6 +39,9 @@
 extern "C" {
 #endif
 
+
+#include <pthread.h>
+
 // This is set to 0 by the signal handler, you should set it to 1 when you are
 // done initializing then so your main() while loop can check this for shutdown.
 extern volatile int main_running;
@@ -122,10 +125,102 @@ int enable_signal_handler(void);
 /**
  * @brief      Disables the signal handlers enabled by enable_signal_handler
  *
- * @return     { description_of_the_return_value }
+ * @return     Returns 0 on success or -1 on error
  */
 int disable_signal_handler(void);
 
+
+/**
+ * recommended thread priorities to be used with the following functions:
+ * - pipe_pthread_set_priority()
+ * - pipe_pthread_create()
+ * - pipe_server_set_control_handler_priority()
+ * - pipe_client_set_helper_priority()
+ *
+ * Default priority is to inherit the priority and scheduler of the calling
+ * thread. This should be used the vast majority of the time. For special cases
+ * such as the flight critical VIO pipeline, the Linux Real-Time FIFO scheduler
+ * can be used with a piority between 1 and 99. Use the RT scheduler
+ * carefully.
+ */
+#define THREAD_PRIORITY_DEFAULT		0
+#define THREAD_PRIORITY_RT_LOW		20
+#define THREAD_PRIORITY_RT_MED		50
+#define THREAD_PRIORITY_RT_HIGH		80
+
+
+
+/**
+ * @brief      Set the policy and priority for the calling process ID.
+ *
+ *             See THREAD_PRIORITY_* definitions above.Setting priority to 0
+ *             indicates the thread should use Linux pthread default scheduler
+ *             and priority. Otherwise 1-99 sets the thread to use the Real-Time
+ *             FIFO scheduler with specified priority.
+ *
+ * @param[in]  priority  The priority 0-99
+ *
+ * @return     0 on success, -1 on failure
+ */
+int pipe_set_process_priority(int priority);
+
+
+/**
+ * @brief      print the scheduler and priority number to stdout for the
+ *             specified thread.
+ *
+ * @param[in]  thread  Thread ID, set to 0 to act on the calling pthread.
+ *
+ * @return     0 on success, -1 on failure
+ */
+int pipe_pthread_print_properties(pthread_t thread);
+
+
+/**
+ * @brief      Set scheduler and priority for a pthread.
+ *
+ *             See THREAD_PRIORITY_* definitions above.Setting priority to 0
+ *             indicates the thread should use Linux pthread default scheduler
+ *             and priority. Otherwise 1-99 sets the thread to use the Real-Time
+ *             FIFO scheduler with specified priority.
+ *
+ *             This function should not need to be used unless you absolutely
+ *             want to change the priority of a thread after it's been started.
+ *             Instead set the priority of client helper thread and server
+ *             control pipe handler thread before they start with:
+ *
+ *            - pipe_server_set_control_handler_priority()
+ *            - pipe_client_set_helper_priority()
+ *
+ *             If you are starting your own threads you can start them with the
+ *             desired priority with pipe_pthread_create()
+ *
+ * @param[in]  thread    Thread ID, set to 0 to act on the calling pthread.
+ * @param[in]  priority  The priority 0-99
+ *
+ * @return     0 on success, -1 on failure
+ */
+int pipe_pthread_set_priority(pthread_t thread, int priority);
+
+
+/**
+ * @brief      Start a pthread with specified priority.
+ *
+ *             See THREAD_PRIORITY_* definitions above.Setting priority to 0
+ *             indicates the thread should use Linux pthread default scheduler
+ *             and priority. Otherwise 1-99 sets the thread to use the Real-Time
+ *             FIFO scheduler with specified priority.
+ *
+ *
+ *
+ * @param      thread    Pointer to the pthread id
+ * @param      func      The function pointer
+ * @param      arg       The argument to pass to the pthread
+ * @param[in]  priority  The priority to use
+ *
+ * @return     0 on success, -1 on failure
+ */
+int pipe_pthread_create(pthread_t *thread, void*(*func)(void*), void* arg, int priority);
 
 
 #ifdef __cplusplus
