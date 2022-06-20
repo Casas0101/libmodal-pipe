@@ -370,7 +370,7 @@ int disable_signal_handler(void)
 int pipe_set_process_priority(int priority)
 {
 	struct sched_param param;
-	memset(&param, 0, sizeof(param));
+	param.sched_priority = priority;
 	int policy;
 
 	// priority 0 means linux default
@@ -410,11 +410,11 @@ int pipe_set_process_priority(int priority)
 int pipe_pthread_print_properties(pthread_t thread)
 {
 	int policy;
-	struct sched_param params;
+	struct sched_param param;
 	if(thread==0) thread=pthread_self();
 
 	// get parameters from pthread_t
-	if(pthread_getschedparam(thread, &policy, &params)){
+	if(pthread_getschedparam(thread, &policy, &param)){
 		perror("ERROR: pthread_getschedparam");
 		return -1;
 	}
@@ -424,15 +424,15 @@ int pipe_pthread_print_properties(pthread_t thread)
 		(policy == SCHED_RR)    ? "SCHED_RR" :
 		(policy == SCHED_OTHER) ? "SCHED_OTHER" :
 		"???",
-		params.sched_priority);
+		param.sched_priority);
 	return 0;
 }
 
 // set thread to 0 to act on the calling pthread
 int pipe_pthread_set_priority(pthread_t thread, int priority)
 {
-	struct sched_param params;
-	params.sched_priority = priority;
+	struct sched_param param;
+	param.sched_priority = priority;
 	int policy;
 	if(thread==0) thread=pthread_self();
 
@@ -451,7 +451,7 @@ int pipe_pthread_set_priority(pthread_t thread, int priority)
 		}
 	}
 
-	errno = pthread_setschedparam(thread, policy, &params);
+	errno = pthread_setschedparam(thread, policy, &param);
 	if(errno){
 		perror("ERROR in pipe_pthread_set_priority");
 		return -1;
