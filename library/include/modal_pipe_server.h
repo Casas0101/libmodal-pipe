@@ -389,7 +389,7 @@ int pipe_server_set_control_pipe_size(int ch, int pipe_size, int read_buf_size);
  *
  * @return     0 on success, -1 on failure
  */
-int pipe_client_set_control_thread_priority(int ch, int priority);
+int pipe_server_set_control_thread_priority(int ch, int priority);
 
 
 /**

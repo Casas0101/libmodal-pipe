@@ -841,7 +841,7 @@ int pipe_server_set_control_cb(int ch, server_control_cb* cb, void* context)
 }
 
 
-int pipe_client_set_control_thread_priority(int ch, int priority)
+int pipe_server_set_control_thread_priority(int ch, int priority)
 {
 	// sanity checks
 	if(ch<0 || ch>=N_CH){
