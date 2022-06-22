@@ -1,5 +1,7 @@
 2.3.0
     * new functions for setting thread and process priorities
+    * modal_pipe_ping test program
+    * no longer force exit helper thread from inside itself when calling pipe_client_close()
 2.2.0
     * clients connect much more quickly
     * servers can still write to other clients while a new client connects

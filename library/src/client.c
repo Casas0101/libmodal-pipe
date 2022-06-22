@@ -1089,25 +1089,29 @@ static int _stop_helper_and_remove_pipe(int ch, int in_own_thread)
 		}
 
 		// send signal to thread, this is just to make the blocking read quit
-		if(en_debug) printf("sending SIGUSR1 to stop blocking reads in helper%d\n", ch);
-		pthread_kill(c[ch].helper_thread_id, SIGUSR1);
+		if(!in_own_thread){
 
-		if(en_debug) printf("trying to join helper thread channel %d\n", ch);
+			if(en_debug) printf("sending SIGUSR1 to stop blocking reads in helper%d\n", ch);
 
-		if(!in_own_thread && ret==0){
+			pthread_kill(c[ch].helper_thread_id, SIGUSR1);
 
-		#ifdef __ANDROID__
-			errno = pthread_join(c[ch].helper_thread_id, NULL);
-		#else
-			// do a timed join, 1 second timeout
-			struct timespec thread_timeout;
-			clock_gettime(CLOCK_REALTIME, &thread_timeout);
-			thread_timeout.tv_sec += 1;
-			errno = pthread_timedjoin_np(c[ch].helper_thread_id, NULL, &thread_timeout);
-		#endif
-			c[ch].helper_ready = 0;
-			if(errno==ETIMEDOUT){
-				fprintf(stderr, "WARNING, %s timed out joining read thread\n", __FUNCTION__);
+			if(en_debug) printf("trying to join helper thread channel %d\n", ch);
+
+			if(ret==0){
+
+			#ifdef __ANDROID__
+				errno = pthread_join(c[ch].helper_thread_id, NULL);
+			#else
+				// do a timed join, 1 second timeout
+				struct timespec thread_timeout;
+				clock_gettime(CLOCK_REALTIME, &thread_timeout);
+				thread_timeout.tv_sec += 1;
+				errno = pthread_timedjoin_np(c[ch].helper_thread_id, NULL, &thread_timeout);
+			#endif
+				c[ch].helper_ready = 0;
+				if(errno==ETIMEDOUT){
+					fprintf(stderr, "WARNING, %s timed out joining read thread\n", __FUNCTION__);
+				}
 			}
 		}
 	}
@@ -1148,8 +1152,9 @@ void pipe_client_pause(int ch)
 	_stop_helper_and_remove_pipe(ch, in_own_thread);
 	pthread_mutex_unlock(&mtx[ch]);
 
-	// all done, leave the channel claimed
-	if(in_own_thread) pthread_exit(0);
+	// We used to exit out own thread here which worked on newer kernels but
+	// crashes on 64-bit APQ8096 with an old kernel, so don't do it
+	// if(in_own_thread) pthread_exit(0);
 
 	return;
 }
@@ -1167,7 +1172,11 @@ void pipe_client_close(int ch)
 	if(c[ch].running==0) return;
 
 	// slightly different behavior if closing from within our own helper thread
-	int in_own_thread = pthread_equal(pthread_self(), c[ch].helper_thread_id);
+	pthread_t this_helper = c[ch].helper_thread_id;
+	int in_own_thread = pthread_equal(pthread_self(), this_helper);
+	if(en_debug && in_own_thread){
+		fprintf(stderr, "calling close from within the helper thread\n");
+	}
 
 	// lock the channel mutex, stop helper, and remove the pipe
 	pthread_mutex_lock(&mtx[ch]);
@@ -1182,8 +1191,16 @@ void pipe_client_close(int ch)
 	c[ch].claimed = 0;
 	pthread_mutex_unlock(&claim_mtx);
 
-	// all done!
-	if(in_own_thread) pthread_exit(0);
+	/*
+	// We used to exit out own thread here which worked on newer kernels but
+	// crashes on 64-bit APQ8096 with an old kernel, so don't do it
+	if(in_own_thread){
+		if(en_debug){
+			fprintf(stderr, "calling pthread_detatch from within our own helper thread\n");
+		}
+		pthread_exit(0);
+	}
+	*/
 
 	return;
 }

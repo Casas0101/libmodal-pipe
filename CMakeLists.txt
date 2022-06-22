@@ -18,6 +18,14 @@ else()
 endif()
 
 
-# add targets from subdirectories
+# add lirbary subdirectory
 add_subdirectory(library)
-add_subdirectory(examples)
+
+# Don't both with 32-bit examples
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^arm")
+	message("skipping examples for arm32")
+else()
+	add_subdirectory(examples)
+endif()
+
+

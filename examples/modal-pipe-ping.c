@@ -65,14 +65,9 @@ static int mode;
 static void print_usage(void)
 {
 	printf("\n\
-modal-hello-server usually runs as a systemd background service. However, for debug\n\
-purposes it can be started from the command line manually with any of the following\n\
-debug options. When started from the command line, modal-hello-server will automatically\n\
-stop the background service so you don't have to stop it manually\n\
-\n\
-modal-hello-server also creates a control pipe to test sending commands back to\n\
-the server from either a client or from the command line. To test, try this:\n\
-echo -n test > /run/mpa/hello/control\n\
+Start two instances of this program in two separate termainals.\n\
+The first to start will make itself a server, the other will be a client.\n\
+They will ping eachother back and forth timing the latency.\n\
 \n\
 -d, --debug                 print debug info\n\
 -f, --frequency             publish frequency in hz\n\
@@ -150,6 +145,7 @@ static void _client_simple_cb(__attribute__((unused))int ch, char* data, int byt
 	// also send a time back to server
 	int64_t t = _time_monotonic_ns();
 	pipe_client_send_control_cmd_bytes(CH, &t, sizeof(t));
+
 	return;
 }
 
