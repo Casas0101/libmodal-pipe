@@ -510,27 +510,25 @@ int pipe_pthread_create(pthread_t *thread, void*(*func)(void*), void* arg, int p
 
 	// create the thread
 	errno=pthread_create(thread, &pthread_attr, func, arg);
+	pthread_attr_destroy(&pthread_attr);
 	if(errno==EPERM){
-		fprintf(stderr,"WARNING: in pipe_pthread_create, insufficient privileges to set scheduling policy\n");
-		fprintf(stderr,"starting thread with default scheduling policy instead\n");
-		fprintf(stderr,"to silence this warning, call with policy=SCHED_OTHER & priority=0\n");
+		fprintf(stderr,"\nWARNING: in pipe_pthread_create setting scheduling policy\n");
+		fprintf(stderr,"This will likely be fine when running as a background process\n\n");
+		fflush(stderr);
+
+		// try again
+		memset(thread, 0, sizeof(pthread_t));
 		errno=pthread_create(thread, NULL, func, arg);
 		if(errno!=0){
 			perror("ERROR: in pipe_pthread_create ");
-			pthread_attr_destroy(&pthread_attr);
 			return -1;
 		}
+		fprintf(stderr, "starting thread with default priority succeeded\n");
+		fflush(stderr);
 	}
-	else if(errno){
+	if(errno){
 		perror("ERROR: in pipe_pthread_create: ");
-		pthread_attr_destroy(&pthread_attr);
 		return -1;
-	}
-
-
-	// destroy the attributes object
-	if(pthread_attr_destroy(&pthread_attr)){
-		fprintf(stderr,"WARNING, failed to destroy pthread_attr\n");
 	}
 
 	return 0;
