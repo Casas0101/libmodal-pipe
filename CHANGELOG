@@ -1,3 +1,6 @@
+2.4.0
+    * updated vio_data_t struct to include covariances and integer quality
+    * added ext_vio_data_t struct and validate helper for features/debug 
 2.3.1
     * prevent apq8096 from trying to get pthread FIFO proiorities which doesn't work due to a bug in apq8096 glibc
 2.3.0

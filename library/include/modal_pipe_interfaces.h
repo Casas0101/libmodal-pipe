@@ -833,32 +833,50 @@ pose_vel_6dof_t* pipe_validate_pose_vel_6dof_t(char* data, int bytes, int* n_pac
  * value of 5.7x10^13 which is an impossible value for translations/rotation
  * readings making it unique as an identifier.
  *
- * Also it spells "VOXL" in ASCII
  */
-#define VIO_MAGIC_NUMBER (0x564F584C)
+#define VIO_MAGIC_NUMBER (0x5455524)
+
+
 
 
 /**
  * This is the data structure that vio servers should make available to clients
  * on the data pipe.
  *
- * totals 156 bytes
+ * totals 324 bytes
+ * 
+ * 
+ *  covariance matrix entries defined as follows:
+	uint8 COVARIANCE_MATRIX_X_VARIANCE=0
+	uint8 COVARIANCE_MATRIX_Y_VARIANCE=6
+	uint8 COVARIANCE_MATRIX_Z_VARIANCE=11
+	uint8 COVARIANCE_MATRIX_ROLL_VARIANCE=15
+	uint8 COVARIANCE_MATRIX_PITCH_VARIANCE=18
+	uint8 COVARIANCE_MATRIX_YAW_VARIANCE=20
+	uint8 COVARIANCE_MATRIX_VX_VARIANCE=0
+	uint8 COVARIANCE_MATRIX_VY_VARIANCE=6
+	uint8 COVARIANCE_MATRIX_VZ_VARIANCE=11
+	uint8 COVARIANCE_MATRIX_ROLLRATE_VARIANCE=15
+	uint8 COVARIANCE_MATRIX_PITCHRATE_VARIANCE=18
+	uint8 COVARIANCE_MATRIX_YAWRATE_VARIANCE=20
  */
 typedef struct vio_data_t{
-	uint32_t magic_number;      ///< Unique 32-bit number used to signal the beginning of a VIO packet while parsing a data stream.
-	float quality;              ///< Quality is be >0 in normal use with a larger number indicating higher quality. A positive quality does not guarantee the algorithm has initialized completely.
-	int64_t timestamp_ns;       ///< Timestamp in clock_monotonic system time of the provided pose.
-	float T_imu_wrt_vio[3];     ///< Translation of the IMU with respect to VIO frame in meters.
-	float R_imu_to_vio[3][3];   ///< Rotation matrix from IMU to VIO frame.
-	float vel_imu_wrt_vio[3];   ///< Velocity of the imu with respect to the VIO frame.
-	float imu_angular_vel[3];   ///< Angular velocity of the IMU about its X Y and Z axes respectively. Essentially filtered gyro values with internal biases applied.
-	float gravity_vector[3];    ///< Estimation of the current gravity vector in VIO frame. Use this to estimate the rotation between VIO frame and a gravity-aligned VIO frame if desired.
-	float T_cam_wrt_imu[3];     ///< Location of the optical center of the camera with respect to the IMU.
-	float R_cam_to_imu[3][3];   ///< Rotation matrix from camera frame to IMU frame.
-	uint32_t error_code;        ///< bitmask that can indicate multiple errors. may still contain errors if state==VIO_STATE_OK
-	uint16_t n_feature_points;  ///< Number of optical feature points currently being tracked.
-	uint8_t state;              ///< This is used to check the overall state of the algorithm. Can be VIO_STATE_FAILED, VIO_STATE_INITIALIZING, or VIO_STATE_OK.
-	uint8_t reserved;           ///< extra byte reserved for future use
+	uint32_t magic_number;         ///< Unique 32-bit number used to signal the beginning of a VIO packet while parsing a data stream.
+	int32_t quality;                 ///< Quality is be >0 in normal use with a larger number indicating higher quality. A positive quality does not guarantee the algorithm has initialized completely.
+	int64_t timestamp_ns;          ///< Timestamp in clock_monotonic system time of the provided pose.
+	float T_imu_wrt_vio[3];        ///< Translation of the IMU with respect to VIO frame in meters.
+	float R_imu_to_vio[3][3];      ///< Rotation matrix from IMU to VIO frame.
+	float pose_covariance[21];     ///<  Row-major representation of a 6x6 pose cross-covariance matrix upper right triangle (states: x, y, z, roll, pitch, yaw; first six entries are the first ROW, next five entries are the second ROW, etc.). If unknown, assign NaN value to first element in the array.*/
+	float vel_imu_wrt_vio[3];      ///< Velocity of the imu with respect to the VIO frame.
+	float velocity_covariance[21]; ///<  Row-major representation of a 6x6 velocity cross-covariance matrix upper right triangle (states: vx, vy, vz, rollspeed, pitchspeed, yawspeed; first six entries are the first ROW, next five entries are the second ROW, etc.). If unknown, assign NaN value to first element in the array.*/
+	float imu_angular_vel[3];      ///< Angular velocity of the IMU about its X Y and Z axes respectively. Essentially filtered gyro values with internal biases applied.
+	float gravity_vector[3];       ///< Estimation of the current gravity vector in VIO frame. Use this to estimate the rotation between VIO frame and a gravity-aligned VIO frame if desired.
+	float T_cam_wrt_imu[3];        ///< Location of the optical center of the camera with respect to the IMU.
+	float R_cam_to_imu[3][3];      ///< Rotation matrix from camera frame to IMU frame.
+	uint32_t error_code;           ///< bitmask that can indicate multiple errors. may still contain errors if state==VIO_STATE_OK
+	uint16_t n_feature_points;     ///< Number of optical feature points currently being tracked.
+	uint8_t state;                 ///< This is used to check the overall state of the algorithm. Can be VIO_STATE_FAILED, VIO_STATE_INITIALIZING, or VIO_STATE_OK.
+	uint8_t reserved;              ///< extra byte reserved for future use
 } __attribute__((packed)) vio_data_t;
 
 
@@ -909,6 +927,82 @@ typedef struct vio_data_t{
  *             error then NULL is returned and n_packets is set to 0
  */
 vio_data_t* pipe_validate_vio_data_t(char* data, int bytes, int* n_packets);
+
+
+// max number of features reported by the extended data struct. More features
+// may be available. TODO output a full point cloud.
+#define VIO_MAX_REPORTED_FEATURES 64
+
+
+typedef enum vio_point_quality_t{
+	LOW,     ///< additional low-quality points collected for e.g. collision avoidance
+	MEDIUM,  ///< Points that are not "in state"
+	HIGH     ///< Points that are "in state"
+} vio_point_quality_t;
+
+
+typedef struct vio_feature_t{
+	uint32_t  id;				///< unique ID for feature point
+	float pix_loc[2];			///< pixel location in the last frame
+	float tsf[3];				///< location of feature in vio frame (relative to init location)
+	float p_tsf[3][3];			///< covarience of feature location
+	float depth;				///< distance from camera to point
+	float depth_error_stddev; 	///< depth error in meters
+	vio_point_quality_t point_quality;
+} vio_feature_t;
+
+
+/**
+ * This is the extended version of the vio_data_t struct, adding in extra debug fields
+ * along with feature locations + quality.
+ *
+ * totals 5012 bytes
+ */
+typedef struct ext_vio_data_t{
+	vio_data_t v;
+	int32_t last_cam_frame_id;
+	int64_t last_cam_timestamp_ns;
+	float imu_cam_time_shift_s;
+	float gravity_covariance[3][3];
+	float gyro_bias[3];
+	float accl_bias[3];
+	uint32_t n_total_features;   ///< total features, in-state and out-of-state listed in the following array
+	vio_feature_t features[VIO_MAX_REPORTED_FEATURES];
+}  __attribute__((packed)) ext_vio_data_t;
+
+
+/**
+ * Note this is NOT the size of the pipe which can hold much more. This is just
+ * the read buffer size allocated on the heap into which data from the pipe is
+ * read.
+ */
+#define EXT_VIO_RECOMMENDED_READ_BUF_SIZE	(sizeof(ext_vio_data_t) * 10)
+
+
+/**
+ * @brief      Use this to simultaneously validate that the bytes from a pipe
+ *             contains valid data, find the number of valid packets
+ *             contained in a single read from the pipe, and cast the raw data
+ *             buffer as a vio_data_t* for easy access.
+ *
+ *             This does NOT copy any data and the user does not need to
+ *             allocate a vio_data_t array separate from the pipe read buffer.
+ *             The data can be read straight out of the pipe read buffer, much
+ *             like reading data directly out of a mavlink_message_t message.
+ *
+ *             However, this does mean the user should finish processing this
+ *             data before returning the pipe data callback which triggers a new
+ *             read() from the pipe.
+ *
+ * @param[in]  data       pointer to pipe read data buffer
+ * @param[in]  bytes      number of bytes read into that buffer
+ * @param[out] n_packets  number of valid packets received
+ *
+ * @return     Returns the same data pointer provided by the first argument, but
+ *             cast to an vio_data_t* struct for convenience. If there was an
+ *             error then NULL is returned and n_packets is set to 0
+ */
+ext_vio_data_t* pipe_validate_ext_vio_data_t(char* data, int bytes, int* n_packets);
 
 
 /**
