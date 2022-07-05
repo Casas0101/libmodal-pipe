@@ -1,3 +1,5 @@
+2.3.1
+    * prevent apq8096 from trying to get pthread FIFO proiorities which doesn't work due to a bug in apq8096 glibc
 2.3.0
     * new functions for setting thread and process priorities
     * modal_pipe_ping test program

@@ -392,8 +392,8 @@ int pipe_set_process_priority(int priority)
 	int ret = sched_setscheduler(0, policy, &param);
 	if(ret==-1){
 		fprintf(stderr, "WARNING Failed to set priority, errno = %d\n", errno);
-		fprintf(stderr, "This seems to be a problem with ADB, the scheduler\n");
-		fprintf(stderr, "should work properly when this is a background process\n");
+		fprintf(stderr, "This may be because the FIFO scheduler is not available when running in a console.\n");
+		fprintf(stderr, "It should work properly when run as a systemd background process on boot.\n");
 	}
 	// check
 	ret = sched_getscheduler(0);
@@ -470,6 +470,12 @@ int pipe_pthread_create(pthread_t *thread, void*(*func)(void*), void* arg, int p
 		fprintf(stderr,"ERROR in rc_pthread_create: received NULL pointer\n");
 		return -1;
 	}
+
+	// apq8096 has a bug in glibc that doesn't let us set FIFO priorities in
+	// pthreads when they are created sometimes when launching from a console.
+	#ifdef PLATFORM_APQ8096
+	priority = 0;
+	#endif
 
 	// necessary attribute initialization
 	pthread_attr_init(&pthread_attr);

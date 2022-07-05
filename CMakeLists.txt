@@ -17,6 +17,10 @@ else()
 	set(LIB_INSTALL_DIR /usr/lib)
 endif()
 
+if(PLATFORM MATCHES APQ8096)
+	add_definitions(-DPLATFORM_APQ8096)
+endif()
+
 
 # add lirbary subdirectory
 add_subdirectory(library)

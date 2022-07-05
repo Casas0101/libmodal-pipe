@@ -38,12 +38,12 @@ case "$1" in
 		## multi-arch library, build both 32 and 64 for apq8096
 		mkdir -p build32
 		cd build32
-		cmake -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN_APQ8096_32} ${EXTRA_OPTS} ../
+		cmake -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN_APQ8096_32} -DPLATFORM=APQ8096 ${EXTRA_OPTS} ../
 		make -j$(nproc)
 		cd ../
 		mkdir -p build64
 		cd build64
-		cmake -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN_APQ8096_64} ${EXTRA_OPTS} ../
+		cmake -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN_APQ8096_64} -DPLATFORM=APQ8096 ${EXTRA_OPTS} ../
 		make -j$(nproc)
 		cd ../
 		;;
