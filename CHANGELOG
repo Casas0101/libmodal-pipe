@@ -1,3 +1,5 @@
+2.4.1
+    * debug print enabling is now server/client specific instead of global
 2.4.0
     * updated vio_data_t struct to include covariances and integer quality
     * added ext_vio_data_t struct and validate helper for features/debug 
