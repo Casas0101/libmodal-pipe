@@ -88,7 +88,7 @@ typedef struct client_channel_t{
 // array of structs defining the state of each channel
 static client_channel_t c[N_CH];
 // set to 1 to enable debug prints
-static int en_debug = 0;
+#define en_debug (c[ch].flags & CLIENT_FLAG_EN_DEBUG_PRINTS)
 // each channel gets a mutex to protect during init or cleanup
 static pthread_mutex_t mtx[N_CH];
 // One mutex to protect the claimed field of all channels
@@ -139,7 +139,6 @@ static void _clean_channel(int ch)
 // dummy function to catch the USR1 signal
 static void _sigusr_cb(__attribute__((unused)) int sig)
 {
-	if(en_debug) printf("helper thread received sigusr %d\n", sig);
 	return;
 }
 
@@ -184,7 +183,7 @@ static int _read_helper(int ch, char* buf, int bytes_to_read)
 	}
 
 	// do a little error handling
-	if(bytes_read<=0){
+	if(bytes_read<=0 && errno){
 
 		// helpful print showing read() actually told us
 		if(en_debug){
@@ -625,9 +624,6 @@ int pipe_client_open(int ch, const char* name_or_location, const char* client_na
 	else{
 		c[ch].helper_enabled = 1;
 	}
-
-	// turn on debugging if requested
-	if(flags & CLIENT_FLAG_EN_DEBUG_PRINTS) en_debug = 1;
 
 	// validity checking
 	char dir[MODAL_PIPE_MAX_DIR_LEN];

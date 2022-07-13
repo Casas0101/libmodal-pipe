@@ -89,6 +89,7 @@ typedef struct server_channel_t{
 	int			control_thread_priority;	///< 0-99
 	int			n_clients;					///< number of clients in any state
 	char		client_names[N_CLIENT][NAME_LEN];	///< store name of each client
+    int         flags;                      ///< copy of flags passed to server open function
 
 	// normal writing and changing pipe size is protected on a per-client basis so 
 	// the server never gets hung up waiting for the main channel mutex
@@ -118,7 +119,8 @@ typedef struct server_channel_t{
 // array of structs defining the state of each channel
 static server_channel_t c[N_CH];
 // set to 1 to enable debug prints
-static int en_debug;
+#define en_debug (c[ch].flags & SERVER_FLAG_EN_DEBUG_PRINTS)
+
 // each channel gets a mutex to protect from writing during init or cleanup
 static pthread_mutex_t mtx[N_CH];
 
@@ -127,14 +129,12 @@ static pthread_mutex_t mtx[N_CH];
 // dummy function to catch the USR1 signal
 static void _sigusr_cb(__attribute__((unused)) int sig)
 {
-	if(en_debug) printf("helper thread received sigusr %d\n", sig);
 	return;
 }
 
 // dummy function to catch sigpipe when client disconnects
 static void _sigpipe_handler(__attribute__((unused)) int signum)
 {
-	if(en_debug) printf("received sigpipe\n");
 	return;
 }
 
@@ -386,7 +386,7 @@ int pipe_server_create(int ch, pipe_info_t info, int flags)
 	}
 
 	// turn on debug prints if requested
-	if(flags & SERVER_FLAG_EN_DEBUG_PRINTS) en_debug = 1;
+	c[ch].flags = flags;
 
 	// set up handler for sigpipe which occurs when client disconnects
 	struct sigaction action;
