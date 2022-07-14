@@ -44,20 +44,20 @@ extern "C" {
 #include <modal_json.h>
 
 // Sensible limit on the number of channels a server can advertize
-#define PIPE_SERVER_MAX_CHANNELS		32
+#define PIPE_SERVER_MAX_CHANNELS        32
 // Sensible limit on the number of clients that can connect to a single channel
-#define PIPE_SERVER_MAX_CLIENTS_PER_CH	16
+#define PIPE_SERVER_MAX_CLIENTS_PER_CH  16
 
 // Flags parsed to pipe_server_init_channel() to control behavior.
-#define SERVER_FLAG_EN_CONTROL_PIPE		(1<<0)
-#define SERVER_FLAG_EN_DEBUG_PRINTS		(1<<1)
-//#define SERVER_FLAG_EN_INFO_PIPE		(1<<2) // moved to deprecated.h, don't use bit 2 anymore!!!!!
+#define SERVER_FLAG_EN_CONTROL_PIPE     (1<<0)
+#define SERVER_FLAG_EN_DEBUG_PRINTS     (1<<1)
+//#define SERVER_FLAG_EN_INFO_PIPE      (1<<2) // moved to deprecated.h, don't use bit 2 anymore!!!!!
 
 // Possible states for a client
-#define	CLIENT_UNINITIALIZED	0	// client doesnt exist yet, no request has been made.
-#define	CLIENT_INITIALIZED		1	// new pipe has been made for the client, but no data has been transfered yet
-#define	CLIENT_CONNECTED		2	// client has connected and has opened the pipe for reading
-#define	CLIENT_DISCONNECTED		3	// Server tried to write to the client but client didn't have the pipe open for reading
+#define CLIENT_UNINITIALIZED    0   // client doesnt exist yet, no request has been made.
+#define CLIENT_INITIALIZED      1   // new pipe has been made for the client, but no data has been transfered yet
+#define CLIENT_CONNECTED        2   // client has connected and has opened the pipe for reading
+#define CLIENT_DISCONNECTED     3   // Server tried to write to the client but client didn't have the pipe open for reading
 
 
 ////////////////////////////////////////////////////////////////////////////////

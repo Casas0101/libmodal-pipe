@@ -44,16 +44,16 @@ extern "C" {
 #include <modal_pipe_deprecated.h>
 
 // Sensible limit on the number of pipes a client can connect to
-#define PIPE_CLIENT_MAX_CHANNELS	128
+#define PIPE_CLIENT_MAX_CHANNELS    128
 
 
 // Flags that can be passed to pipe_client_init_channel()
-#define CLIENT_FLAG_EN_SIMPLE_HELPER		(1<<0) // must provide a buffer length on init
-#define CLIENT_FLAG_EN_CAMERA_HELPER		(1<<1) // no need to choose a buffer length
-#define CLIENT_FLAG_EN_POINT_CLOUD_HELPER	(1<<2) // must provide a buffer length on init
-#define CLIENT_FLAG_EN_DEBUG_PRINTS			(1<<3) // turn on debug prints
-#define CLIENT_FLAG_DISABLE_AUTO_RECONNECT	(1<<5) // disable auto-reconnect
-#define CLIENT_FLAG_START_PAUSED			(1<<6) // claim and configure a pipe channel, but don't open it right away
+#define CLIENT_FLAG_EN_SIMPLE_HELPER        (1<<0) // must provide a buffer length on init
+#define CLIENT_FLAG_EN_CAMERA_HELPER        (1<<1) // no need to choose a buffer length
+#define CLIENT_FLAG_EN_POINT_CLOUD_HELPER   (1<<2) // must provide a buffer length on init
+#define CLIENT_FLAG_EN_DEBUG_PRINTS         (1<<3) // turn on debug prints
+#define CLIENT_FLAG_DISABLE_AUTO_RECONNECT  (1<<5) // disable auto-reconnect
+#define CLIENT_FLAG_START_PAUSED            (1<<6) // claim and configure a pipe channel, but don't open it right away
 
 
 /**
@@ -550,8 +550,8 @@ int pipe_client_resume(int ch);
  *             thread to close. This also closes any open file descriptors
  *             including the data fd even if the client grabbed it with the
  *             pipe_client_get_fd() function.
- *	
- *	           This function can be safely called from within a helper thread,
+ *
+ *             This function can be safely called from within a helper thread,
  *             but it will not return
  *
  * @param[in]  ch    channel to pause (0-127)

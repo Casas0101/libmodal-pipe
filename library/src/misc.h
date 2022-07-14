@@ -69,7 +69,7 @@
  ******************************************************************************/
 
 
-#include <stdio.h>	// for fprintf
+#include <stdio.h>  // for fprintf
 #include <stdint.h>
 
 /**

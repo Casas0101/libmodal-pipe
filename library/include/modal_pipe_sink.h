@@ -42,11 +42,11 @@ extern "C" {
 #include <modal_pipe_deprecated.h>
 
 // Sensible limit on the number sinks a process can create
-#define PIPE_SINK_MAX_CHANNELS	16
+#define PIPE_SINK_MAX_CHANNELS  16
 
 // Flags that can be passed to pipe_sink_create()
-#define SINK_FLAG_EN_SIMPLE_HELPER		(1<<0) // must provide a buffer length on init
-#define SINK_FLAG_EN_DEBUG_PRINTS		(1<<1)
+#define SINK_FLAG_EN_SIMPLE_HELPER      (1<<0) // must provide a buffer length on init
+#define SINK_FLAG_EN_DEBUG_PRINTS       (1<<1)
 
 /**
  * @brief      Creates a new named pipe at the specified path to act as a sink

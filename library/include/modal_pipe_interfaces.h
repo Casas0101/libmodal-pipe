@@ -75,12 +75,12 @@ extern "C" {
  * in /etc/modalai/tag_locations.conf then it will be listed as unknown.
  */
 #define TAG_LOCATION_TYPE_STRINGS {"unknown", "fixed","static","dynamic"}
-#define N_TAG_LOCATION_TYPES	4
+#define N_TAG_LOCATION_TYPES    4
 
-#define TAG_LOCATION_UNKNOWN	0
-#define TAG_LOCATION_FIXED		1
-#define TAG_LOCATION_STATIC		2
-#define TAG_LOCATION_DYNAMIC	3
+#define TAG_LOCATION_UNKNOWN    0
+#define TAG_LOCATION_FIXED      1
+#define TAG_LOCATION_STATIC     2
+#define TAG_LOCATION_DYNAMIC    3
 
 // max name length of a tag name
 #define TAG_NAME_LEN 64
@@ -93,18 +93,18 @@ extern "C" {
  * This packet is 252 bytes long.
  */
 typedef struct tag_detection_t{
-	uint32_t magic_number;					///< Unique 32-bit number used to signal the beginning of a VIO packet while parsing a data stream.
-	int32_t  id;							///< id number of the tag
-	float    size_m;						///< size of the tag in meters
-	int64_t  timestamp_ns;					///< timestamp at the middle of the frame exposure in monotonic time
-	char     name[TAG_NAME_LEN];			///< optional name of the tag
-	int      loc_type;						///< location type
-	float    T_tag_wrt_cam[3];				///< location of the tag with respect to camera frame in meters.
-	float    R_tag_to_cam[3][3];			///< rotation matrix from tag frame to camera frame
-	float    T_tag_wrt_fixed[3];			///< only set if location type is LOCATION_FIXED
-	float    R_tag_to_fixed[3][3];			///< only set if location type is LOCATION_FIXED
-	char     cam[MODAL_PIPE_MAX_DIR_LEN];	///< camera pipe where the detection was made
-	int      reserved;						///< reserved field
+    uint32_t magic_number;                  ///< Unique 32-bit number used to signal the beginning of a VIO packet while parsing a data stream.
+    int32_t  id;                            ///< id number of the tag
+    float    size_m;                        ///< size of the tag in meters
+    int64_t  timestamp_ns;                  ///< timestamp at the middle of the frame exposure in monotonic time
+    char     name[TAG_NAME_LEN];            ///< optional name of the tag
+    int      loc_type;                      ///< location type
+    float    T_tag_wrt_cam[3];              ///< location of the tag with respect to camera frame in meters.
+    float    R_tag_to_cam[3][3];            ///< rotation matrix from tag frame to camera frame
+    float    T_tag_wrt_fixed[3];            ///< only set if location type is LOCATION_FIXED
+    float    R_tag_to_fixed[3][3];          ///< only set if location type is LOCATION_FIXED
+    char     cam[MODAL_PIPE_MAX_DIR_LEN];   ///< camera pipe where the detection was made
+    int      reserved;                      ///< reserved field
 } __attribute__((packed)) tag_detection_t;
 
 
@@ -118,7 +118,7 @@ typedef struct tag_detection_t{
  * Note this is NOT the size of the pipe which can hold more. This is just the
  * read buffer size allocated on the heap into which data from the pipe is read.
  */
-#define TAG_DETECTION_RECOMMENDED_READ_BUF_SIZE	(sizeof(tag_detection_t) * 16)
+#define TAG_DETECTION_RECOMMENDED_READ_BUF_SIZE (sizeof(tag_detection_t) * 16)
 
 
 /**
@@ -126,7 +126,7 @@ typedef struct tag_detection_t{
  * default pipe size. This allows 260 apriltag detections to be stored in the
  * pipe before losing data.
  */
-#define TAG_DETECTION_RECOMMENDED_PIPE_SIZE	(64*1024)
+#define TAG_DETECTION_RECOMMENDED_PIPE_SIZE (64*1024)
 
 
 /**
@@ -183,22 +183,22 @@ const char* pipe_tag_location_type_to_string(int i);
 // Common image formats for use by a camera server. This is not an exhaustive
 // list and custom values not included here can be used as long as the server
 // and client both agree on the image format.
-#define IMAGE_FORMAT_RAW8			0	// 8-bit gray image, used for tracking camera
-#define IMAGE_FORMAT_NV12			1
-#define IMAGE_FORMAT_STEREO_RAW8	2	// 8-bit gray, two sequential images
-#define IMAGE_FORMAT_H264			3
-#define IMAGE_FORMAT_H265			4
-#define IMAGE_FORMAT_RAW16			5	// 16-bit image, for disparity maps or HDR gray images
-#define IMAGE_FORMAT_NV21			6	// Android NV21 format from hal3
-#define IMAGE_FORMAT_JPG			7
-#define IMAGE_FORMAT_YUV422			8	// Standard YUV422 with YUYV mapping scheme
-#define IMAGE_FORMAT_YUV420			9
-#define IMAGE_FORMAT_RGB			10	// 24-bits per pixel
-#define IMAGE_FORMAT_FLOAT32		11	// 32-bit float per pixel, for depth map
-#define IMAGE_FORMAT_STEREO_NV21	12	// Android NV21 format from hal3, two sequential images
-#define IMAGE_FORMAT_STEREO_RGB		13	// 24-bits per pixel, two sequential images
-#define IMAGE_FORMAT_YUV422_UYVY	14	// YUV422 with alternate UYVY mapping scheme
-#define IMAGE_FORMAT_STEREO_NV12	15
+#define IMAGE_FORMAT_RAW8           0   // 8-bit gray image, used for tracking camera
+#define IMAGE_FORMAT_NV12           1
+#define IMAGE_FORMAT_STEREO_RAW8    2   // 8-bit gray, two sequential images
+#define IMAGE_FORMAT_H264           3
+#define IMAGE_FORMAT_H265           4
+#define IMAGE_FORMAT_RAW16          5   // 16-bit image, for disparity maps or HDR gray images
+#define IMAGE_FORMAT_NV21           6   // Android NV21 format from hal3
+#define IMAGE_FORMAT_JPG            7
+#define IMAGE_FORMAT_YUV422         8   // Standard YUV422 with YUYV mapping scheme
+#define IMAGE_FORMAT_YUV420         9
+#define IMAGE_FORMAT_RGB            10  // 24-bits per pixel
+#define IMAGE_FORMAT_FLOAT32        11  // 32-bit float per pixel, for depth map
+#define IMAGE_FORMAT_STEREO_NV21    12  // Android NV21 format from hal3, two sequential images
+#define IMAGE_FORMAT_STEREO_RGB     13  // 24-bits per pixel, two sequential images
+#define IMAGE_FORMAT_YUV422_UYVY    14  // YUV422 with alternate UYVY mapping scheme
+#define IMAGE_FORMAT_STEREO_NV12    15
 // NOTE: when updating this list, also update modal_image_format_name() in
 // src/interfaces.c to print the new name
 
@@ -207,17 +207,17 @@ const char* pipe_tag_location_type_to_string(int i);
  */
 typedef struct camera_image_metadata_t
 {
-	uint32_t magic_number;	///< set to CAMERA_MAGIC_NUMBER
-	int64_t  timestamp_ns;	///< timestamp in apps-proc clock-monotonic of beginning of exposure
-	int32_t  frame_id;		///< iterator from 0++ starting from first frame when server starts on boot
-	int16_t  width;			///< image width in pixels
-	int16_t  height;		///< image height in bytes
-	int32_t  size_bytes;	///< size of the image, for stereo this is the size of both L&R together
-	int32_t  stride;		///< bytes per row
-	int32_t  exposure_ns;	///< exposure in microseconds
-	int16_t  gain;			///< ISO gain (100, 200, 400, etc..)
-	int16_t  format;		///< raw8, nv12, etc
-	int32_t  reserved;
+    uint32_t magic_number;  ///< set to CAMERA_MAGIC_NUMBER
+    int64_t  timestamp_ns;  ///< timestamp in apps-proc clock-monotonic of beginning of exposure
+    int32_t  frame_id;      ///< iterator from 0++ starting from first frame when server starts on boot
+    int16_t  width;         ///< image width in pixels
+    int16_t  height;        ///< image height in bytes
+    int32_t  size_bytes;    ///< size of the image, for stereo this is the size of both L&R together
+    int32_t  stride;        ///< bytes per row
+    int32_t  exposure_ns;   ///< exposure in microseconds
+    int16_t  gain;          ///< ISO gain (100, 200, 400, etc..)
+    int16_t  format;        ///< raw8, nv12, etc
+    int32_t  reserved;
 } __attribute__((packed)) camera_image_metadata_t;
 
 
@@ -260,12 +260,12 @@ const char* pipe_image_format_to_string(int i);
 #define MPA_TOF_SIZE   (MPA_TOF_WIDTH * MPA_TOF_HEIGHT)
 
 typedef struct tof_data_t{
-	uint32_t magic_number;					///< Unique 32-bit number used to signal the beginning of a packet while parsing a data stream.
-	int64_t  timestamp_ns;					///< timestamp in nanoseconds
-	float    points      [MPA_TOF_SIZE][3];	///< Point cloud (x,y,z in meters)
-	float    noises      [MPA_TOF_SIZE];	///< noise value for each point (meters)
-	uint8_t  grayValues  [MPA_TOF_SIZE];	///< IR grayvalue for each point
-	uint8_t  confidences [MPA_TOF_SIZE];	///< Confidence value for each point
+    uint32_t magic_number;                  ///< Unique 32-bit number used to signal the beginning of a packet while parsing a data stream.
+    int64_t  timestamp_ns;                  ///< timestamp in nanoseconds
+    float    points      [MPA_TOF_SIZE][3]; ///< Point cloud (x,y,z in meters)
+    float    noises      [MPA_TOF_SIZE];    ///< noise value for each point (meters)
+    uint8_t  grayValues  [MPA_TOF_SIZE];    ///< IR grayvalue for each point
+    uint8_t  confidences [MPA_TOF_SIZE];    ///< Confidence value for each point
 } __attribute__((packed)) tof_data_t;
 
 
@@ -280,14 +280,14 @@ typedef struct tof_data_t{
  * the read buffer size allocated on the heap into which data from the pipe is
  * read.
  */
-#define TOF_RECOMMENDED_READ_BUF_SIZE	(sizeof(tof_data_t) * 4)
+#define TOF_RECOMMENDED_READ_BUF_SIZE   (sizeof(tof_data_t) * 4)
 
 
 /**
  * We recommend tof servers use a pipe size of 64 mb. This allows 6 seconds
  * of tof data at 15 hz to be stored
  */
-#define TOF_RECOMMENDED_PIPE_SIZE	(1024 * 1024 * 64)
+#define TOF_RECOMMENDED_PIPE_SIZE   (1024 * 1024 * 64)
 
 
 /**
@@ -345,11 +345,11 @@ tof_data_t* pipe_validate_tof_data_t(char* data, int bytes, int* n_packets);
  * on the data pipe. (40 bytes long)
  */
 typedef struct imu_data_t{
-	uint32_t magic_number;  ///< Set to IMU_IMAGE_MAGIC_NUMBER for frame syncing
-	float accl_ms2[3];      ///< XYZ acceleration in m/s^2
-	float gyro_rad[3];      ///< XYZ gyro rotation in rad/s
-	float temp_c;           ///< temp in C, IMU_INVALID_TEMPERATURE_VALUE if no thermometer present
-	uint64_t timestamp_ns;  ///< timestamp in nanoseconds, uses system clock_monotonic
+    uint32_t magic_number;  ///< Set to IMU_IMAGE_MAGIC_NUMBER for frame syncing
+    float accl_ms2[3];      ///< XYZ acceleration in m/s^2
+    float gyro_rad[3];      ///< XYZ gyro rotation in rad/s
+    float temp_c;           ///< temp in C, IMU_INVALID_TEMPERATURE_VALUE if no thermometer present
+    uint64_t timestamp_ns;  ///< timestamp in nanoseconds, uses system clock_monotonic
 } __attribute__((packed)) imu_data_t;
 
 
@@ -365,7 +365,7 @@ typedef struct imu_data_t{
  * the read buffer size allocated on the heap into which data from the pipe is
  * read.
  */
-#define IMU_RECOMMENDED_READ_BUF_SIZE	(sizeof(imu_data_t) * 400)
+#define IMU_RECOMMENDED_READ_BUF_SIZE   (sizeof(imu_data_t) * 400)
 
 
 /**
@@ -373,7 +373,7 @@ typedef struct imu_data_t{
  * get their own buffer of over 3.2 seconds of IMU data at 1000hz. Clients can
  * increase this buffer if they wish. voxl-imu-server uses this as its default.
  */
-#define IMU_RECOMMENDED_PIPE_SIZE	(128 * 1024)
+#define IMU_RECOMMENDED_PIPE_SIZE   (128 * 1024)
 
 
 /**
@@ -432,19 +432,19 @@ imu_data_t* pipe_validate_imu_data_t(char* data, int bytes, int* n_packets);
  */
 #define POINT_CLOUD_MAGIC_NUMBER (0x564F584C)
 
-#define POINT_CLOUD_FORMAT_FLOAT_XYZ		0	// 12-bytes per point, float, XYZ
-#define POINT_CLOUD_FORMAT_FLOAT_XYZC		1	// 16-bytes per point, float, XYZ followed by confidence float
-#define POINT_CLOUD_FORMAT_FLOAT_XYZRGB		2	// 15-bytes per point, float, XYZ followed by 8-bit RGB
-#define POINT_CLOUD_FORMAT_FLOAT_XYZCRGB	3	// 19-bytes per point, float, XYZ followed by confidence float and 8-bit RGB
-#define POINT_CLOUD_FORMAT_FLOAT_XY         4	//  8-bytes per point, float, XY
-#define POINT_CLOUD_FORMAT_FLOAT_XYC        5	// 12-bytes per point, float, XY  followed by confidence float
+#define POINT_CLOUD_FORMAT_FLOAT_XYZ        0   // 12-bytes per point, float, XYZ
+#define POINT_CLOUD_FORMAT_FLOAT_XYZC       1   // 16-bytes per point, float, XYZ followed by confidence float
+#define POINT_CLOUD_FORMAT_FLOAT_XYZRGB     2   // 15-bytes per point, float, XYZ followed by 8-bit RGB
+#define POINT_CLOUD_FORMAT_FLOAT_XYZCRGB    3   // 19-bytes per point, float, XYZ followed by confidence float and 8-bit RGB
+#define POINT_CLOUD_FORMAT_FLOAT_XY         4   //  8-bytes per point, float, XY
+#define POINT_CLOUD_FORMAT_FLOAT_XYC        5   // 12-bytes per point, float, XY  followed by confidence float
 
 
 typedef struct point_cloud_metadata_t{
-	uint32_t magic_number;		///< Unique 32-bit number used to signal the beginning of a packet while parsing a data stream.
-	int64_t  timestamp_ns;		///< timestamp in nanoseconds
-	uint32_t n_points;			///< number of points following the metadata struct
-	uint32_t format;			///< point cloud format
+    uint32_t magic_number;      ///< Unique 32-bit number used to signal the beginning of a packet while parsing a data stream.
+    int64_t  timestamp_ns;      ///< timestamp in nanoseconds
+    uint32_t n_points;          ///< number of points following the metadata struct
+    uint32_t format;            ///< point cloud format
 } __attribute__((packed)) point_cloud_metadata_t;
 
 
@@ -499,14 +499,14 @@ int pipe_point_cloud_meta_to_size_bytes(point_cloud_metadata_t meta);
  * the read buffer size allocated on the heap into which data from the pipe is
  * read.
  */
-#define MAVLINK_MESSAGE_T_RECOMMENDED_READ_BUF_SIZE	(sizeof(mavlink_message_t) * 56)
+#define MAVLINK_MESSAGE_T_RECOMMENDED_READ_BUF_SIZE (sizeof(mavlink_message_t) * 56)
 
 
 /**
  * We recommend mavlink servers use the typical 1M pipe size for mavlink which
  * can contain up to 3603 messages.
  */
-#define MAVLINK_MESSAGE_T_RECOMMENDED_PIPE_SIZE	(1024 * 1024)
+#define MAVLINK_MESSAGE_T_RECOMMENDED_PIPE_SIZE (1024 * 1024)
 
 
 /**
@@ -569,10 +569,10 @@ mavlink_message_t* pipe_validate_mavlink_message_t(char* data, int bytes, int* n
  * This packet is 44 bytes long
  */
 typedef struct pose_4dof_t{
-	uint32_t magic_number;	///< Unique 32-bit number used to signal the beginning of a packet while parsing a data stream.
-	int64_t timestamp_ns;	///< timestamp in apps-proc clock-monotonic
-	double p[3];			///< meters
-	double yaw;				///< radians, between +- PI
+    uint32_t magic_number;  ///< Unique 32-bit number used to signal the beginning of a packet while parsing a data stream.
+    int64_t timestamp_ns;   ///< timestamp in apps-proc clock-monotonic
+    double p[3];            ///< meters
+    double yaw;             ///< radians, between +- PI
 } __attribute__((packed)) pose_4dof_t;
 
 
@@ -587,7 +587,7 @@ typedef struct pose_4dof_t{
  * the read buffer size allocated on the heap into which data from the pipe is
  * read.
  */
-#define POSE_4DOF_RECOMMENDED_READ_BUF_SIZE	(sizeof(pose_4dof_t) * 23)
+#define POSE_4DOF_RECOMMENDED_READ_BUF_SIZE (sizeof(pose_4dof_t) * 23)
 
 
 /**
@@ -596,7 +596,7 @@ typedef struct pose_4dof_t{
  * increase this buffer if they wish.
  * 64K is also the Linux Kernel default pipe size.
  */
-#define POSE_4DOF_RECOMMENDED_PIPE_SIZE	(64 * 1024)
+#define POSE_4DOF_RECOMMENDED_PIPE_SIZE (64 * 1024)
 
 
 /**
@@ -653,12 +653,12 @@ pose_4dof_t* pipe_validate_pose_4dof_t(char* data, int bytes, int* n_packets);
  * Packet is 84 bytes long.
  */
 typedef struct pose_vel_6dof_t{
-	uint32_t magic_number;         ///< Unique 32-bit number used to signal the beginning of a packet while parsing a data stream.
-	int64_t timestamp_ns;          ///< Timestamp in clock_monotonic system time of the provided pose.
-	float T_child_wrt_parent[3];   ///< Translation of the body with respect to parent frame in meters.
-	float R_child_to_parent[3][3]; ///< Rotation matrix from body to parent frame.
-	float v_child_wrt_parent[3];   ///< Velocity of the body with respect to the parent frame.
-	float w_child_wrt_child[3];    ///< Angular velocity of the body about its X Y and Z axes respectively. Essentially filtered gyro values with internal biases applied.
+    uint32_t magic_number;         ///< Unique 32-bit number used to signal the beginning of a packet while parsing a data stream.
+    int64_t timestamp_ns;          ///< Timestamp in clock_monotonic system time of the provided pose.
+    float T_child_wrt_parent[3];   ///< Translation of the body with respect to parent frame in meters.
+    float R_child_to_parent[3][3]; ///< Rotation matrix from body to parent frame.
+    float v_child_wrt_parent[3];   ///< Velocity of the body with respect to the parent frame.
+    float w_child_wrt_child[3];    ///< Angular velocity of the body about its X Y and Z axes respectively. Essentially filtered gyro values with internal biases applied.
 } __attribute__((packed)) pose_vel_6dof_t;
 
 
@@ -673,7 +673,7 @@ typedef struct pose_vel_6dof_t{
  * the read buffer size allocated on the heap into which data from the pipe is
  * read.
  */
-#define POSE_6DOF_RECOMMENDED_READ_BUF_SIZE	(sizeof(pose_vel_6dof_t) * 24)
+#define POSE_6DOF_RECOMMENDED_READ_BUF_SIZE (sizeof(pose_vel_6dof_t) * 24)
 
 
 /**
@@ -682,7 +682,7 @@ typedef struct pose_vel_6dof_t{
  * increase this buffer if they wish.
  * 64K is also the Linux Kernel default pipe size.
  */
-#define POSE_6DOF_RECOMMENDED_PIPE_SIZE	(64 * 1024)
+#define POSE_6DOF_RECOMMENDED_PIPE_SIZE (64 * 1024)
 
 
 /**
@@ -844,39 +844,39 @@ pose_vel_6dof_t* pipe_validate_pose_vel_6dof_t(char* data, int bytes, int* n_pac
  * on the data pipe.
  *
  * totals 324 bytes
- * 
- * 
+ *
+ *
  *  covariance matrix entries defined as follows:
-	uint8 COVARIANCE_MATRIX_X_VARIANCE=0
-	uint8 COVARIANCE_MATRIX_Y_VARIANCE=6
-	uint8 COVARIANCE_MATRIX_Z_VARIANCE=11
-	uint8 COVARIANCE_MATRIX_ROLL_VARIANCE=15
-	uint8 COVARIANCE_MATRIX_PITCH_VARIANCE=18
-	uint8 COVARIANCE_MATRIX_YAW_VARIANCE=20
-	uint8 COVARIANCE_MATRIX_VX_VARIANCE=0
-	uint8 COVARIANCE_MATRIX_VY_VARIANCE=6
-	uint8 COVARIANCE_MATRIX_VZ_VARIANCE=11
-	uint8 COVARIANCE_MATRIX_ROLLRATE_VARIANCE=15
-	uint8 COVARIANCE_MATRIX_PITCHRATE_VARIANCE=18
-	uint8 COVARIANCE_MATRIX_YAWRATE_VARIANCE=20
+    uint8 COVARIANCE_MATRIX_X_VARIANCE=0
+    uint8 COVARIANCE_MATRIX_Y_VARIANCE=6
+    uint8 COVARIANCE_MATRIX_Z_VARIANCE=11
+    uint8 COVARIANCE_MATRIX_ROLL_VARIANCE=15
+    uint8 COVARIANCE_MATRIX_PITCH_VARIANCE=18
+    uint8 COVARIANCE_MATRIX_YAW_VARIANCE=20
+    uint8 COVARIANCE_MATRIX_VX_VARIANCE=0
+    uint8 COVARIANCE_MATRIX_VY_VARIANCE=6
+    uint8 COVARIANCE_MATRIX_VZ_VARIANCE=11
+    uint8 COVARIANCE_MATRIX_ROLLRATE_VARIANCE=15
+    uint8 COVARIANCE_MATRIX_PITCHRATE_VARIANCE=18
+    uint8 COVARIANCE_MATRIX_YAWRATE_VARIANCE=20
  */
 typedef struct vio_data_t{
-	uint32_t magic_number;         ///< Unique 32-bit number used to signal the beginning of a VIO packet while parsing a data stream.
-	int32_t quality;                 ///< Quality is be >0 in normal use with a larger number indicating higher quality. A positive quality does not guarantee the algorithm has initialized completely.
-	int64_t timestamp_ns;          ///< Timestamp in clock_monotonic system time of the provided pose.
-	float T_imu_wrt_vio[3];        ///< Translation of the IMU with respect to VIO frame in meters.
-	float R_imu_to_vio[3][3];      ///< Rotation matrix from IMU to VIO frame.
-	float pose_covariance[21];     ///<  Row-major representation of a 6x6 pose cross-covariance matrix upper right triangle (states: x, y, z, roll, pitch, yaw; first six entries are the first ROW, next five entries are the second ROW, etc.). If unknown, assign NaN value to first element in the array.*/
-	float vel_imu_wrt_vio[3];      ///< Velocity of the imu with respect to the VIO frame.
-	float velocity_covariance[21]; ///<  Row-major representation of a 6x6 velocity cross-covariance matrix upper right triangle (states: vx, vy, vz, rollspeed, pitchspeed, yawspeed; first six entries are the first ROW, next five entries are the second ROW, etc.). If unknown, assign NaN value to first element in the array.*/
-	float imu_angular_vel[3];      ///< Angular velocity of the IMU about its X Y and Z axes respectively. Essentially filtered gyro values with internal biases applied.
-	float gravity_vector[3];       ///< Estimation of the current gravity vector in VIO frame. Use this to estimate the rotation between VIO frame and a gravity-aligned VIO frame if desired.
-	float T_cam_wrt_imu[3];        ///< Location of the optical center of the camera with respect to the IMU.
-	float R_cam_to_imu[3][3];      ///< Rotation matrix from camera frame to IMU frame.
-	uint32_t error_code;           ///< bitmask that can indicate multiple errors. may still contain errors if state==VIO_STATE_OK
-	uint16_t n_feature_points;     ///< Number of optical feature points currently being tracked.
-	uint8_t state;                 ///< This is used to check the overall state of the algorithm. Can be VIO_STATE_FAILED, VIO_STATE_INITIALIZING, or VIO_STATE_OK.
-	uint8_t reserved;              ///< extra byte reserved for future use
+    uint32_t magic_number;         ///< Unique 32-bit number used to signal the beginning of a VIO packet while parsing a data stream.
+    int32_t quality;                 ///< Quality is be >0 in normal use with a larger number indicating higher quality. A positive quality does not guarantee the algorithm has initialized completely.
+    int64_t timestamp_ns;          ///< Timestamp in clock_monotonic system time of the provided pose.
+    float T_imu_wrt_vio[3];        ///< Translation of the IMU with respect to VIO frame in meters.
+    float R_imu_to_vio[3][3];      ///< Rotation matrix from IMU to VIO frame.
+    float pose_covariance[21];     ///<  Row-major representation of a 6x6 pose cross-covariance matrix upper right triangle (states: x, y, z, roll, pitch, yaw; first six entries are the first ROW, next five entries are the second ROW, etc.). If unknown, assign NaN value to first element in the array.*/
+    float vel_imu_wrt_vio[3];      ///< Velocity of the imu with respect to the VIO frame.
+    float velocity_covariance[21]; ///<  Row-major representation of a 6x6 velocity cross-covariance matrix upper right triangle (states: vx, vy, vz, rollspeed, pitchspeed, yawspeed; first six entries are the first ROW, next five entries are the second ROW, etc.). If unknown, assign NaN value to first element in the array.*/
+    float imu_angular_vel[3];      ///< Angular velocity of the IMU about its X Y and Z axes respectively. Essentially filtered gyro values with internal biases applied.
+    float gravity_vector[3];       ///< Estimation of the current gravity vector in VIO frame. Use this to estimate the rotation between VIO frame and a gravity-aligned VIO frame if desired.
+    float T_cam_wrt_imu[3];        ///< Location of the optical center of the camera with respect to the IMU.
+    float R_cam_to_imu[3][3];      ///< Rotation matrix from camera frame to IMU frame.
+    uint32_t error_code;           ///< bitmask that can indicate multiple errors. may still contain errors if state==VIO_STATE_OK
+    uint16_t n_feature_points;     ///< Number of optical feature points currently being tracked.
+    uint8_t state;                 ///< This is used to check the overall state of the algorithm. Can be VIO_STATE_FAILED, VIO_STATE_INITIALIZING, or VIO_STATE_OK.
+    uint8_t reserved;              ///< extra byte reserved for future use
 } __attribute__((packed)) vio_data_t;
 
 
@@ -891,7 +891,7 @@ typedef struct vio_data_t{
  * the read buffer size allocated on the heap into which data from the pipe is
  * read.
  */
-#define VIO_RECOMMENDED_READ_BUF_SIZE	(sizeof(vio_data_t) * 26)
+#define VIO_RECOMMENDED_READ_BUF_SIZE   (sizeof(vio_data_t) * 26)
 
 
 /**
@@ -900,7 +900,7 @@ typedef struct vio_data_t{
  * increase this buffer if they wish. voxl-qvio-server uses this as its default.
  * 64K is also the Linux Kernel default pipe size.
  */
-#define VIO_RECOMMENDED_PIPE_SIZE	(64 * 1024)
+#define VIO_RECOMMENDED_PIPE_SIZE   (64 * 1024)
 
 
 /**
@@ -935,20 +935,20 @@ vio_data_t* pipe_validate_vio_data_t(char* data, int bytes, int* n_packets);
 
 
 typedef enum vio_point_quality_t{
-	LOW,     ///< additional low-quality points collected for e.g. collision avoidance
-	MEDIUM,  ///< Points that are not "in state"
-	HIGH     ///< Points that are "in state"
+    LOW,     ///< additional low-quality points collected for e.g. collision avoidance
+    MEDIUM,  ///< Points that are not "in state"
+    HIGH     ///< Points that are "in state"
 } vio_point_quality_t;
 
 
 typedef struct vio_feature_t{
-	uint32_t  id;				///< unique ID for feature point
-	float pix_loc[2];			///< pixel location in the last frame
-	float tsf[3];				///< location of feature in vio frame (relative to init location)
-	float p_tsf[3][3];			///< covarience of feature location
-	float depth;				///< distance from camera to point
-	float depth_error_stddev; 	///< depth error in meters
-	vio_point_quality_t point_quality;
+    uint32_t  id;               ///< unique ID for feature point
+    float pix_loc[2];           ///< pixel location in the last frame
+    float tsf[3];               ///< location of feature in vio frame (relative to init location)
+    float p_tsf[3][3];          ///< covarience of feature location
+    float depth;                ///< distance from camera to point
+    float depth_error_stddev;   ///< depth error in meters
+    vio_point_quality_t point_quality;
 } vio_feature_t;
 
 
@@ -959,15 +959,15 @@ typedef struct vio_feature_t{
  * totals 5012 bytes
  */
 typedef struct ext_vio_data_t{
-	vio_data_t v;
-	int32_t last_cam_frame_id;
-	int64_t last_cam_timestamp_ns;
-	float imu_cam_time_shift_s;
-	float gravity_covariance[3][3];
-	float gyro_bias[3];
-	float accl_bias[3];
-	uint32_t n_total_features;   ///< total features, in-state and out-of-state listed in the following array
-	vio_feature_t features[VIO_MAX_REPORTED_FEATURES];
+    vio_data_t v;
+    int32_t last_cam_frame_id;
+    int64_t last_cam_timestamp_ns;
+    float imu_cam_time_shift_s;
+    float gravity_covariance[3][3];
+    float gyro_bias[3];
+    float accl_bias[3];
+    uint32_t n_total_features;   ///< total features, in-state and out-of-state listed in the following array
+    vio_feature_t features[VIO_MAX_REPORTED_FEATURES];
 }  __attribute__((packed)) ext_vio_data_t;
 
 
@@ -976,7 +976,7 @@ typedef struct ext_vio_data_t{
  * the read buffer size allocated on the heap into which data from the pipe is
  * read.
  */
-#define EXT_VIO_RECOMMENDED_READ_BUF_SIZE	(sizeof(ext_vio_data_t) * 10)
+#define EXT_VIO_RECOMMENDED_READ_BUF_SIZE   (sizeof(ext_vio_data_t) * 10)
 
 
 /**

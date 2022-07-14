@@ -31,15 +31,15 @@
  * POSSIBILITY OF SUCH DAMAGE.
  ******************************************************************************/
 
-#define _GNU_SOURCE		// for nftw
-#include <stdio.h>		// for fprintf
-#include <unistd.h>		// for read() & write()
-#include <fcntl.h>		// for O_WRONLY & O_RDONLY
-#include <limits.h>		// for PATH_MAX
+#define _GNU_SOURCE     // for nftw
+#include <stdio.h>      // for fprintf
+#include <unistd.h>     // for read() & write()
+#include <fcntl.h>      // for O_WRONLY & O_RDONLY
+#include <limits.h>     // for PATH_MAX
 #include <errno.h>
-#include <sys/stat.h>	// for mkdir
-#include <sys/types.h>	// for mode_t in mkdir
-#include <ftw.h>		// for file tree walk
+#include <sys/stat.h>   // for mkdir
+#include <sys/types.h>  // for mode_t in mkdir
+#include <ftw.h>        // for file tree walk
 #include <time.h>
 
 #include "misc.h"
@@ -68,31 +68,31 @@
  */
 int _mkdir_recursive(const char* dir)
 {
-	char tmp[PATH_MAX];
-	char* p = NULL;
+    char tmp[PATH_MAX];
+    char* p = NULL;
 
-	snprintf(tmp, sizeof(tmp),"%s",dir);
-	for(p = tmp + 1; *p!=0; p++){
-		if(*p == '/'){
-			*p = 0;
-			if(mkdir(tmp, S_IRWXU | S_IRWXG | S_IROTH | S_IXOTH) && errno!=EEXIST){
-				perror("ERROR calling mkdir");
-				printf("tried to make %s\n", tmp);
-				return -1;
-			}
-			*p = '/';
-		}
-	}
-	return 0;
+    snprintf(tmp, sizeof(tmp),"%s",dir);
+    for(p = tmp + 1; *p!=0; p++){
+        if(*p == '/'){
+            *p = 0;
+            if(mkdir(tmp, S_IRWXU | S_IRWXG | S_IROTH | S_IXOTH) && errno!=EEXIST){
+                perror("ERROR calling mkdir");
+                printf("tried to make %s\n", tmp);
+                return -1;
+            }
+            *p = '/';
+        }
+    }
+    return 0;
 }
 
 
 // only used by _remove_recursive
 static int _unlink_cb(const char *fpath, __attribute__((unused))const struct stat *sb, __attribute__((unused))int typeflag, __attribute__((unused))struct FTW *ftwbuf)
 {
-	int rv = remove(fpath);
-	if(rv) perror(fpath);
-	return rv;
+    int rv = remove(fpath);
+    if(rv) perror(fpath);
+    return rv;
 }
 
 
@@ -105,24 +105,24 @@ static int _unlink_cb(const char *fpath, __attribute__((unused))const struct sta
  */
 int _remove_recursive(const char *path)
 {
-	return nftw(path, _unlink_cb, 64, FTW_DEPTH | FTW_PHYS);
+    return nftw(path, _unlink_cb, 64, FTW_DEPTH | FTW_PHYS);
 }
 
 
 int _exists(char* path)
 {
-	// file exists
-	if(access(path, F_OK ) != -1 ) return 1;
-	// file doesn't exist
-	return 0;
+    // file exists
+    if(access(path, F_OK ) != -1 ) return 1;
+    // file doesn't exist
+    return 0;
 }
 
 int64_t _time_monotonic_ns(void)
 {
-	struct timespec ts;
-	if(clock_gettime(CLOCK_MONOTONIC, &ts)){
-		fprintf(stderr,"ERROR calling clock_gettime\n");
-		return -1;
-	}
-	return (int64_t)ts.tv_sec*1000000000 + (int64_t)ts.tv_nsec;
+    struct timespec ts;
+    if(clock_gettime(CLOCK_MONOTONIC, &ts)){
+        fprintf(stderr,"ERROR calling clock_gettime\n");
+        return -1;
+    }
+    return (int64_t)ts.tv_sec*1000000000 + (int64_t)ts.tv_nsec;
 }
