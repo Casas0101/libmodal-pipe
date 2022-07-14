@@ -78,6 +78,7 @@ typedef struct server_channel_t{
 	// in normal operation. Most are protected by a mutex. If you add anything
 	// here in the future, make sure it's cleanup up by _wipe_channel()!!
 	int			running;					///< set to 1 once a channel is running
+    int         claimed;                    ///< flag to indicate that the channel has been claimed, even if it is not yet running
 	char		base_dir[DIR_LEN];			///< string containing base directory for each channel
 	char		request_path[DIR_LEN+16];	///< string containing request pipe path for each channel
 	char		control_path[DIR_LEN+16];	///< string containing control pipe path for each channel
@@ -123,8 +124,16 @@ static server_channel_t c[N_CH];
 
 // each channel gets a mutex to protect from writing during init or cleanup
 static pthread_mutex_t mtx[N_CH];
+// One mutex to protect the claimed field of all channels
+static pthread_mutex_t claim_mtx;
 
-
+static void _safe_unclaim(int ch)
+{
+    pthread_mutex_lock(&claim_mtx);
+    c[ch].claimed = 0;
+    pthread_mutex_unlock(&claim_mtx);
+    return;
+}
 
 // dummy function to catch the USR1 signal
 static void _sigusr_cb(__attribute__((unused)) int sig)
@@ -316,6 +325,14 @@ int pipe_server_create(int ch, pipe_info_t info, int flags)
 		fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
 		return -1;
 	}
+
+    // claim the channel before we get to setting it up so nothing else will
+    // claim it in the mean time with pipe_client_get_next_available_channel()
+    pthread_mutex_lock(&claim_mtx);
+    int old_claim = c[ch].claimed;
+    c[ch].claimed = 1;
+    pthread_mutex_unlock(&claim_mtx);
+
 	if(c[ch].running){
 		fprintf(stderr, "ERROR in %s, channel %d already running\n", __FUNCTION__, ch);
 		return -1;
@@ -323,14 +340,17 @@ int pipe_server_create(int ch, pipe_info_t info, int flags)
 
 	// validate name
 	if(strlen(info.name)<=0){
+        if(!old_claim) _safe_unclaim(ch);
 		fprintf(stderr, "ERROR in %s, invalid pipe name: %s\n", __FUNCTION__, info.name);
 		return -1;
 	}
 	if(strstr(info.name, "/") != NULL){
+        if(!old_claim) _safe_unclaim(ch);
 		fprintf(stderr, "ERROR in %s, pipe name can't contain a '/'\n", __FUNCTION__);
 		return -1;
 	}
 	if(strstr(info.name, "unknown") != NULL){
+        if(!old_claim) _safe_unclaim(ch);
 		fprintf(stderr, "ERROR in %s, pipe name can't be 'unknown'\n", __FUNCTION__);
 		return -1;
 	}
@@ -379,6 +399,7 @@ int pipe_server_create(int ch, pipe_info_t info, int flags)
 	// check if directory is already being used by another channel
 	for(int i=0; i<N_CH; i++){
 		if(strcmp(dir, c[i].base_dir)==0){
+            if(!old_claim) _safe_unclaim(ch);
 			fprintf(stderr,"ERROR in %s, %s already in use by channel %d\n", __FUNCTION__, dir, i);
 			pthread_mutex_unlock(&mtx[ch]);
 			return -1;
@@ -406,6 +427,7 @@ int pipe_server_create(int ch, pipe_info_t info, int flags)
 		fprintf(stderr, "Error in %s making directory\n", __FUNCTION__);
 		_wipe_channel(ch);
 		pthread_mutex_unlock(&mtx[ch]);
+        if(!old_claim) _safe_unclaim(ch);
 		return -1;
 	}
 
@@ -415,6 +437,7 @@ int pipe_server_create(int ch, pipe_info_t info, int flags)
 		fprintf(stderr,"ERROR in %s, failed to construct json\n", __FUNCTION__);
 		_wipe_channel(ch);
 		pthread_mutex_unlock(&mtx[ch]);
+        if(!old_claim) _safe_unclaim(ch);
 		return -1;
 	}
 	strcpy(c[ch].info_path, dir);
@@ -432,6 +455,7 @@ int pipe_server_create(int ch, pipe_info_t info, int flags)
 			perror("Error in pipe_server_create calling mkfifo");
 			_wipe_channel(ch);
 			pthread_mutex_unlock(&mtx[ch]);
+            if(!old_claim) _safe_unclaim(ch);
 			return -1;
 		}
 	}
@@ -442,6 +466,7 @@ int pipe_server_create(int ch, pipe_info_t info, int flags)
 		perror("Error in pipe_server_create opening request path");
 		_wipe_channel(ch);
 		pthread_mutex_unlock(&mtx[ch]);
+        if(!old_claim) _safe_unclaim(ch);
 		return -1;
 	}
 
@@ -457,6 +482,7 @@ int pipe_server_create(int ch, pipe_info_t info, int flags)
 				perror("Error in pipe_server_create calling mkfifo");
 				_wipe_channel(ch);
 				pthread_mutex_unlock(&mtx[ch]);
+                if(!old_claim) _safe_unclaim(ch);
 				return -1;
 			}
 		}
@@ -467,6 +493,7 @@ int pipe_server_create(int ch, pipe_info_t info, int flags)
 			perror("Error in pipe_server_create opening control path");
 			_wipe_channel(ch);
 			pthread_mutex_unlock(&mtx[ch]);
+            if(!old_claim) _safe_unclaim(ch);
 			return -1;
 		}
 
@@ -482,6 +509,7 @@ int pipe_server_create(int ch, pipe_info_t info, int flags)
 			}
 			_wipe_channel(ch);
 			pthread_mutex_unlock(&mtx[ch]);
+            if(!old_claim) _safe_unclaim(ch);
 			return -1;
 		}
 	}
@@ -498,6 +526,7 @@ int pipe_server_create(int ch, pipe_info_t info, int flags)
 				perror("Error in pipe_server_create calling mkfifo");
 				_wipe_channel(ch);
 				pthread_mutex_unlock(&mtx[ch]);
+                if(!old_claim) _safe_unclaim(ch);
 				return -1;
 			}
 		}
@@ -522,14 +551,19 @@ int pipe_server_create(int ch, pipe_info_t info, int flags)
 
 int pipe_server_get_next_available_channel()
 {
-	for(int ch = 0; ch < N_CH; ch++){
+    int ret = PIPE_ERROR_OTHER;
 
-		if(!c[ch].running){
-			return ch;
-		}
-	}
+    pthread_mutex_lock(&claim_mtx);
+    for(int ch = 0; ch < N_CH; ch++){
+        if(!c[ch].claimed){
+            c[ch].claimed = 1;
+            ret = ch;
+            break;
+        }
+    }
+    pthread_mutex_unlock(&claim_mtx);
 
-	return PIPE_ERROR_OTHER;
+    return ret;
 }
 
 cJSON* pipe_server_get_info_json_ptr(int ch)
@@ -1253,16 +1287,12 @@ void pipe_server_close(int ch)
 	// send signal to request thread, this is just to make the blocking read quit
 	pthread_kill(c[ch].request_thread, SIGUSR1);
 
-	// android doesn't have pthread_timedjoin_np
-#ifdef __ANDROID__
-	errno = pthread_join(c[ch].request_thread, NULL);
-#else
 	// do a timed join, 1 second timeout
 	struct timespec thread_timeout;
 	clock_gettime(CLOCK_REALTIME, &thread_timeout);
 	thread_timeout.tv_sec += 1;
 	errno = pthread_timedjoin_np(c[ch].request_thread, NULL, &thread_timeout);
-#endif
+
 
 	if(errno==ETIMEDOUT){
 		fprintf(stderr, "WARNING, %s timed out joining request thread\n", __FUNCTION__);
@@ -1277,15 +1307,10 @@ void pipe_server_close(int ch)
 		// send signal to control thread, this is just to make the blocking read quit
 		pthread_kill(c[ch].control_thread, SIGUSR1);
 
-	// android doesn't have pthread_timedjoin_np
-#ifdef __ANDROID__
-		errno = pthread_join(c[ch].control_thread, NULL);
-#else
 		// do a timed join, 1 second timeout
 		clock_gettime(CLOCK_REALTIME, &thread_timeout);
 		thread_timeout.tv_sec += 1;
 		errno = pthread_timedjoin_np(c[ch].control_thread, NULL, &thread_timeout);
-#endif
 
 		if(errno==ETIMEDOUT){
 			fprintf(stderr, "WARNING, %s timed out joining request thread\n", __FUNCTION__);
@@ -1307,6 +1332,12 @@ void pipe_server_close(int ch)
 	// all done, wipe the channel's data struct back to 0 and release the mutex
 	_wipe_channel(ch);
 	pthread_mutex_unlock(&mtx[ch]);
+
+    // unclaim now we are done putting the channel back to a clean state
+    pthread_mutex_lock(&claim_mtx);
+    c[ch].claimed = 0;
+    pthread_mutex_unlock(&claim_mtx);
+
 	return;
 }
 

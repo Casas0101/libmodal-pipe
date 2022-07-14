@@ -734,7 +734,7 @@ int pipe_client_get_next_available_channel()
 {
 	int ret = PIPE_ERROR_OTHER;
 
-	pthread_mutex_unlock(&claim_mtx);
+	pthread_mutex_lock(&claim_mtx);
 	for(int ch = 0; ch < N_CH; ch++){
 		if(!c[ch].claimed){
 			c[ch].claimed = 1;
