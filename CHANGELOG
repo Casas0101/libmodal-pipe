@@ -1,3 +1,5 @@
+2.4.2
+    * add claiming functionality to servers
 2.4.1
     * debug print enabling is now server/client specific instead of global
 2.4.0
