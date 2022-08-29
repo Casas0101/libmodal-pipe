@@ -1,3 +1,5 @@
+2.4.3
+    * added int32_t cam_id field to vio_feature_t
 2.4.2
     * add claiming functionality to servers
 2.4.1

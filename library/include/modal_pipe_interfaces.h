@@ -943,6 +943,7 @@ typedef enum vio_point_quality_t{
 
 typedef struct vio_feature_t{
     uint32_t  id;               ///< unique ID for feature point
+    int32_t cam_id;             ///< ID of camera which the point was seen from (typically first)
     float pix_loc[2];           ///< pixel location in the last frame
     float tsf[3];               ///< location of feature in vio frame (relative to init location)
     float p_tsf[3][3];          ///< covarience of feature location
