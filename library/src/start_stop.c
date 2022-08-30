@@ -154,7 +154,7 @@ int kill_existing_process(const char* name, float timeout_s)
         return 0;
     }
 
-    printf("exising instance of %s found, attempting to stop it\n", name);
+    printf("existing instance of %s found, attempting to stop it\n", name);
 
     // process must be running, attempt a clean shutdown
     if(kill((pid_t)old_pid, SIGINT)==-1){
