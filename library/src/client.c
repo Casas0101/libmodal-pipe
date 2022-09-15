@@ -172,7 +172,17 @@ static int _read_helper(int ch, char* buf, int bytes_to_read)
     }
 
     // try a read
+    if(en_debug){
+        fprintf(stderr,"ch %2d trying to read %d bytes\n", ch, bytes_to_read);
+    }
+
+    errno = 0;
     bytes_read = read(c[ch].data_fd, buf, bytes_to_read);
+
+    if(en_debug){
+        printf("ch %2d read returned %d, errno: %d\n", ch, bytes_read, errno);
+    }
+
 
     // quickly check if running changed while we were reading
     if(!c[ch].running){
@@ -182,12 +192,18 @@ static int _read_helper(int ch, char* buf, int bytes_to_read)
         return -1;
     }
 
+    // TODO on VOXL1 errno used to be set when we returned from READ due to the
+    // FIFO being deleted by ther server, but this doesn't seem to be the case
+    // anymore so just check for no bytes read. Investigate why the behavior is
+    // different and make sure this is still robust on APQ8096
+    //if(bytes_read<=0 && errno){
+
     // do a little error handling
-    if(bytes_read<=0 && errno){
+    if(bytes_read<=0){
 
         // helpful print showing read() actually told us
         if(en_debug){
-            printf("read returned %d, errno: %d, server likely disconnected\n", bytes_read, errno);
+            fprintf(stderr, "ch %2d server likely disconnected\n", ch);
             perror("errno=");
         }
 
