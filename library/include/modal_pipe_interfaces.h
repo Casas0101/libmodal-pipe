@@ -957,7 +957,7 @@ typedef struct vio_feature_t{
  * This is the extended version of the vio_data_t struct, adding in extra debug fields
  * along with feature locations + quality.
  *
- * totals 5012 bytes
+ * totals 5268 bytes
  */
 typedef struct ext_vio_data_t{
     vio_data_t v;
