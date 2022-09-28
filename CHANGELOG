@@ -1,3 +1,5 @@
+2.5.0
+    * migrate to LGPL License
 2.4.4
     * more robust disconnect detection on QRB5165
 2.4.3
