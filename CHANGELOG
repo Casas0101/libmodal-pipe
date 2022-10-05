@@ -1,3 +1,5 @@
+2.5.1
+    * added in id and server_name fields to point_cloud_metadata_t
 2.5.0
     * migrate to LGPL License
 2.4.4

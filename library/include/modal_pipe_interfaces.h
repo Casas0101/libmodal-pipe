@@ -427,6 +427,9 @@ typedef struct point_cloud_metadata_t{
     int64_t  timestamp_ns;      ///< timestamp in nanoseconds
     uint32_t n_points;          ///< number of points following the metadata struct
     uint32_t format;            ///< point cloud format
+    uint32_t id;                ///< optional id, meaning is denoted by individual servers
+    char server_name[32];       ///< optional server name, to specify the source of this pointcloud
+    uint32_t reserved;          ///< reserved bytes
 } __attribute__((packed)) point_cloud_metadata_t;
 
 
