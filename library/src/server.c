@@ -31,19 +31,6 @@
 #include <modal_pipe_server.h>
 #include <modal_start_stop.h>
 #include "misc.h"
-#ifdef __ANDROID__
-#include <android/log.h>
-
-#define LOG_TAG "LIBMODAL_PIPE"
-#define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
-#define LOGW(...) __android_log_print(ANDROID_LOG_WARN, LOG_TAG, __VA_ARGS__)
-#define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
-#define ASSERT(cond, fmt, ...)                                \
-  if (!(cond)) {                                              \
-    __android_log_assert(#cond, LOG_TAG, fmt, ##__VA_ARGS__); \
-  }
-
-#endif // __ANDROID__
 
 // shorten these names to improve code readability
 #define N_CH        PIPE_SERVER_MAX_CHANNELS
@@ -59,20 +46,20 @@ typedef struct server_channel_t{
     // this first section are things that are manipulated by internal functions
     // in normal operation. Most are protected by a mutex. If you add anything
     // here in the future, make sure it's cleanup up by _wipe_channel()!!
-    int         running;                    ///< set to 1 once a channel is running
-    int         claimed;                    ///< flag to indicate that the channel has been claimed, even if it is not yet running
-    char        base_dir[DIR_LEN];          ///< string containing base directory for each channel
-    char        request_path[DIR_LEN+16];   ///< string containing request pipe path for each channel
-    char        control_path[DIR_LEN+16];   ///< string containing control pipe path for each channel
-    char        info_path[DIR_LEN+16];      ///< string containing info pipe path for each channel
-    int         request_fd;                 ///< one request pipe per channel, store fd here
-    int         control_fd;                 ///< one control pipe per channel, store fd here
-    pthread_t   request_thread;             ///< thread ID reading the request pipe
-    pthread_t   control_thread;             ///< thread ID reading the control pipe
-    int         control_thread_priority;    ///< 0-99
-    int         n_clients;                  ///< number of clients in any state
+    int         running;                            ///< set to 1 once a channel is running
+    int         claimed;                            ///< flag to indicate that the channel has been claimed, even if it is not yet running
+    char        base_dir[DIR_LEN];                  ///< string containing base directory for each channel
+    char        request_path[DIR_LEN+16];           ///< string containing request pipe path for each channel
+    char        control_path[DIR_LEN+16];           ///< string containing control pipe path for each channel
+    char        info_path[DIR_LEN+16];              ///< string containing info pipe path for each channel
+    int         request_fd;                         ///< one request pipe per channel, store fd here
+    int         control_fd;                         ///< one control pipe per channel, store fd here
+    pthread_t   request_thread;                     ///< thread ID reading the request pipe
+    pthread_t   control_thread;                     ///< thread ID reading the control pipe
+    int         control_thread_priority;            ///< 0-99
+    int         n_clients;                          ///< number of clients in any state
     char        client_names[N_CLIENT][NAME_LEN];   ///< store name of each client
-    int         flags;                      ///< copy of flags passed to server open function
+    int         flags;                              ///< copy of flags passed to server open function
 
     // normal writing and changing pipe size is protected on a per-client basis so
     // the server never gets hung up waiting for the main channel mutex
@@ -83,6 +70,11 @@ typedef struct server_channel_t{
 
     pipe_info_t info;
     cJSON*      info_json;
+
+    // Support for encoded image frames which require a header and then an I frame to be sent when a client connects
+    void *                  encode_header;                 ///< The header to be sent to each client when it connects
+    camera_image_metadata_t encode_header_meta;            ///< Metadata for the header
+    uint8_t                 accepting_p_frames[N_CLIENT];  ///< Keeps track of which clients are ready for p frames
 
     // everything below is set by the user as a configurable option before
     // creating the pipe. None of these things are wiped in _wipe_channel()
@@ -157,6 +149,12 @@ static void _wipe_channel(int ch)
 
         cJSON_Delete(c[ch].info_json);
         c[ch].info_json = NULL;
+    }
+
+    if(c[ch].encode_header){
+        free(c[ch].encode_header);
+        memset(&c[ch].encode_header_meta, 0, sizeof(camera_image_metadata_t));
+        memset(&c[ch].accepting_p_frames, 0, sizeof(c[ch].accepting_p_frames[0])*N_CLIENT);
     }
 
     // everything else in the struct can be left alone
@@ -693,11 +691,7 @@ int pipe_server_add_client(int ch, const char* name)
 
     // error check
     if(new_size < c[ch].info.size_bytes){
-#ifdef __ANDROID__
-        LOGE( "WARNING failed to set pipe size");
-#else
         perror("WARNING failed to set pipe size");
-#endif
         if(errno == EPERM){
             fprintf(stderr, "You may need to be root to make a pipe that big\n");
         }
@@ -712,6 +706,16 @@ int pipe_server_add_client(int ch, const char* name)
     // now se can safely let the user know a client has connected with their callback
     if(c[ch].connect_cb_func != NULL){
         c[ch].connect_cb_func(ch,new_client_id,c[ch].client_names[new_client_id],c[ch].connect_cb_context);
+    }
+
+    if(c[ch].encode_header) {
+        c[ch].accepting_p_frames[new_client_id] = 0;
+        // first try writing metadata
+        int ret = pipe_server_write_to_client(ch, new_client_id, (char*)&c[ch].encode_header_meta, sizeof(camera_image_metadata_t));
+        // only write the camera frame if the metadata succeeded
+        if(ret==0){
+            pipe_server_write_to_client(ch, new_client_id, c[ch].encode_header, c[ch].encode_header_meta.size_bytes);
+        }
     }
 
     return new_client_id;
@@ -794,11 +798,7 @@ int pipe_server_set_pipe_size(int ch, int client_id, int size_bytes)
 
     // error check
     if(new_size<size_bytes){
-#ifdef __ANDROID__
-        LOGE( "ERROR failed to set pipe size");
-#else
         perror("ERROR failed to set pipe size");
-#endif
         if(errno == EPERM){
             fprintf(stderr, "You may need to be root to make a pipe that big\n");
         }
@@ -1025,12 +1025,57 @@ int pipe_server_write_to_client(int ch, int client_id, const void* data, int byt
         if(c[ch].disconnect_cb_func!=NULL){
             c[ch].disconnect_cb_func(ch, client_id, c[ch].client_names[client_id], c[ch].disconnect_cb_context);
         }
+
+        // This client will need new headers if it's recieving encoded video, and this cariable is unused if not so just set it
+        c[ch].accepting_p_frames[client_id] = 0;
+
         // now the client is flagged as disconnected but we keep their name in
         // memory as a previously registered client, then we know if they reconnect
     }
 
     pthread_mutex_unlock(&c[ch].client_mtx[client_id]);
     return -1;
+}
+
+#define FRAME_TYPE_HEADER 0
+#define FRAME_TYPE_I      1
+#define FRAME_TYPE_P      2
+#define FRAME_TYPE_B      3
+
+static int _get_encoded_frame_type (camera_image_metadata_t meta, const void* data){
+
+    switch(meta.format){
+        case IMAGE_FORMAT_H264 :
+            switch (((uint8_t*)data)[4]) {
+                case 0x67 : //Header
+                    return FRAME_TYPE_HEADER;
+                case 0x65 : // I Frame
+                    return FRAME_TYPE_I;
+                case 0x41 : // P Frame
+                    return FRAME_TYPE_P;
+                default   : // TODO test to see what a b frame is
+                    fprintf(stderr, "Recieved frame of unknown type for H264\n");
+                    return -1;
+            }
+            break;
+        case IMAGE_FORMAT_H265 :
+            switch (((uint8_t*)data)[4]) {
+                case 0x40 : //Header
+                    return FRAME_TYPE_HEADER;
+                case 0x26 : // I Frame
+                    return FRAME_TYPE_I;
+                case 0x02 : // P Frame
+                    return FRAME_TYPE_P;
+                default   : // TODO test to see what a b frame is
+                    fprintf(stderr, "Recieved frame of unknown type for H265\n");
+                    return -1;
+            }
+            break;
+        default :
+            fprintf(stderr, "Frames that are not encoded will not have an encoded type\n");
+            return -1;
+    }
+
 }
 
 
@@ -1053,19 +1098,71 @@ int pipe_server_write_camera_frame(int ch, camera_image_metadata_t meta, const v
     // set the magic number so the user doesn't have to
     meta.magic_number = CAMERA_MAGIC_NUMBER;
 
-    // go through all clients, some may be disconnected, and that's okay.
-    for(int i=0; i<c[ch].n_clients; i++){
-        // first try writing metadata
-        int ret = pipe_server_write_to_client(ch, i, (char*)&meta, sizeof(camera_image_metadata_t));
-#ifdef __ANDROID__
-LOGI( "wrote meta %d %d", ret, meta.size_bytes );
-#endif
-        // only write the camera frame if the metadata succeeded
-        if(ret==0){
-            pipe_server_write_to_client(ch, i, data, meta.size_bytes);
-#ifdef __ANDROID__
-LOGI( "wrote %d bytes %d", meta.size_bytes, ret );
-#endif
+    // Encoded frames need to be sent in specific order, we'll handle this for the server
+    if(meta.format == IMAGE_FORMAT_H264 || meta.format == IMAGE_FORMAT_H265){
+
+        switch (_get_encoded_frame_type(meta, data)) {
+            case FRAME_TYPE_HEADER :
+                c[ch].encode_header = realloc(c[ch].encode_header, meta.size_bytes);
+                memcpy(c[ch].encode_header, data, meta.size_bytes);
+                c[ch].encode_header_meta = meta;
+
+                // go through all clients, some may be disconnected, and that's okay.
+                for(int i=0; i<c[ch].n_clients; i++){
+                    // first try writing metadata
+                    int ret = pipe_server_write_to_client(ch, i, (char*)&meta, sizeof(camera_image_metadata_t));
+                    // only write the data if the metadata succeeded
+                    if(ret==0){
+                        pipe_server_write_to_client(ch, i, data, meta.size_bytes);
+                    }
+                }
+                break;
+
+            case FRAME_TYPE_I:
+                // go through all clients, some may be disconnected, and that's okay.
+                for(int i=0; i<c[ch].n_clients; i++){
+                    // first try writing metadata
+                    int ret = pipe_server_write_to_client(ch, i, (char*)&meta, sizeof(camera_image_metadata_t));
+                    // only write the data if the metadata succeeded
+                    if(ret==0){
+                        pipe_server_write_to_client(ch, i, data, meta.size_bytes);
+
+                        // This client has now recieved an I frame so it can accept P frames
+                        c[ch].accepting_p_frames[i] = 1;
+                    }
+                }
+                break;
+
+            case FRAME_TYPE_P:
+            case FRAME_TYPE_B:
+                // go through all clients, some may be disconnected, and that's okay.
+                for(int i=0; i<c[ch].n_clients; i++){
+
+                    // Don't send p or b frames until the client has an I frame
+                    if(! c[ch].accepting_p_frames[i]) continue;
+
+                    // first try writing metadata
+                    int ret = pipe_server_write_to_client(ch, i, (char*)&meta, sizeof(camera_image_metadata_t));
+                    // only write the data if the metadata succeeded
+                    if(ret==0){
+                        pipe_server_write_to_client(ch, i, data, meta.size_bytes);
+                    }
+                }
+                break;
+
+            default :
+                return -1;
+        }
+
+    } else { //Normal frame format, just send the data
+        // go through all clients, some may be disconnected, and that's okay.
+        for(int i=0; i<c[ch].n_clients; i++){
+            // first try writing metadata
+            int ret = pipe_server_write_to_client(ch, i, (char*)&meta, sizeof(camera_image_metadata_t));
+            // only write the camera frame if the metadata succeeded
+            if(ret==0){
+                pipe_server_write_to_client(ch, i, data, meta.size_bytes);
+            }
         }
     }
     return 0;

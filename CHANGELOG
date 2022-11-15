@@ -1,3 +1,5 @@
+2.7.0
+    * add server state machine for robust encoded video output
 2.6.0
     * added in id and server_name fields to point_cloud_metadata_t
 2.5.0
