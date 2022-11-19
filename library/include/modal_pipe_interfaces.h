@@ -181,7 +181,7 @@ const char* pipe_tag_location_type_to_string(int i);
 #define IMAGE_FORMAT_STEREO_RGB     13  // 24-bits per pixel, two sequential images
 #define IMAGE_FORMAT_YUV422_UYVY    14  // YUV422 with alternate UYVY mapping scheme
 #define IMAGE_FORMAT_STEREO_NV12    15
-// NOTE: when updating this list, also update modal_image_format_name() in
+// NOTE: when updating this list, also update pipe_image_format_to_string() in
 // src/interfaces.c to print the new name
 
 /**
@@ -199,7 +199,7 @@ typedef struct camera_image_metadata_t
     int32_t  exposure_ns;   ///< exposure in microseconds
     int16_t  gain;          ///< ISO gain (100, 200, 400, etc..)
     int16_t  format;        ///< raw8, nv12, etc
-    int32_t  reserved;
+    int32_t  framerate;     ///< expected framerate
 } __attribute__((packed)) camera_image_metadata_t;
 
 
