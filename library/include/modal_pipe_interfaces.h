@@ -199,7 +199,8 @@ typedef struct camera_image_metadata_t
     int32_t  exposure_ns;   ///< exposure in microseconds
     int16_t  gain;          ///< ISO gain (100, 200, 400, etc..)
     int16_t  format;        ///< raw8, nv12, etc
-    int32_t  framerate;     ///< expected framerate
+    int16_t  framerate;     ///< expected framerate hz
+    int16_t  reserved;      ///< extra reserved bytes
 } __attribute__((packed)) camera_image_metadata_t;
 
 
