@@ -1054,7 +1054,7 @@ static int _get_encoded_frame_type (camera_image_metadata_t meta, const void* da
                 case 0x41 : // P Frame
                     return FRAME_TYPE_P;
                 default   : // TODO test to see what a b frame is
-                    fprintf(stderr, "Recieved frame of unknown type for H264\n");
+                    fprintf(stderr, "Recieved frame of unknown type for H264: 0x%x\n", ((uint8_t*)data)[4]);
                     return -1;
             }
             break;
@@ -1067,7 +1067,7 @@ static int _get_encoded_frame_type (camera_image_metadata_t meta, const void* da
                 case 0x02 : // P Frame
                     return FRAME_TYPE_P;
                 default   : // TODO test to see what a b frame is
-                    fprintf(stderr, "Recieved frame of unknown type for H265\n");
+                    fprintf(stderr, "Recieved frame of unknown type for H265: 0x%x\n", ((uint8_t*)data)[4]);
                     return -1;
             }
             break;
