@@ -16,6 +16,7 @@
 #define _GNU_SOURCE     // for pthread_timedjoin_np and possibly other things
 #include <stdio.h>      // for fprintf
 #include <stdlib.h>     // for fprintf
+#include <stdarg.h>     // for variadics
 #include <unistd.h>     // for read() & write()
 #include <errno.h>      // to check error in read() and write()
 #include <sys/ioctl.h>
@@ -958,6 +959,33 @@ int pipe_server_write(int ch, const void* data, int bytes)
     return 0;
 }
 
+int (pipe_server_write_list)(int ch, int numArgs, ...)
+{
+    if(ch<0 || ch>=N_CH){
+        fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
+        return -1;
+    }
+    if(numArgs % 2){
+        fprintf(stderr, "ERROR in %s, Must provide pairs of data/size to send\n", __FUNCTION__);
+        return -1;
+    }
+
+    va_list ap;
+
+    // go through all clients, some may be disconnected, and that's okay.
+    // We're resetting the args each time, inefficient but
+    for(int i=0; i<c[ch].n_clients; i++){
+        va_start(ap, numArgs);
+
+        for(int num = numArgs; num > 0; num -= 2) {
+            pipe_server_write_to_client(ch, i, va_arg(ap, const void*), va_arg(ap, int));
+        }
+
+        va_end(ap);
+    }
+
+    return 0;
+}
 
 int pipe_server_write_to_client(int ch, int client_id, const void* data, int bytes)
 {
