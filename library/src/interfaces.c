@@ -483,30 +483,60 @@ void pipe_print_vio_state(int s)
 }
 
 
-void pipe_print_vio_error(int e)
+void pipe_print_vio_error(uint32_t e)
 {
-    if(e & ERROR_CODE_COVARIANCE)     printf("COV_ERROR ");
-    if(e & ERROR_CODE_IMU_OOB)        printf("IMU_OOB ");
-    if(e & ERROR_CODE_IMU_BW)         printf("IMU_BW ");
-    if(e & ERROR_CODE_NOT_STATIONARY) printf("NOT_STATIONARY ");
-    if(e & ERROR_CODE_NO_FEATURES)    printf("NO_FEATURES ");
-    if(e & ERROR_CODE_CONSTRAINT)     printf("CONSTRAINT_ERROR ");
-    if(e & ERROR_CODE_FEATURE_ADD)    printf("FEATURE_ADD_ERROR ");
-    if(e & ERROR_CODE_VEL_INST_CERT)  printf("VEL_INST_CERT ");
-    if(e & ERROR_CODE_VEL_WINDOW_CERT)printf("VEL_WINDOW_CERT ");
-    if(e & ERROR_CODE_DROPPED_IMU)    printf("DROPPED_IMU ");
-    if(e & ERROR_CODE_BAD_CAM_CAL)    printf("BAD_CAM_CAL ");
-    if(e & ERROR_CODE_LOW_FEATURES)   printf("LOW_FEATURES ");
-    if(e & ERROR_CODE_DROPPED_CAM)    printf("DROPPED_CAM ");
-    if(e & ERROR_CODE_DROPPED_GPS_VEL)printf("DROPPED_GPS_VEL ");
-    if(e & ERROR_CODE_BAD_TIMESTAMP)  printf("BAD_TIMESTAMP ");
-    if(e & ERROR_CODE_IMU_MISSING)    printf("IMU_MISSING ");
-    if(e & ERROR_CODE_CAM_MISSING)    printf("CAM_MISSING ");
-    if(e & ERROR_CODE_CAM_BAD_RES)    printf("CAM_BAD_RES ");
-    if(e & ERROR_CODE_CAM_BAD_FORMAT) printf("CAM_BAD_FORMAT ");
-    if(e & ERROR_CODE_UNKNOWN)        printf("UNKNOWN_ERROR ");
-    if(e & ERROR_CODE_STALLED)        printf("STALLED ");
+    char str[256];
+
+    // shortcut for no error code
+    if(e==0) return;
+
+    if(pipe_construct_vio_error_string(e, str, 256)){
+        return;
+    }
+
+    printf("%s", str);
     return;
+}
+
+int pipe_construct_vio_error_string(uint32_t e, char* str, size_t buf_len)
+{
+    if(str==NULL){
+        fprintf(stderr, "ERROR in %s, received NULL pointer\n", __FUNCTION__);
+        return -1;
+    }
+    if(buf_len<20){
+        fprintf(stderr, "ERROR in %s, buffer length must be >=20, ideally 64 to 256\n", __FUNCTION__);
+        return -1;
+    }
+
+    // start with empty string
+    str[0]=0;
+
+    // shortcut for no error code
+    if(e==0) return 0;
+
+    if(e & ERROR_CODE_COVARIANCE)     strncat(str, "COV_ERROR ",        buf_len-strlen(str)-1);
+    if(e & ERROR_CODE_IMU_OOB)        strncat(str, "IMU_OOB ",          buf_len-strlen(str)-1);
+    if(e & ERROR_CODE_IMU_BW)         strncat(str, "IMU_BW ",           buf_len-strlen(str)-1);
+    if(e & ERROR_CODE_NOT_STATIONARY) strncat(str, "NOT_STATIONARY ",   buf_len-strlen(str)-1);
+    if(e & ERROR_CODE_NO_FEATURES)    strncat(str, "NO_FEATURES ",      buf_len-strlen(str)-1);
+    if(e & ERROR_CODE_CONSTRAINT)     strncat(str, "CONSTRAINT_ERROR ", buf_len-strlen(str)-1);
+    if(e & ERROR_CODE_FEATURE_ADD)    strncat(str, "FEATURE_ADD_ERROR ",buf_len-strlen(str)-1);
+    if(e & ERROR_CODE_VEL_INST_CERT)  strncat(str, "VEL_INST_CERT ",    buf_len-strlen(str)-1);
+    if(e & ERROR_CODE_VEL_WINDOW_CERT)strncat(str, "VEL_WINDOW_CERT ",  buf_len-strlen(str)-1);
+    if(e & ERROR_CODE_DROPPED_IMU)    strncat(str, "DROPPED_IMU ",      buf_len-strlen(str)-1);
+    if(e & ERROR_CODE_BAD_CAM_CAL)    strncat(str, "BAD_CAM_CAL ",      buf_len-strlen(str)-1);
+    if(e & ERROR_CODE_LOW_FEATURES)   strncat(str, "LOW_FEATURES ",     buf_len-strlen(str)-1);
+    if(e & ERROR_CODE_DROPPED_CAM)    strncat(str, "DROPPED_CAM ",      buf_len-strlen(str)-1);
+    if(e & ERROR_CODE_DROPPED_GPS_VEL)strncat(str, "DROPPED_GPS_VEL ",  buf_len-strlen(str)-1);
+    if(e & ERROR_CODE_BAD_TIMESTAMP)  strncat(str, "BAD_TIMESTAMP ",    buf_len-strlen(str)-1);
+    if(e & ERROR_CODE_IMU_MISSING)    strncat(str, "IMU_MISSING ",      buf_len-strlen(str)-1);
+    if(e & ERROR_CODE_CAM_MISSING)    strncat(str, "CAM_MISSING ",      buf_len-strlen(str)-1);
+    if(e & ERROR_CODE_CAM_BAD_RES)    strncat(str, "CAM_BAD_RES ",      buf_len-strlen(str)-1);
+    if(e & ERROR_CODE_CAM_BAD_FORMAT) strncat(str, "CAM_BAD_FORMAT ",   buf_len-strlen(str)-1);
+    if(e & ERROR_CODE_UNKNOWN)        strncat(str, "UNKNOWN_ERROR ",    buf_len-strlen(str)-1);
+    if(e & ERROR_CODE_STALLED)        strncat(str, "STALLED ",          buf_len-strlen(str)-1);
+    return 0;
 }
 
 

@@ -1007,7 +1007,26 @@ void pipe_print_vio_state(int s);
  *
  * @param[in]  e     error to print
  */
-void pipe_print_vio_error(int e);
+void pipe_print_vio_error(uint32_t e);
+
+
+/**
+ * @brief      populates a user-allocated buffer with a human-readable string
+ *             representing a provided VIO Error Code e.
+ *
+ *             e is a bitfield that may contain many errors, all of which will
+ *             be printed up to the specified length of the buffer. We suggest a
+ *             buffer length of about 256, but you can go above or below
+ *             depending on your application. We do not allow anything smaller
+ *             than 20 since that's pretty useless.
+ *
+ * @param[in]  e        VIO error code
+ * @param      str      user-allocated buffer
+ * @param[in]  buf_len  The buffer length (must be >= 20)
+ *
+ * @return     0 on success, -1 on failure
+ */
+int pipe_construct_vio_error_string(uint32_t e, char* str, size_t buf_len);
 
 
 #ifdef __cplusplus

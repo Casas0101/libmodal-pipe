@@ -1,3 +1,5 @@
+2.7.2
+    * new function pipe_construct_vio_error_string
 2.7.1
     * add pipe_server_write_list, writing arbitrary number of pointers of data
 2.7.0
