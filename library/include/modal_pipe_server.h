@@ -188,19 +188,23 @@ void pipe_server_close_all(void);
 int pipe_server_write(int ch, const void* data, int bytes);
 
 
-#define NUMARGS(...)  (sizeof((uint64_t[]){__VA_ARGS__})/sizeof(uint64_t))
-#define pipe_server_write_list(ch, ...) (pipe_server_write_list)(ch, NUMARGS(__VA_ARGS__), __VA_ARGS__)
-// #define pipe_server_write_image_list(ch, meta, ...) pipe_server_write_list(ch, &meta, sizeof(camera_image_metadata_t), __VA_ARGS__)
 /**
- * @brief      send data to all clients in one channel
+ * @brief      send data to all clients in one channel from multiple sources
+ * 
+ * This is meant to reduce waste from memcopying data from multiple sources
+ * into a single write. for example when writing a list of time synced images
+ * or YUV images from a source with a gap between Y and UV data.
  *
+ *  This will not write any data in the list unless there is space in the pipe
+ * for all data. That logic is done per-client
+ * 
  * @param[in]  ch     channel to send to
  * @param[in]  data   pointer to data to send
  * @param[in]  bytes  number of byes to send
  *
  * @return     0 on success, -1 on failure
  */
-int (pipe_server_write_list)(int ch, int numArgs, ...);
+int pipe_server_write_list(int ch, int numArgs, ...);
 
 
 /**

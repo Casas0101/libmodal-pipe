@@ -69,6 +69,10 @@ typedef struct server_channel_t{
     char        data_path[N_CLIENT][PATH_LEN];  ///< store path of each data pipe to check for duplicates
     int         client_state[N_CLIENT];         ///< keep track as clients connect and disconnect
 
+    // TODO disable clients being able to change this
+    int         actual_pipe_size[N_CLIENT];     ///< actual pipe size as reported by the kernel for that client's data pipe
+ 
+    // info as set by the user when creating the server pipe
     pipe_info_t info;
     cJSON*      info_json;
 
@@ -698,6 +702,9 @@ int pipe_server_add_client(int ch, const char* name)
         }
     }
 
+    // save real pipe size for this client
+    c[ch].actual_pipe_size[new_client_id] = new_size;
+
     // done manipulating the per-client fifo, unlock that mutex indicating it's ready to write to
     pthread_mutex_unlock(&c[ch].client_mtx[new_client_id]);
 
@@ -722,6 +729,19 @@ int pipe_server_add_client(int ch, const char* name)
     return new_client_id;
 }
 
+
+// internal version of the public pipe_server_bytes_in_pipe for use by the write
+// functions that have already locked the client mutex
+static int _pipe_server_bytes_in_pipe_nolock(int ch, int client_id)
+{
+    int n_bytes;
+    if(ioctl(c[ch].data_fd[client_id], FIONREAD, &n_bytes)){
+        return -1;
+    }
+    return n_bytes;
+}
+
+
 int pipe_server_bytes_in_pipe(int ch, int client_id)
 {
     if(ch<0 || ch>=N_CH){
@@ -738,7 +758,7 @@ int pipe_server_bytes_in_pipe(int ch, int client_id)
     }
 
     // lock mutex first
-    pthread_mutex_lock(&mtx[ch]);
+    pthread_mutex_lock(&c[ch].client_mtx[client_id]);
 
     // use ioctl to check
     int n_bytes;
@@ -749,7 +769,7 @@ int pipe_server_bytes_in_pipe(int ch, int client_id)
     }
 
     // done, unlock mutex
-    pthread_mutex_unlock(&mtx[ch]);
+    pthread_mutex_unlock(&c[ch].client_mtx[client_id]);
     return n_bytes;
 }
 
@@ -769,9 +789,9 @@ int pipe_server_get_pipe_size(int ch, int client_id)
         return -1;
     }
 
-    pthread_mutex_lock(&mtx[ch]);
+    pthread_mutex_lock(&c[ch].client_mtx[client_id]);
     int ret = fcntl(c[ch].data_fd[client_id], F_GETPIPE_SZ);
-    pthread_mutex_unlock(&mtx[ch]);
+    pthread_mutex_unlock(&c[ch].client_mtx[client_id]);
     return ret;
 }
 
@@ -942,71 +962,23 @@ int pipe_server_set_disconnect_cb(int ch, server_disconnect_cb* cb, void* contex
 }
 
 
-int pipe_server_write(int ch, const void* data, int bytes)
+
+// This has no protection for pipe overflow, needs to be wrapped by something that
+// does and also locks the mutex!!!! not a public function, internal only!
+static int _pipe_server_write_to_client_nolock(int ch, int client_id, const void* data, int bytes)
 {
-    if(ch<0 || ch>=N_CH){
-        fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
+    if(bytes<1){
+        fprintf(stderr, "ERROR in %s, bytes should be >=1\n", __FUNCTION__);
         return -1;
     }
-    if(bytes<=0){
-        fprintf(stderr, "ERROR in %s, bytes to send must be >=0\n", __FUNCTION__);
-        return -1;
-    }
-    // go through all clients, some may be disconnected, and that's okay.
-    for(int i=0; i<c[ch].n_clients; i++){
-        pipe_server_write_to_client(ch, i, data, bytes);
-    }
-    return 0;
-}
-
-int (pipe_server_write_list)(int ch, int numArgs, ...)
-{
-    if(ch<0 || ch>=N_CH){
-        fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
-        return -1;
-    }
-    if(numArgs % 2){
-        fprintf(stderr, "ERROR in %s, Must provide pairs of data/size to send\n", __FUNCTION__);
-        return -1;
-    }
-
-    va_list ap;
-
-    // go through all clients, some may be disconnected, and that's okay.
-    // We're resetting the args each time, inefficient but
-    for(int i=0; i<c[ch].n_clients; i++){
-        va_start(ap, numArgs);
-
-        for(int num = numArgs; num > 0; num -= 2) {
-            pipe_server_write_to_client(ch, i, va_arg(ap, const void*), va_arg(ap, int));
-        }
-
-        va_end(ap);
-    }
-
-    return 0;
-}
-
-int pipe_server_write_to_client(int ch, int client_id, const void* data, int bytes)
-{
-    // sanity checks
-    if(ch<0 || ch>=N_CH){
-        fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
-        return -1;
-    }
-    if(client_id<0 || client_id>=N_CLIENT){
-        fprintf(stderr, "ERROR in %s, client_id should be between 0 & %d\n", __FUNCTION__, N_CLIENT-1);
-        return -1;
-    }
-    if(c[ch].data_fd[client_id]<=0) return -1;
 
     // client has disconnected, nothing to write.
-    if(c[ch].client_state[client_id] == CLIENT_DISCONNECTED){
+    if((c[ch].client_state[client_id] == CLIENT_DISCONNECTED) || \
+        (c[ch].data_fd[client_id]<=0)){
         return -1;
     }
 
-    // try a write
-    pthread_mutex_lock(&c[ch].client_mtx[client_id]);
+    // try a write!
     int result = write(c[ch].data_fd[client_id], data, bytes);
 
     // optional debug prints
@@ -1020,14 +992,12 @@ int pipe_server_write_to_client(int ch, int client_id, const void* data, int byt
     if(result==bytes){
         // write was successfull! Flag the client as connected and return
         c[ch].client_state[client_id] = CLIENT_CONNECTED;
-        pthread_mutex_unlock(&c[ch].client_mtx[client_id]);
         return 0;
     }
 
     // partial write, possible if the pipe is full
     if(result>0){
         fprintf(stderr, "ERROR in %s, tried to write %d bytes but write returned %d\n", __FUNCTION__, bytes, result);
-        pthread_mutex_unlock(&c[ch].client_mtx[client_id]);
         return -1;
     }
 
@@ -1060,16 +1030,151 @@ int pipe_server_write_to_client(int ch, int client_id, const void* data, int byt
         // now the client is flagged as disconnected but we keep their name in
         // memory as a previously registered client, then we know if they reconnect
     }
-
-    pthread_mutex_unlock(&c[ch].client_mtx[client_id]);
     return -1;
 }
+
+
+int pipe_server_write_to_client(int ch, int client_id, const void* data, int bytes)
+{
+    // sanity checks
+    if(ch<0 || ch>=N_CH){
+        fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
+        return -1;
+    }
+    if(client_id<0 || client_id>=N_CLIENT){
+        fprintf(stderr, "ERROR in %s, client_id should be between 0 & %d\n", __FUNCTION__, N_CLIENT-1);
+        return -1;
+    }
+    if(bytes<1){
+        fprintf(stderr, "ERROR in %s, bytes should be >=1\n", __FUNCTION__);
+        return -1;
+    }
+    // client has disconnected, nothing to write.
+    if((c[ch].client_state[client_id] == CLIENT_DISCONNECTED) || \
+        (c[ch].data_fd[client_id]<=0)){
+        return -1;
+    }
+
+    // lock the client mutex so another thread doesn't try to write to the pipe
+    pthread_mutex_lock(&c[ch].client_mtx[client_id]);
+
+    // check there is enough space
+    // TODO this doesn't account for clients expanding the pipe themselves
+    // but we should probably move away from letting them do that anyway
+    int bytes_in_pipe = _pipe_server_bytes_in_pipe_nolock(ch, client_id);
+    if(bytes > (c[ch].actual_pipe_size[client_id]-bytes_in_pipe)){
+        if(en_debug){
+            fprintf(stderr, "WARNING, client %s pipe backed up\n", c[ch].client_names[client_id]);
+        }
+        pthread_mutex_unlock(&c[ch].client_mtx[client_id]);
+        return -1;
+    }
+
+    // do a nolock write while inside the mutex
+    int ret = _pipe_server_write_to_client_nolock(ch, client_id, data, bytes);
+
+    pthread_mutex_unlock(&c[ch].client_mtx[client_id]);
+    return ret;
+}
+
+
+int pipe_server_write(int ch, const void* data, int bytes)
+{
+    if(ch<0 || ch>=N_CH){
+        fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
+        return -1;
+    }
+    if(bytes<=0){
+        fprintf(stderr, "ERROR in %s, bytes to send must be >=0\n", __FUNCTION__);
+        return -1;
+    }
+    // go through all clients, some may be disconnected, and that's okay.
+    for(int i=0; i<c[ch].n_clients; i++){
+        // note, this call locks the client mutex!
+        pipe_server_write_to_client(ch, i, data, bytes);
+    }
+    return 0;
+}
+
+
+static int _pipe_server_write_list_client(int ch, int client_id, int total_bytes, int numArgs, va_list ap)
+{
+    // client has disconnected, nothing to write.
+    if((c[ch].client_state[client_id] == CLIENT_DISCONNECTED) || \
+        (c[ch].data_fd[client_id]<=0)){
+        return -1;
+    }
+
+    pthread_mutex_lock(&c[ch].client_mtx[client_id]);
+
+    // check there is enough space
+    // TODO this doesn't account for clients expanding the pipe themselves
+    // but we should probably move away from letting them do that anyway
+    int bytes_in_pipe = _pipe_server_bytes_in_pipe_nolock(ch, client_id);
+    if(total_bytes > (c[ch].actual_pipe_size[client_id]-bytes_in_pipe)){
+        if(en_debug){
+            fprintf(stderr, "WARNING, client %s pipe backed up\n", c[ch].client_names[client_id]);
+        }
+        pthread_mutex_unlock(&c[ch].client_mtx[client_id]);
+        return -1;
+    }
+
+    // write each chunk
+    int ret = 0;
+    for(int num = numArgs; num > 0; num -= 2) {
+        ret = _pipe_server_write_to_client_nolock(ch, client_id, va_arg(ap, const void*), va_arg(ap, int));
+        if(ret<0) break;
+    }
+
+    pthread_mutex_unlock(&c[ch].client_mtx[client_id]);
+
+    return ret;
+}
+
+
+int pipe_server_write_list(int ch, int numArgs, ...)
+{
+    if(ch<0 || ch>=N_CH){
+        fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
+        return -1;
+    }
+    if(numArgs % 2 || numArgs<=1){
+        fprintf(stderr, "ERROR in %s, Must provide pairs of data/size to send\n", __FUNCTION__);
+        return -1;
+    }
+
+    // count total bytes the user wants to write
+    int total_bytes = 0;
+    va_list ap;
+    va_start(ap, numArgs);
+    for(int num = numArgs; num > 0; num -= 2) {
+        va_arg(ap, void*); // discard the pointer argument
+        total_bytes += va_arg(ap, int);
+    }
+    va_end(ap);
+
+    // go through all clients, some may be disconnected, and that's okay.
+    // We're resetting the args each time, inefficient but
+    for(int client_id=0; client_id<c[ch].n_clients; client_id++){
+        va_start(ap, numArgs);
+        _pipe_server_write_list_client(ch, client_id, total_bytes, numArgs, ap);
+        va_end(ap);
+    }
+
+    return 0;
+}
+
+
+
 
 #define FRAME_TYPE_HEADER 0
 #define FRAME_TYPE_I      1
 #define FRAME_TYPE_P      2
 #define FRAME_TYPE_B      3
 
+/**
+ * Figure out if an h264/h265 frame is a header, I, P, or B frame
+ */
 static int _get_encoded_frame_type (camera_image_metadata_t meta, const void* data){
 
     switch(meta.format){
@@ -1135,20 +1240,15 @@ int pipe_server_write_camera_frame(int ch, camera_image_metadata_t meta, const v
                 memcpy(c[ch].encode_header, data, meta.size_bytes);
                 c[ch].encode_header_meta = meta;
 
-                // go through all clients, some may be disconnected, and that's okay.
-                for(int i=0; i<c[ch].n_clients; i++){
-                    // first try writing metadata
-                    int ret = pipe_server_write_to_client(ch, i, (char*)&meta, sizeof(camera_image_metadata_t));
-                    // only write the data if the metadata succeeded
-                    if(ret==0){
-                        pipe_server_write_to_client(ch, i, data, meta.size_bytes);
-                    }
-                }
+                pipe_server_write_list(ch, 4, &meta, sizeof(camera_image_metadata_t), data, meta.size_bytes);
                 break;
 
             case FRAME_TYPE_I:
-                // go through all clients, some may be disconnected, and that's okay.
+                // I frames are unique in that we need to record that a client
+                // actually received an I frame before sending P frames
                 for(int i=0; i<c[ch].n_clients; i++){
+
+                    // TODO CHECK PIPE CAPACITY HERE
                     // first try writing metadata
                     int ret = pipe_server_write_to_client(ch, i, (char*)&meta, sizeof(camera_image_metadata_t));
                     // only write the data if the metadata succeeded
@@ -1163,36 +1263,18 @@ int pipe_server_write_camera_frame(int ch, camera_image_metadata_t meta, const v
 
             case FRAME_TYPE_P:
             case FRAME_TYPE_B:
-                // go through all clients, some may be disconnected, and that's okay.
-                for(int i=0; i<c[ch].n_clients; i++){
-
-                    // Don't send p or b frames until the client has an I frame
-                    if(! c[ch].accepting_p_frames[i]) continue;
-
-                    // first try writing metadata
-                    int ret = pipe_server_write_to_client(ch, i, (char*)&meta, sizeof(camera_image_metadata_t));
-                    // only write the data if the metadata succeeded
-                    if(ret==0){
-                        pipe_server_write_to_client(ch, i, data, meta.size_bytes);
-                    }
-                }
+                pipe_server_write_list(ch, 4, &meta, sizeof(camera_image_metadata_t), data, meta.size_bytes);
                 break;
 
             default :
                 return -1;
         }
 
-    } else { //Normal frame format, just send the data
-        // go through all clients, some may be disconnected, and that's okay.
-        for(int i=0; i<c[ch].n_clients; i++){
-            // first try writing metadata
-            int ret = pipe_server_write_to_client(ch, i, (char*)&meta, sizeof(camera_image_metadata_t));
-            // only write the camera frame if the metadata succeeded
-            if(ret==0){
-                pipe_server_write_to_client(ch, i, data, meta.size_bytes);
-            }
-        }
     }
+    else{ //Normal frame format, just send the data
+       pipe_server_write_list(ch, 4, &meta, sizeof(camera_image_metadata_t), data, meta.size_bytes);
+    }
+
     return 0;
 }
 
@@ -1225,18 +1307,11 @@ int pipe_server_write_stereo_frame(int ch, camera_image_metadata_t meta, const v
     meta.magic_number = CAMERA_MAGIC_NUMBER;
 
     // go through all clients, some may be disconnected, and that's okay.
-    for(int i=0; i<c[ch].n_clients; i++){
-        // first try writing metadata
-        int ret = pipe_server_write_to_client(ch, i, (char*)&meta, sizeof(camera_image_metadata_t));
-        // only write the camera frame if the metadata succeeded
-        if(ret==0){
-            ret = pipe_server_write_to_client(ch, i, left, meta.size_bytes/2);
-        }
-        // only write the right camera frame if the left succeeded
-        if(ret==0){
-            ret = pipe_server_write_to_client(ch, i, right, meta.size_bytes/2);
-        }
-    }
+    pipe_server_write_list(ch, 6, \
+        &meta, sizeof(camera_image_metadata_t), \
+        left, meta.size_bytes/2, \
+        right, meta.size_bytes/2);
+
     return 0;
 }
 
@@ -1262,15 +1337,10 @@ int pipe_server_write_point_cloud(int ch, point_cloud_metadata_t meta, const voi
         return -1;
     }
 
-    // go through all clients, some may be disconnected, and that's okay.
-    for(int i=0; i<c[ch].n_clients; i++){
-        // first try writing metadata
-        int ret = pipe_server_write_to_client(ch, i, (char*)&meta, sizeof(point_cloud_metadata_t));
-        // only write the points if the metadata succeeded and more than 1 point is present
-        if(ret==0 && meta.n_points>0){
-            pipe_server_write_to_client(ch, i, (char*)data, size_bytes);
-        }
-    }
+    pipe_server_write_list(ch, 4, 
+        (char*)&meta, sizeof(point_cloud_metadata_t), \
+        (char*)data, size_bytes);
+
     return 0;
 }
 
