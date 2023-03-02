@@ -15,6 +15,7 @@
 
 
 #include <stdio.h>
+#include <string.h>
 #ifdef ENABLE_MAVLINK_SUPPORT // mavlink is optional, most clients won't use it
 // include mavlink BEFORE interfaces so we get the mavlink helper included
 #include <c_library_v2/common/mavlink.h>
