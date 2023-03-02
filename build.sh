@@ -33,6 +33,22 @@ print_usage(){
 }
 
 
+case "$2" in
+	"")
+		echo "building with default options"
+		;;
+	"nomav")
+		echo "building with no mavlink"
+		EXTRA_OPTS=""
+		;;
+	*)
+		echo "unknown option $2"
+		;;
+esac
+
+
+
+
 case "$1" in
 	apq8096)
 		## multi-arch library, build both 32 and 64 for apq8096
