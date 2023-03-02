@@ -412,6 +412,9 @@ static int _connect_to_server(int ch)
     return 0;
 }
 
+
+#include <termios.h>
+
 int pipe_client_flush(int ch)
 {
     // sanity checks
@@ -423,16 +426,26 @@ int pipe_client_flush(int ch)
         return PIPE_ERROR_NOT_CONNECTED;
     }
 
-    int bytes = pipe_client_bytes_in_pipe(ch);
-    if(bytes == 0) return 0;
+    // int bytes = pipe_client_bytes_in_pipe(ch);
+    // if(bytes == 0) return 0;
 
-    char *buf = (char *)malloc(bytes+1);
-    if(buf == NULL){
-        return PIPE_ERROR_OTHER;
+    // char *buf = (char *)malloc(bytes+1);
+    // if(buf == NULL){
+    //     return PIPE_ERROR_OTHER;
+    // }
+
+    // read(c[ch].data_fd, buf, bytes);
+    // free(buf);
+    //
+    //
+    printf("ioctl tcdrain\n");
+    //int ret = ioctl(c[ch].data_fd, TCFLSH, TCIFLUSH);
+    int ret = tcdrain(c[ch].data_fd);
+    if(ret){
+        perror("ERROR in pipe_client_flush");
+        return -1;
     }
 
-    read(c[ch].data_fd, buf, bytes);
-    free(buf);
     return 0;
 }
 

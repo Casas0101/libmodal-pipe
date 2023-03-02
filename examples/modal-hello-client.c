@@ -57,6 +57,11 @@ reading other sorts of MPA data such as camera and IMU data\n\
 static void _simple_cb(int ch, char* data, int bytes, __attribute__((unused)) void* context)
 {
 	printf("received %d bytes on channel %d: %s\n", bytes, ch, data);
+	sleep(4);
+	printf("bytes in pipe: %d\n", pipe_client_bytes_in_pipe(ch));
+	printf("flushing\n");
+	pipe_client_flush(ch);
+	printf("bytes in pipe: %d\n", pipe_client_bytes_in_pipe(ch));
 	return;
 }
 
