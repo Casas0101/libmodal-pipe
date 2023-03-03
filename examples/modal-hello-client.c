@@ -34,9 +34,10 @@ static int en_auto_reconnect = 0;	// set with --auto-reconnect arg
 
 
 
-
+static void _simple_cb(int ch, char* data, int bytes, __attribute__((unused)) void* context);
 
 // second thread stuff
+#include <stdlib.h>
 int en_only_most_recent = 1;
 pthread_t most_recent_callback_thread;
 char* most_recent_buffer[2];
@@ -44,7 +45,7 @@ int most_recent_buffer_size[2];
 int most_recent_buffer_bytes[2];
 pthread_cond_t most_recent_cond = PTHREAD_COND_INITIALIZER;
 pthread_mutex_t most_recent_mtx = PTHREAD_MUTEX_INITIALIZER;
-int buf_with_most_recent_data = -1; // start at -1 indidcating no data exists yet, otherwise it can be 0 or 1
+int buf_with_most_recent_data = 0;
 int buf_being_read = -1; // current index being read by user callback
 
 
@@ -59,8 +60,10 @@ static void _most_recent_mode_isr(int ch, char* data, int bytes, __attribute__((
 	// fill buffer 0 unless it's currently being read. Try to stick to using
 	// one buffer that may be able to stay in cache instead of needlessly
 	// copying to two buffers back and forth when the other thread is backed up.
-	int idx = 0;
-	if(buf_being_read==0) idx = 1;
+	int idx = buf_with_most_recent_data;
+	if(idx == buf_being_read) idx = (idx+1)%2;
+
+	printf("filling buf %d\n", idx);
 
 	// see if the buffer is big enough. Go up by double so we aren't constantly
 	// resizing this buffer if the packets grow a tiny bit
@@ -98,9 +101,11 @@ static void* _most_recent_callback_thread_func(void* context)
 {
 	int ch = (long)context;
 
+	printf("0\n");
+
 	// TODO replace with c[ch].running when integrating to client.c
 	//while(c[ch].running){
-	while(pipe_client_is_connected(ch)){
+	while(main_running){
 
 		// lock and wait for condition signal to say data is ready
 		pthread_mutex_lock(&most_recent_mtx);
@@ -109,7 +114,8 @@ static void* _most_recent_callback_thread_func(void* context)
 		// record what index we are supposed to read, and sanity check the value
 		int buf_in_use = buf_with_most_recent_data;
 		if(buf_in_use<0 || buf_in_use>1){
-			fprintf(stderr, "ERROR in %s, invalid buf_with_most_recent_data=%d\n", buf_in_use);
+			fprintf(stderr, "ERROR in %s, invalid buf_with_most_recent_data=%d\n",\
+													__FUNCTION__, buf_in_use);
 			pthread_mutex_unlock(&most_recent_mtx);
 			continue;
 		}
@@ -117,6 +123,8 @@ static void* _most_recent_callback_thread_func(void* context)
 		// flag that we have started reading it while in the mutex, then unlock
 		buf_being_read = buf_in_use;
 		pthread_mutex_unlock(&most_recent_mtx);
+
+		printf("reading buf %d\n", buf_being_read);
 
 		// let the user do their thing
 		// TODO read this funtion pointer and check it's not NULL when integrating
@@ -176,6 +184,8 @@ reading other sorts of MPA data such as camera and IMU data\n\
 static void _simple_cb(int ch, char* data, int bytes, __attribute__((unused)) void* context)
 {
 	printf("received %d bytes on channel %d: %s\n", bytes, ch, data);
+	printf("waiting\n");
+	sleep(2);
 	return;
 }
 
@@ -285,7 +295,7 @@ int main(int argc, char* argv[])
 
 	if(en_only_most_recent){
 		pipe_client_set_simple_helper_cb(0, _most_recent_mode_isr, NULL);
-		_setup_most_recent();
+		_setup_most_recent(0);
 	}
 	else{
 		pipe_client_set_simple_helper_cb(0, _simple_cb, NULL);
