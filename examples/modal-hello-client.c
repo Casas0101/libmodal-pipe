@@ -33,6 +33,125 @@ static int en_debug;
 static int en_auto_reconnect = 0;	// set with --auto-reconnect arg
 
 
+
+
+
+// second thread stuff
+int en_only_most_recent = 1;
+pthread_t most_recent_callback_thread;
+char* most_recent_buffer[2];
+int most_recent_buffer_size[2];
+int most_recent_buffer_bytes[2];
+pthread_cond_t most_recent_cond = PTHREAD_COND_INITIALIZER;
+pthread_mutex_t most_recent_mtx = PTHREAD_MUTEX_INITIALIZER;
+int buf_with_most_recent_data = -1; // start at -1 indidcating no data exists yet, otherwise it can be 0 or 1
+int buf_being_read = -1; // current index being read by user callback
+
+
+// This is the callback that replaces the usual "simple" "camera" or "point cloud" helper
+// and manages keeping buffers filled witht he most recent data and more importantly
+// keeping the pipes flushed so they don't back up
+static void _most_recent_mode_isr(int ch, char* data, int bytes, __attribute__((unused)) void* context)
+{
+	// first things first, lock the mutex
+	pthread_mutex_lock(&most_recent_mtx);
+
+	// fill buffer 0 unless it's currently being read. Try to stick to using
+	// one buffer that may be able to stay in cache instead of needlessly
+	// copying to two buffers back and forth when the other thread is backed up.
+	int idx = 0;
+	if(buf_being_read==0) idx = 1;
+
+	// see if the buffer is big enough. Go up by double so we aren't constantly
+	// resizing this buffer if the packets grow a tiny bit
+	if(most_recent_buffer_size[idx]<bytes){
+		int new_size = bytes*2;
+		most_recent_buffer[idx] = (char*)realloc(most_recent_buffer[idx], new_size);
+		if(most_recent_buffer[idx]==NULL){
+			perror("failed to realloc most recent buffer");
+			pthread_mutex_unlock(&most_recent_mtx);
+			return;
+		}
+		most_recent_buffer_size[idx] = new_size;
+	}
+
+	// copy data and flag that it is ready while inside the mutex lock
+	memcpy(most_recent_buffer[idx], data, bytes);
+	most_recent_buffer_bytes[idx] = bytes;
+	buf_with_most_recent_data = idx;
+
+	// finally signal the data is ready and unlock the mutex.
+	// This process should have been quick and not held up the other thread
+	// more importantly the other thread should not have held us up.
+	// quickly go back to keeping the pipe flushed
+	pthread_cond_signal(&most_recent_cond);
+	pthread_mutex_unlock(&most_recent_mtx);
+
+	return;
+}
+
+
+// This is the new second thread that waits for data to be ready and calls
+// the user callback when data is ready. The user callback is expected to be
+// slow and may block
+static void* _most_recent_callback_thread_func(void* context)
+{
+	int ch = (long)context;
+
+	// TODO replace with c[ch].running when integrating to client.c
+	//while(c[ch].running){
+	while(pipe_client_is_connected(ch)){
+
+		// lock and wait for condition signal to say data is ready
+		pthread_mutex_lock(&most_recent_mtx);
+		pthread_cond_wait(&most_recent_cond, &most_recent_mtx);
+
+		// record what index we are supposed to read, and sanity check the value
+		int buf_in_use = buf_with_most_recent_data;
+		if(buf_in_use<0 || buf_in_use>1){
+			fprintf(stderr, "ERROR in %s, invalid buf_with_most_recent_data=%d\n", buf_in_use);
+			pthread_mutex_unlock(&most_recent_mtx);
+			continue;
+		}
+
+		// flag that we have started reading it while in the mutex, then unlock
+		buf_being_read = buf_in_use;
+		pthread_mutex_unlock(&most_recent_mtx);
+
+		// let the user do their thing
+		// TODO read this funtion pointer and check it's not NULL when integrating
+		_simple_cb(ch, most_recent_buffer[buf_in_use], \
+								most_recent_buffer_bytes[buf_in_use], NULL);
+
+		// now that we are done, flag that we are done with the buffer
+		pthread_mutex_lock(&most_recent_mtx);
+		buf_being_read = -1;
+		pthread_mutex_unlock(&most_recent_mtx);
+	}
+
+	printf("Returning _most_recent_callback_thread\n");
+	return NULL;
+}
+
+
+static int _setup_most_recent(int ch)
+{
+	if(en_debug) printf("spawning second helper thread\n");
+
+	int ret = pipe_pthread_create(&most_recent_callback_thread,\
+			_most_recent_callback_thread_func, (void*)(long)ch, THREAD_PRIORITY_RT_HIGH);
+	//1 ms sleep to give the thread a chance to initialize before we return
+	usleep(1000);
+	return ret;
+}
+
+
+
+
+
+
+
+
 static void _print_usage(void)
 {
 	printf("\n\
@@ -161,9 +280,16 @@ int main(int argc, char* argv[])
 
 	// assign callabcks for data, connection, and disconnect. the "NULL" arg
 	// here can be an optional void* context pointer passed back to the callbacks
-	pipe_client_set_simple_helper_cb(0, _simple_cb, NULL);
 	pipe_client_set_connect_cb(0, _connect_cb, NULL);
 	pipe_client_set_disconnect_cb(0, _disconnect_cb, NULL);
+
+	if(en_only_most_recent){
+		pipe_client_set_simple_helper_cb(0, _most_recent_mode_isr, NULL);
+		_setup_most_recent();
+	}
+	else{
+		pipe_client_set_simple_helper_cb(0, _simple_cb, NULL);
+	}
 
 	// init connection to server. In auto-reconnect mode this will "succeed"
 	// even if the server is offline, but it will connect later on automatically
