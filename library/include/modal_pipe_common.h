@@ -57,6 +57,9 @@
 
 #define MODAL_PIPE_DEFAULT_PIPE_SIZE    (1024*1024) // 1Mb
 
+
+
+
 /**
  * information describing a pipe. Servers use this to create a new pipe in the
  * file system. The data is available in json format in the info file, e.g.

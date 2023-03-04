@@ -1097,7 +1097,7 @@ int pipe_server_write(int ch, const void* data, int bytes)
 }
 
 
-static int _pipe_server_write_list_client(int ch, int client_id, int total_bytes, int numArgs, va_list ap)
+static int _pipe_server_write_list_client(int ch, int client_id, int total_bytes, int nargs, va_list ap)
 {
     // client has disconnected, nothing to write.
     if((c[ch].client_state[client_id] == CLIENT_DISCONNECTED) || \
@@ -1121,7 +1121,7 @@ static int _pipe_server_write_list_client(int ch, int client_id, int total_bytes
 
     // write each chunk
     int ret = 0;
-    for(int num = numArgs; num > 0; num -= 2) {
+    for(int num = nargs; num > 0; num -= 2) {
         ret = _pipe_server_write_to_client_nolock(ch, client_id, va_arg(ap, const void*), va_arg(ap, int));
         if(ret<0) break;
     }
@@ -1132,34 +1132,57 @@ static int _pipe_server_write_list_client(int ch, int client_id, int total_bytes
 }
 
 
-int pipe_server_write_list(int ch, int numArgs, ...)
+int pipe_server_write_list(int nargs, ...)
 {
-    if(ch<0 || ch>=N_CH){
-        fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
-        return -1;
-    }
-    if(numArgs % 2 || numArgs<=1){
-        fprintf(stderr, "ERROR in %s, Must provide pairs of data/size to send\n", __FUNCTION__);
-        return -1;
-    }
-
-    // count total bytes the user wants to write
-    int total_bytes = 0;
+    printf("got %d args\n", nargs);
     va_list ap;
-    va_start(ap, numArgs);
-    for(int num = numArgs; num > 0; num -= 2) {
-        va_arg(ap, void*); // discard the pointer argument
-        total_bytes += va_arg(ap, int);
+    va_start(ap, nargs);
+    for(int i = 0; i<nargs; i+=1){
+        int val = va_arg(ap, int);
+        printf("arg %d = %d \n", i, val);
     }
     va_end(ap);
+    printf("done\n\n");
 
-    // go through all clients, some may be disconnected, and that's okay.
-    // We're resetting the args each time, inefficient but
-    for(int client_id=0; client_id<c[ch].n_clients; client_id++){
-        va_start(ap, numArgs);
-        _pipe_server_write_list_client(ch, client_id, total_bytes, numArgs, ap);
-        va_end(ap);
-    }
+
+
+    // if((nargs%2 != 1) || nargs<3){
+    //     fprintf(stderr, "ERROR in %s, Must provide a channel follwoed by pairs of data/size to send\n", __FUNCTION__);
+    //     fprintf(stderr, "received nargs = %d\n", nargs);
+    //     return -1;
+    // }
+
+    // // start going through arguments
+    // va_list ap;
+    // va_start(ap, nargs);
+
+    // // check channel
+    // int ch = va_arg(ap, int);
+    // printf("got channel %d\n", ch);
+    // if(ch<0 || ch>=N_CH){
+    //     fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
+    //     va_end(ap);
+    //     return -1;
+    // }
+
+    // // count total bytes the user wants to write
+    // int total_bytes = 0;
+    // for(int num = 1; num < nargs; num += 2) {
+    //     va_arg(ap, void*); // discard the pointer argument
+    //     int n = va_arg(ap, int);
+    //     total_bytes += n;
+    //     printf("adding %d to total bytes\n",n);
+    // }
+    // va_end(ap);
+
+    // // go through all clients, some may be disconnected, and that's okay.
+    // // We're resetting the args each time, inefficient but
+    // for(int client_id=0; client_id<c[ch].n_clients; client_id++){
+    //     va_start(ap, nargs);
+    //     printf("sending\n");
+    //     _pipe_server_write_list_client(ch, client_id, total_bytes, nargs, ap);
+    //     va_end(ap);
+    // }
 
     return 0;
 }

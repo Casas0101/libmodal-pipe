@@ -28,7 +28,7 @@
 #define SERVER_NAME	"modal-hello-server"
 #define HELLO_PIPE_NAME	"hello"
 #define HELLO_PIPE_LOCATION (MODAL_PIPE_DEFAULT_BASE_DIR HELLO_PIPE_NAME "/")
-#define CH			0 // arbitrarily use channel 0 for our one pipe
+#define CH			15 // arbitrarily use channel 0 for our one pipe
 
 // vars
 static int en_debug;
@@ -189,7 +189,8 @@ int main(int argc, char* argv[])
 
 	main_running=1; // this is an extern variable in start_stop.c
 	char str[32];
-	char len;
+	char str2[32];
+	char len,len2;
 	int i = 0;
 
 	printf("Init complete, entering main loop\n");
@@ -198,13 +199,17 @@ int main(int argc, char* argv[])
 		// make new string to send
 		len = sprintf(str,"hello%d", i);
 		i++;
+		len2 = sprintf(str,"hi%d", i);
+		i++;
 
 		// send to first channel
 		if(en_debug){
-			int n = pipe_server_get_num_clients(0);
+			int n = pipe_server_get_num_clients(CH);
 			printf("sending \"%s\" to %d connected clients\n", str, n);
 		}
-		pipe_server_write(0, str, len+1);
+		//pipe_server_write(CH, str, len+1);
+		//pipe_server_write_list(CH, str, len+1, str2, len2+1);
+		pipe_server_write_list(2,101,102);
 
 		// rough publish rate
 		usleep(1000000/frequency_hz);
