@@ -1,3 +1,5 @@
+2.8.1
+    * move away from variable argument lists for robustness and to avoid compiler warnings
 2.8.0
     * robustness improvements
     * don't write to a pipe unless there is space

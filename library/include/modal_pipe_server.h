@@ -189,22 +189,24 @@ int pipe_server_write(int ch, const void* data, int bytes);
 
 
 /**
- * @brief      send data to all clients in one channel from multiple sources
- * 
- * This is meant to reduce waste from memcopying data from multiple sources
- * into a single write. for example when writing a list of time synced images
- * or YUV images from a source with a gap between Y and UV data.
+ * @brief      send data from multiple buffers to all clients in one channel
  *
- *  This will not write any data in the list unless there is space in the pipe
- * for all data. That logic is done per-client
- * 
- * @param[in]  ch     channel to send to
- * @param[in]  data   pointer to data to send
- * @param[in]  bytes  number of byes to send
+ *             This is meant to reduce waste from memcopying data from multiple
+ *             sources into contiguous memory before writing. For example when
+ *             writing a list of time synced images or YUV images from a source
+ *             with a gap between Y and UV data.
+ *
+ *             This will not write any data in the list unless there is space in
+ *             the pipe for all data. That logic is done per-client.
+ *
+ * @param[in]  ch    channel to send to
+ * @param[in]  nbuf  number of buffers to read from
+ * @param      bufs  array of buffers
+ * @param      lens  array of number of bytes to read from each buffer
  *
  * @return     0 on success, -1 on failure
  */
-int pipe_server_write_list(int ch, int numArgs, ...);
+int pipe_server_write_list(int ch, int nbuf, const void** bufs, const size_t* lens);
 
 
 /**

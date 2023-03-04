@@ -995,7 +995,8 @@ static int _pipe_server_write_to_client_nolock(int ch, int client_id, const void
         return 0;
     }
 
-    // partial write, possible if the pipe is full
+    // partial write, possible if the pipe is full. Shouldn't happen anymore
+    // since we started checking pipe capacity before writing
     if(result>0){
         fprintf(stderr, "ERROR in %s, tried to write %d bytes but write returned %d\n", __FUNCTION__, bytes, result);
         return -1;
@@ -1097,7 +1098,8 @@ int pipe_server_write(int ch, const void* data, int bytes)
 }
 
 
-static int _pipe_server_write_list_client(int ch, int client_id, int total_bytes, int numArgs, va_list ap)
+static int _pipe_server_write_list_client(int ch, int client_id, size_t total_bytes,\
+                                 int nbuf, const void** bufs, const size_t* lens)
 {
     // client has disconnected, nothing to write.
     if((c[ch].client_state[client_id] == CLIENT_DISCONNECTED) || \
@@ -1111,7 +1113,7 @@ static int _pipe_server_write_list_client(int ch, int client_id, int total_bytes
     // TODO this doesn't account for clients expanding the pipe themselves
     // but we should probably move away from letting them do that anyway
     int bytes_in_pipe = _pipe_server_bytes_in_pipe_nolock(ch, client_id);
-    if(total_bytes > (c[ch].actual_pipe_size[client_id]-bytes_in_pipe)){
+    if((int)total_bytes > (c[ch].actual_pipe_size[client_id]-bytes_in_pipe)){
         if(en_debug){
             fprintf(stderr, "WARNING, client %s pipe backed up\n", c[ch].client_names[client_id]);
         }
@@ -1121,8 +1123,8 @@ static int _pipe_server_write_list_client(int ch, int client_id, int total_bytes
 
     // write each chunk
     int ret = 0;
-    for(int num = numArgs; num > 0; num -= 2) {
-        ret = _pipe_server_write_to_client_nolock(ch, client_id, va_arg(ap, const void*), va_arg(ap, int));
+    for(int i=0; i<nbuf; i++) {
+        ret = _pipe_server_write_to_client_nolock(ch, client_id, bufs[i], lens[i]);
         if(ret<0) break;
     }
 
@@ -1132,33 +1134,39 @@ static int _pipe_server_write_list_client(int ch, int client_id, int total_bytes
 }
 
 
-int pipe_server_write_list(int ch, int numArgs, ...)
+int pipe_server_write_list(int ch, int nbuf, const void** bufs, const size_t* lens)
 {
     if(ch<0 || ch>=N_CH){
         fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
         return -1;
     }
-    if(numArgs % 2 || numArgs<=1){
-        fprintf(stderr, "ERROR in %s, Must provide pairs of data/size to send\n", __FUNCTION__);
+    if(nbuf<1){
+        fprintf(stderr, "ERROR in %s, at least 1 buffer and length to send\n", __FUNCTION__);
+        return -1;
+    }
+    if(bufs==NULL || lens==NULL){
+        fprintf(stderr, "ERROR in %s, received NULL pointer\n", __FUNCTION__);
         return -1;
     }
 
     // count total bytes the user wants to write
-    int total_bytes = 0;
-    va_list ap;
-    va_start(ap, numArgs);
-    for(int num = numArgs; num > 0; num -= 2) {
-        va_arg(ap, void*); // discard the pointer argument
-        total_bytes += va_arg(ap, int);
+    size_t total_bytes = 0;
+    for(int i=0; i<nbuf; i++){
+        total_bytes += lens[i];
+        if(bufs[i]==NULL){
+            fprintf(stderr, "ERROR in %s, received NULL pointer\n", __FUNCTION__);
+            return -1;
+        }
+        if(lens[i]<1){
+            fprintf(stderr, "ERROR in %s, each buffer should have >=1 bytes to transfer\n", __FUNCTION__);
+            return -1;
+        }
     }
-    va_end(ap);
 
     // go through all clients, some may be disconnected, and that's okay.
     // We're resetting the args each time, inefficient but
     for(int client_id=0; client_id<c[ch].n_clients; client_id++){
-        va_start(ap, numArgs);
-        _pipe_server_write_list_client(ch, client_id, total_bytes, numArgs, ap);
-        va_end(ap);
+        _pipe_server_write_list_client(ch, client_id, total_bytes, nbuf, bufs, lens);
     }
 
     return 0;
@@ -1234,48 +1242,41 @@ int pipe_server_write_camera_frame(int ch, camera_image_metadata_t meta, const v
     // Encoded frames need to be sent in specific order, we'll handle this for the server
     if(meta.format == IMAGE_FORMAT_H264 || meta.format == IMAGE_FORMAT_H265){
 
-        switch (_get_encoded_frame_type(meta, data)) {
-            case FRAME_TYPE_HEADER :
-                c[ch].encode_header = realloc(c[ch].encode_header, meta.size_bytes);
-                memcpy(c[ch].encode_header, data, meta.size_bytes);
-                c[ch].encode_header_meta = meta;
+        int frame_type = _get_encoded_frame_type(meta, data);
 
-                pipe_server_write_list(ch, 4, &meta, sizeof(camera_image_metadata_t), data, meta.size_bytes);
-                break;
-
-            case FRAME_TYPE_I:
-                // I frames are unique in that we need to record that a client
-                // actually received an I frame before sending P frames
-                for(int i=0; i<c[ch].n_clients; i++){
-
-                    // TODO CHECK PIPE CAPACITY HERE
-                    // first try writing metadata
-                    int ret = pipe_server_write_to_client(ch, i, (char*)&meta, sizeof(camera_image_metadata_t));
-                    // only write the data if the metadata succeeded
-                    if(ret==0){
-                        pipe_server_write_to_client(ch, i, data, meta.size_bytes);
-
-                        // This client has now recieved an I frame so it can accept P frames
-                        c[ch].accepting_p_frames[i] = 1;
-                    }
-                }
-                break;
-
-            case FRAME_TYPE_P:
-            case FRAME_TYPE_B:
-                pipe_server_write_list(ch, 4, &meta, sizeof(camera_image_metadata_t), data, meta.size_bytes);
-                break;
-
-            default :
-                return -1;
+        // if we got a header, save it for when a client connects
+        if(frame_type == FRAME_TYPE_HEADER){
+            c[ch].encode_header = realloc(c[ch].encode_header, meta.size_bytes);
+            memcpy(c[ch].encode_header, data, meta.size_bytes);
+            c[ch].encode_header_meta = meta;
         }
 
-    }
-    else{ //Normal frame format, just send the data
-       pipe_server_write_list(ch, 4, &meta, sizeof(camera_image_metadata_t), data, meta.size_bytes);
+        // I frames are unique in that we need to record that a client
+        // actually received an I frame before sending P frames
+        else if(frame_type == FRAME_TYPE_I){
+
+            for(int i=0; i<c[ch].n_clients; i++){
+
+                // TODO CHECK PIPE CAPACITY HERE
+                // first try writing metadata
+                int ret = pipe_server_write_to_client(ch, i, (char*)&meta, sizeof(camera_image_metadata_t));
+                // only write the data if the metadata succeeded
+                if(ret==0){
+                    pipe_server_write_to_client(ch, i, data, meta.size_bytes);
+
+                    // This client has now recieved an I frame so it can accept P frames
+                    c[ch].accepting_p_frames[i] = 1;
+                }
+            }
+            // alrady wrote to those clients, can return now
+            return 0;
+        }
     }
 
-    return 0;
+    // normal operation, write metadata and frame in one go
+    const void* bufs[] = {&meta, data};
+    size_t lens[] = {sizeof(camera_image_metadata_t), meta.size_bytes};
+    return pipe_server_write_list(ch, 2, bufs, lens);
 }
 
 
@@ -1306,13 +1307,10 @@ int pipe_server_write_stereo_frame(int ch, camera_image_metadata_t meta, const v
     // set the magic number so the user doesn't have to
     meta.magic_number = CAMERA_MAGIC_NUMBER;
 
-    // go through all clients, some may be disconnected, and that's okay.
-    pipe_server_write_list(ch, 6, \
-        &meta, sizeof(camera_image_metadata_t), \
-        left, meta.size_bytes/2, \
-        right, meta.size_bytes/2);
-
-    return 0;
+     // normal operation, write metadata and frame in one go
+    const void* bufs[] = {&meta, left, right};
+    size_t lens[] = {sizeof(camera_image_metadata_t), meta.size_bytes/2, meta.size_bytes/2};
+    return pipe_server_write_list(ch, 3, bufs, lens);
 }
 
 
@@ -1337,11 +1335,10 @@ int pipe_server_write_point_cloud(int ch, point_cloud_metadata_t meta, const voi
         return -1;
     }
 
-    pipe_server_write_list(ch, 4, 
-        (char*)&meta, sizeof(point_cloud_metadata_t), \
-        (char*)data, size_bytes);
-
-    return 0;
+    // normal operation, write metadata and frame in one go
+    const void* bufs[] = {&meta, data};
+    size_t lens[] = {sizeof(point_cloud_metadata_t), size_bytes};
+    return pipe_server_write_list(ch, 2, bufs, lens);
 }
 
 
