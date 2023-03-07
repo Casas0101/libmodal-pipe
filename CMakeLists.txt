@@ -1,8 +1,19 @@
 cmake_minimum_required(VERSION 3.3)
-project(libmodal_pipe)
 
 
 set(LIBNAME modal_pipe)
+
+## Read version number from VERSION.txt
+file(READ "VERSION.txt" file_contents)
+string(REGEX MATCH "([0-9]\.[0-9]\.[0-9])" version ${file_contents} )
+message("Building version: ${version}")
+
+project(libmodal_pipe VERSION ${version})
+
+add_definitions(-DPIPE_VERSION_MAJOR=${PROJECT_VERSION_MAJOR})
+add_definitions(-DPIPE_VERSION_MINOR=${PROJECT_VERSION_MINOR})
+add_definitions(-DPIPE_VERSION_PATCH=${PROJECT_VERSION_PATCH})
+
 
 # James' standard list of cmake flags
 set(CMAKE_C_FLAGS "-std=gnu99 -Wall -Wextra -Wuninitialized \

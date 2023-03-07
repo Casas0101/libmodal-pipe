@@ -25,6 +25,43 @@
 #include "misc.h"
 
 
+#if !defined(PIPE_VERSION_MAJOR) || !defined(PIPE_VERSION_MINOR) || !defined(PIPE_VERSION_PATCH)
+#error "cmake should define PIPE_VERSION variables from VERSION.txt"
+#endif
+
+#define PIPE_VERSION_HEX  ((PIPE_VERSION_MAJOR << 16) | \
+                          (PIPE_VERSION_MINOR <<  8) | \
+                          (PIPE_VERSION_PATCH))
+
+
+#define PIPE_STRINGIFY(v) PIPE_STRINGIFY_HELPER(v)
+#define PIPE_STRINGIFY_HELPER(v) #v
+
+#define PIPE_VERSION_STRING PIPE_STRINGIFY(PIPE_VERSION_MAJOR) "." \
+                            PIPE_STRINGIFY(PIPE_VERSION_MINOR) "." \
+                            PIPE_STRINGIFY(PIPE_VERSION_PATCH)
+
+
+unsigned int pipe_version(void)
+{
+    return PIPE_VERSION_HEX;
+}
+
+
+const char* pipe_version_string(void)
+{
+    return PIPE_VERSION_STRING;
+}
+
+
+void pipe_version_print(void)
+{
+    printf(PIPE_VERSION_STRING);
+    return;
+}
+
+
+
 void pipe_print_error(int e)
 {
     if(e == PIPE_ERROR_SERVER_NOT_AVAILABLE){

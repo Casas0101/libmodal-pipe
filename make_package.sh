@@ -85,10 +85,9 @@ done
 ################################################################################
 # variables
 ################################################################################
-VERSION=$(cat pkg/control/control | grep "Version" | cut -d' ' -f 2)
+##VERSION=$(cat pkg/control/control | grep "Version" | cut -d' ' -f 2)
+VERSION=$(cat VERSION.txt | grep -oP "[0-9]\.[0-9]\.[0-9]")
 PACKAGE=$(cat pkg/control/control | grep "Package" | cut -d' ' -f 2)
-IPK_NAME=${PACKAGE}_${VERSION}.ipk
-
 
 DATA_DIR=pkg/data
 CONTROL_DIR=pkg/control
@@ -175,17 +174,30 @@ fi
 # make an IPK
 ################################################################################
 
+
+set_version()
+{
+	echo Setting version in $1 to $VERSION
+	sed -E -i "/^Version:/c\Version: ${VERSION}" $1
+}
+
+
 if $MAKE_IPK; then
 	echo "starting building IPK package"
+	IPK_NAME=${PACKAGE}_${VERSION}.ipk
 
 	## make a folder dedicated to IPK building and make the required version file
 	mkdir $IPK_DIR
 	echo "2.0" > $IPK_DIR/debian-binary
 
 	## add tar archives of data and control for the IPK package
-	cd $CONTROL_DIR/
-	tar --create --gzip -f ../../$IPK_DIR/control.tar.gz *
+	cp -R $CONTROL_DIR/ $IPK_DIR
+	set_version $IPK_DIR/control/control
+	cd $IPK_DIR
+	tar --create --gzip -f ./control.tar.gz *
 	cd ../../
+	rm -r $IPK_DIR/control/
+
 	cd $DATA_DIR/
 	tar --create --gzip -f ../../$IPK_DIR/data.tar.gz *
 	cd ../../
@@ -215,6 +227,9 @@ if $MAKE_DEB; then
 	## copy the control stuff in
 	cp -rf $CONTROL_DIR/ $DEB_DIR/DEBIAN
 	cp -rf $DATA_DIR/*   $DEB_DIR
+
+	## set version from VERSION.txt in the new copied control file
+	set_version $DEB_DIR/DEBIAN/control
 
 	## update version with timestamp if enabled
 	if $USETIMESTAMP; then

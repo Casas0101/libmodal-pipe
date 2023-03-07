@@ -1,0 +1,5 @@
+## Set library verison here.
+## cmake reads this to set the library version in the binary
+## make_package.sh reads this to set the package name
+## Don't forget to update the CHANGELOG!!!
+2.8.2

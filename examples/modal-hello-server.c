@@ -132,6 +132,9 @@ int main(int argc, char* argv[])
 	// check for options
 	if(_parse_opts(argc, argv)) return -1;
 
+	// print the library version
+	printf("Using libmodal-pipe version: %s\n", pipe_version_string());
+
 ////////////////////////////////////////////////////////////////////////////////
 // gracefully handle an existing instance of the process and associated PID file
 ////////////////////////////////////////////////////////////////////////////////

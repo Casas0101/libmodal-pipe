@@ -20,6 +20,37 @@
 
 
 /**
+ * @brief      get an integer representation of the library version
+ *
+ * 8 bits are used for each component, with the patch number stored in the 8
+ * least significant bits. E.g. for version 1.2.3 this would be 0x010203.
+ *
+ * @return     integer representation of the library version
+ */
+unsigned int pipe_version(void);
+
+
+/**
+ * @brief      gets a string representation of the current library version.
+ *
+ * @return     const char* string
+ */
+const char* pipe_version_string(void);
+
+
+/**
+ * @brief      prints a string representation of the current library version to
+ * stdout with no trailing newline character.
+ */
+void pipe_version_print(void);
+
+
+
+
+
+
+
+/**
  * This is the recommended location for pipes to be created. It is not enforced
  * or used anywhere in this library, it's just where we recommend putting pipes
  * for consistency. For example, the imu server would make two channels with two
