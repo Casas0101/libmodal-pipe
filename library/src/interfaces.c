@@ -285,13 +285,16 @@ mavlink_message_t* pipe_validate_mavlink_message_t(char* data, int bytes, int* n
 
     // check if any packets failed the magic number check
     int i, n_failed = 0;
+    int failed_magic = 0;
     for(i=0;i<n_packets_tmp;i++){
-        if(new_ptr[i].magic != MAVLINK_STX){
+        if(new_ptr[i].magic != MAVLINK_STX && new_ptr[i].magic != MAVLINK_STX_MAVLINK1){
             n_failed++;
+            failed_magic = new_ptr[i].magic;
         }
     }
     if(n_failed>0){
         fprintf(stderr, "ERROR validating mavlink_message_t data received through pipe: %d of %d packets failed\n", n_failed, n_packets_tmp);
+        fprintf(stderr, "last magic number received was %d, expected MAVLINK_STX=%d\n", failed_magic, MAVLINK_STX);
         return NULL;
     }
 
