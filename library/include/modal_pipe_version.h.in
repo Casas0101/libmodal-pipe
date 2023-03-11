@@ -24,12 +24,13 @@
 #define PIPE_VERSION_MINOR ${PROJECT_VERSION_MINOR}
 #define PIPE_VERSION_PATCH ${PROJECT_VERSION_PATCH}
 
-
+// numerical representation of the version for comparison
 #define PIPE_VERSION_HEX  ((PIPE_VERSION_MAJOR << 16) | \
                           (PIPE_VERSION_MINOR <<  8) | \
                           (PIPE_VERSION_PATCH))
 
 
+// macro to create a printable string representation of the version
 #define PIPE_STRINGIFY(v) PIPE_STRINGIFY_HELPER(v)
 #define PIPE_STRINGIFY_HELPER(v) #v
 
