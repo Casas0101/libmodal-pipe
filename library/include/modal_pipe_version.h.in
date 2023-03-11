@@ -1,0 +1,41 @@
+/*******************************************************************************
+ * Copyright 2023 ModalAI Inc.
+ *
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 3 of the License, or (at your option) any later version.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ ******************************************************************************/
+
+
+/**
+ * This header auto-configured by cmake from VERSION.txt
+ */
+
+#ifndef MODAL_PIPE_VERSION_H
+#define MODAL_PIPE_VERSION_H
+
+#define PIPE_VERSION_MAJOR ${PROJECT_VERSION_MAJOR}
+#define PIPE_VERSION_MINOR ${PROJECT_VERSION_MINOR}
+#define PIPE_VERSION_PATCH ${PROJECT_VERSION_PATCH}
+
+
+#define PIPE_VERSION_HEX  ((PIPE_VERSION_MAJOR << 16) | \
+                          (PIPE_VERSION_MINOR <<  8) | \
+                          (PIPE_VERSION_PATCH))
+
+
+#define PIPE_STRINGIFY(v) PIPE_STRINGIFY_HELPER(v)
+#define PIPE_STRINGIFY_HELPER(v) #v
+
+#define PIPE_VERSION_STRING PIPE_STRINGIFY(PIPE_VERSION_MAJOR) "." \
+                            PIPE_STRINGIFY(PIPE_VERSION_MINOR) "." \
+                            PIPE_STRINGIFY(PIPE_VERSION_PATCH)
+
+#endif // MODAL_PIPE_VERSION_H
+

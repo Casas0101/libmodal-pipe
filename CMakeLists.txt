@@ -10,9 +10,12 @@ message("Building version: ${version}")
 
 project(libmodal_pipe VERSION ${version})
 
-add_definitions(-DPIPE_VERSION_MAJOR=${PROJECT_VERSION_MAJOR})
-add_definitions(-DPIPE_VERSION_MINOR=${PROJECT_VERSION_MINOR})
-add_definitions(-DPIPE_VERSION_PATCH=${PROJECT_VERSION_PATCH})
+## configure the pipe_version.h file
+configure_file(library/include/modal_pipe_version.h.in library/modal_pipe_version.h)
+
+# add_definitions(-DPIPE_VERSION_MAJOR=${PROJECT_VERSION_MAJOR})
+# add_definitions(-DPIPE_VERSION_MINOR=${PROJECT_VERSION_MINOR})
+# add_definitions(-DPIPE_VERSION_PATCH=${PROJECT_VERSION_PATCH})
 
 
 # James' standard list of cmake flags

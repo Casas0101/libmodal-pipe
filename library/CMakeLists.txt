@@ -11,11 +11,14 @@ else()
 endif()
 
 
-target_include_directories(${LIBNAME} PUBLIC include )
-target_include_directories(${LIBNAME} PUBLIC .) # for mavlink folder
+target_include_directories(${LIBNAME} PUBLIC include)
+
+# add our auto-generated version.h header
+target_include_directories(${LIBNAME} PUBLIC ${CMAKE_CURRENT_BINARY_DIR})
+
 
 # make the include directory public for install
-file(GLOB LIB_HEADERS include/*.h)
+file(GLOB LIB_HEADERS include/*.h ${CMAKE_CURRENT_BINARY_DIR}/modal_pipe_version.h)
 set_target_properties(${LIBNAME} PROPERTIES PUBLIC_HEADER "${LIB_HEADERS}")
 
 # make sure everything is installed where we want

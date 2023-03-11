@@ -26,6 +26,7 @@
 #include <modal_pipe_server.h>
 #include <modal_pipe_sink.h>
 #include <modal_start_stop.h>
+#include <modal_pipe_version.h>
 
 #endif // MODAL_PIPE_H
 

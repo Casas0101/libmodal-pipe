@@ -21,25 +21,9 @@
 #include <unistd.h>
 #include <signal.h>
 
+#include <modal_pipe_version.h>
 #include <modal_pipe_common.h>
 #include "misc.h"
-
-
-#if !defined(PIPE_VERSION_MAJOR) || !defined(PIPE_VERSION_MINOR) || !defined(PIPE_VERSION_PATCH)
-#error "cmake should define PIPE_VERSION variables from VERSION.txt"
-#endif
-
-#define PIPE_VERSION_HEX  ((PIPE_VERSION_MAJOR << 16) | \
-                          (PIPE_VERSION_MINOR <<  8) | \
-                          (PIPE_VERSION_PATCH))
-
-
-#define PIPE_STRINGIFY(v) PIPE_STRINGIFY_HELPER(v)
-#define PIPE_STRINGIFY_HELPER(v) #v
-
-#define PIPE_VERSION_STRING PIPE_STRINGIFY(PIPE_VERSION_MAJOR) "." \
-                            PIPE_STRINGIFY(PIPE_VERSION_MINOR) "." \
-                            PIPE_STRINGIFY(PIPE_VERSION_PATCH)
 
 
 unsigned int pipe_version(void)
