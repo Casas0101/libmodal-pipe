@@ -1251,6 +1251,27 @@ int pipe_server_write_camera_frame(int ch, camera_image_metadata_t meta, const v
             c[ch].encode_header_meta = meta;
         }
 
+        // p frames can only be written to clients that already have a header and I frame
+        else if(frame_type == FRAME_TYPE_P){
+
+            // now just write to each client
+            for(int i=0; i<c[ch].n_clients; i++){
+
+                // skip clients that aren't accepting p frames yet
+                if(!c[ch].accepting_p_frames[i]) continue;
+
+                // TODO CHECK PIPE CAPACITY HERE
+                // first try writing metadata
+                int ret = pipe_server_write_to_client(ch, i, (char*)&meta, sizeof(camera_image_metadata_t));
+                // only write the data if the metadata succeeded
+                if(ret==0){
+                    pipe_server_write_to_client(ch, i, data, meta.size_bytes);
+                }
+            }
+            // already wrote to those clients, can return now
+            return 0;
+        }
+
         // I frames are unique in that we need to record that a client
         // actually received an I frame before sending P frames
         else if(frame_type == FRAME_TYPE_I){
@@ -1268,7 +1289,7 @@ int pipe_server_write_camera_frame(int ch, camera_image_metadata_t meta, const v
                     c[ch].accepting_p_frames[i] = 1;
                 }
             }
-            // alrady wrote to those clients, can return now
+            // already wrote to those clients, can return now
             return 0;
         }
     }

@@ -1,3 +1,5 @@
+2.8.3
+    * make sure h264 clients get an I frame before any p frames
 2.8.2
     * allow old mavlink 1 packets through the mavlink helper checks
 2.8.1
