@@ -998,7 +998,11 @@ static int _pipe_server_write_to_client_nolock(int ch, int client_id, const void
     // partial write, possible if the pipe is full. Shouldn't happen anymore
     // since we started checking pipe capacity before writing
     if(result>0){
-        fprintf(stderr, "ERROR in %s, tried to write %d bytes but write returned %d\n", __FUNCTION__, bytes, result);
+        fprintf(stderr, "WARNING PIPE FULL tried to write %d bytes but write returned %d\n",\
+                                bytes, result);
+        fprintf(stderr, "Likely client %s on pipe %s is struggling\n", \
+                                c[ch].client_names[client_id], c[ch].base_dir);
+
         return -1;
     }
 

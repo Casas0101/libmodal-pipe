@@ -1,3 +1,5 @@
+2.8.4
+    * more helpful print when pipes get backed up
 2.8.3
     * make sure h264 clients get an I frame before any p frames
 2.8.2
