@@ -672,7 +672,10 @@ int pipe_server_add_client(int ch, const char* name)
         pthread_mutex_unlock(&mtx[ch]);
         return -1;
     }
-    if(en_debug) printf("new fifo took %d tries (%dms) to open\n", i, i*open_sleep_us/1000);
+    if(en_debug){
+        printf("new fifo took %d tries (%dms) to open\n", i, i*open_sleep_us/1000);
+        printf("default pipe size: %d\n", fcntl(fd, F_GETPIPE_SZ));  
+    } 
 
     // if this is a new client (not reconnecting) set up new id and name
     if(new_client_id<0){
@@ -701,6 +704,23 @@ int pipe_server_add_client(int ch, const char* name)
             fprintf(stderr, "You may need to be root to make a pipe that big\n");
         }
     }
+    if(en_debug) printf("pipe %d size achieved: %d requested: %d\n", ch, new_size, c[ch].info.size_bytes);
+
+    // 1048576 or 1MB is a common limit
+    // To find max pipe size, cat /proc/sys/fs/pipe-max-size
+    if( new_size < 1048576 ){
+        errno = 0;
+        new_size = fcntl(fd, F_SETPIPE_SZ, 1048576);
+        if(en_debug) printf("pipe %d size achieved: %d requested: %d\n", ch, new_size, c[ch].info.size_bytes);
+    }
+
+    // On some systems, a failure in F_SETPIPE_SZ can result in pipe size of 0
+    if( new_size <= 0 ){
+        printf( "***\nPIPE NOT CREATED!!\n***\n");
+        printf("pipe %d size achieved: %d requested: %d\n", ch, new_size, c[ch].info.size_bytes);
+        return -1;
+    }
+
 
     // save real pipe size for this client
     c[ch].actual_pipe_size[new_client_id] = new_size;
@@ -1069,7 +1089,7 @@ int pipe_server_write_to_client(int ch, int client_id, const void* data, int byt
     int bytes_in_pipe = _pipe_server_bytes_in_pipe_nolock(ch, client_id);
     if(bytes > (c[ch].actual_pipe_size[client_id]-bytes_in_pipe)){
         if(en_debug){
-            fprintf(stderr, "WARNING, client %s pipe backed up\n", c[ch].client_names[client_id]);
+            fprintf(stderr, "WARNING, client %s pipe backed up (in pipe %d)\n", c[ch].client_names[client_id], bytes_in_pipe);
         }
         pthread_mutex_unlock(&c[ch].client_mtx[client_id]);
         return -1;
@@ -1119,7 +1139,7 @@ static int _pipe_server_write_list_client(int ch, int client_id, size_t total_by
     int bytes_in_pipe = _pipe_server_bytes_in_pipe_nolock(ch, client_id);
     if((int)total_bytes > (c[ch].actual_pipe_size[client_id]-bytes_in_pipe)){
         if(en_debug){
-            fprintf(stderr, "WARNING, client %s pipe backed up\n", c[ch].client_names[client_id]);
+            fprintf(stderr, "WARNING, client %s pipe backed up (in pipe %d)\n", c[ch].client_names[client_id], bytes_in_pipe);
         }
         pthread_mutex_unlock(&c[ch].client_mtx[client_id]);
         return -1;
@@ -1170,7 +1190,11 @@ int pipe_server_write_list(int ch, int nbuf, const void** bufs, const size_t* le
     // go through all clients, some may be disconnected, and that's okay.
     // We're resetting the args each time, inefficient but
     for(int client_id=0; client_id<c[ch].n_clients; client_id++){
-        _pipe_server_write_list_client(ch, client_id, total_bytes, nbuf, bufs, lens);
+        printf( "server.c %d id: %d\n", __LINE__, client_id);
+        int rc = _pipe_server_write_list_client(ch, client_id, total_bytes, nbuf, bufs, lens);
+        if( rc < 0 ){
+            printf( "server.c %d Error writing pipe data rc: %d\n", __LINE__, rc);
+        }
     }
 
     return 0;
