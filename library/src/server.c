@@ -1190,9 +1190,8 @@ int pipe_server_write_list(int ch, int nbuf, const void** bufs, const size_t* le
     // go through all clients, some may be disconnected, and that's okay.
     // We're resetting the args each time, inefficient but
     for(int client_id=0; client_id<c[ch].n_clients; client_id++){
-        printf( "server.c %d id: %d\n", __LINE__, client_id);
         int rc = _pipe_server_write_list_client(ch, client_id, total_bytes, nbuf, bufs, lens);
-        if( rc < 0 ){
+        if( rc < 0 && en_debug ){
             printf( "server.c %d Error writing pipe data rc: %d\n", __LINE__, rc);
         }
     }
