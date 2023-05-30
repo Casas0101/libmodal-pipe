@@ -697,20 +697,34 @@ int pipe_server_add_client(int ch, const char* name)
     errno = 0;
     int new_size = fcntl(fd, F_SETPIPE_SZ, c[ch].info.size_bytes);
 
-    // error check
+    // error check if the pipe size is not as expected
     if(new_size < c[ch].info.size_bytes){
         perror("WARNING failed to set pipe size");
         if(errno == EPERM){
             fprintf(stderr, "You may need to be root to make a pipe that big\n");
         }
-    }
-    if(en_debug) printf("pipe %d size achieved: %d requested: %d\n", ch, new_size, c[ch].info.size_bytes);
 
-    // 1048576 or 1MB is a common limit
-    // To find max pipe size, cat /proc/sys/fs/pipe-max-size
-    if( new_size < 1048576 ){
+        // see why this happened, system might not support this large of a pipe
+        char buf[24];
+        int fd, system_max = 0;
+
+        // read in what the system claims is its limit
+        fd = open("/proc/sys/fs/pipe-max-size", O_RDONLY);
+        if(fd>0){
+            if(read(fd, buf, sizeof(buf))<1){
+                perror("WARNING failed to read /proc/sys/fs/pipe-max-size");
+                close(fd);
+            }
+            sscanf(buf, "%d", &system_max);
+            close(fd);
+        }
+
+        // set new default to the system max size
+        if(system_max>0) c[ch].info.size_bytes = system_max;
+        else c[ch].info.size_bytes = 1024*1024; // 1m is common
+
         errno = 0;
-        new_size = fcntl(fd, F_SETPIPE_SZ, 1048576);
+        new_size = fcntl(fd, F_SETPIPE_SZ, c[ch].info.size_bytes);
         if(en_debug) printf("pipe %d size achieved: %d requested: %d\n", ch, new_size, c[ch].info.size_bytes);
     }
 
