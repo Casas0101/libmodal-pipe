@@ -719,10 +719,11 @@ int pipe_server_add_client(int ch, const char* name)
             close(fd);
         }
 
-        // set new default to the system max size
+        // set new default to the system max size for future pipes
         if(system_max>0) c[ch].info.size_bytes = system_max;
         else c[ch].info.size_bytes = 1024*1024; // 1m is common
 
+        // now try setting it again
         errno = 0;
         new_size = fcntl(fd, F_SETPIPE_SZ, c[ch].info.size_bytes);
         if(en_debug) printf("pipe %d size achieved: %d requested: %d\n", ch, new_size, c[ch].info.size_bytes);
