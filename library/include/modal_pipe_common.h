@@ -162,12 +162,16 @@ int pipe_is_type(const char* name_or_location, const char* desired_type);
 
 
 /**
- * @brief      reads the JSON info file from a given pipe name or pipe location
- *             into a pipe_info_t struct
+ * @brief      reads the JSON info file from a given pipe name into a
+ *             pipe_info_t struct
  *
  *             If the name or location is valid and has an info file, the data
  *             will be parsed and the user's info struct will be populated with
  *             the info data read at the time.
+ *
+ *             If you've already opened the pipe you wish to fetch the info for,
+ *             you can also use the pipe_client_get_info(int ch, pipe_info_t*
+ *             info) function in modal_pipe_client.h
  *
  *             Note that info JSON files may contain extra data beyond what the
  *             pipe_info_t struct contains. Extra data is usually
@@ -182,22 +186,26 @@ int pipe_is_type(const char* name_or_location, const char* desired_type);
  *             system. Therefore it should generally be used for one-off or
  *             infrequent checks, don't call this hundreds of times per second.
  *
- * @param      name_or_location  The name or location string of the desired pipe
- * @param      info              pointer to user's info struct
+ * @param      name  The name or location string of the desired pipe
+ * @param      info  pointer to user's info struct
  *
  * @return     0 on success, -1 if the info file was not available or some other
  *             error was encountered.
  */
-int pipe_get_info(const char* name_or_location, pipe_info_t* info);
+int pipe_get_info(const char* name, pipe_info_t* info);
 
 
 /**
- * @brief      reads the JSON info file from a given pipe name or pipe location
- *             and parses it into a cJSON data structure for user parsing.
+ * @brief      reads the JSON info file from a given pipe name and parses it
+ *             into a cJSON data structure for user parsing.
  *
  *             If the name or location is valid and has an info file, the data
  *             will be parsed and the user's info struct will be populated with
  *             the info data read at the time.
+ *
+ *             If you've already opened the pipe you wish to fetch the info for,
+ *             you can also use the pipe_client_get_info_json(int ch) function
+ *             in modal_pipe_client.h
  *
  *             Note that info JSON files may contain extra data beyond what the
  *             pipe_info_t struct contains. This is the function you should use
@@ -216,14 +224,12 @@ int pipe_get_info(const char* name_or_location, pipe_info_t* info);
  *
  *             cJSON_Delete(my_json_ptr);
  *
- * @param      name_or_location  The name or location string of the desired pipe
+ * @param      name  The name or location string of the desired pipe
  *
  * @return     a valid pointer on success, NULL if the info file was not
  *             available or some other error was encountered.
  */
-cJSON* pipe_get_info_json(const char* name_or_location);
-
-
+cJSON* pipe_get_info_json(const char* name);
 
 
 /**

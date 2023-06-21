@@ -115,6 +115,7 @@ extern "C" {
  */
 int pipe_client_open(int ch, const char* name_or_location, const char* client_name, int flags, int buf_len);
 
+
 /**
  * @brief      Checks all the channels and returns the first channel number not in use
  *
@@ -122,29 +123,26 @@ int pipe_client_open(int ch, const char* name_or_location, const char* client_na
  */
 int pipe_client_get_next_available_channel(void);
 
+
 /**
- * @brief      reads the JSON info file from a given pipe name or pipe location
- *             into a pipe_info_t struct
+ * @brief      reads the JSON info file for a specified open channel.
  *
- *             If the name or location is valid and has an info file, the data
- *             will be parsed and the user's info struct will be populated with
- *             the info data read at the time.
+ *             For reading the info for pipes without opening it, see
+ *             pipe_get_info(const char* name_or_location, pipe_info_t* info)
+ *             in modal_pipe_common.h
  *
  *             Note that info JSON files may contain extra data beyond what the
  *             pipe_info_t struct contains. Extra data is usually
  *             server-specific and needs to be parsed by the user. See
- *             pipe_get_info_json() for more info on retreiving extra info data.
- *
- *             This function can take either a pipe name (e.g. "imu0") or a
- *             complete location of a pipe (e.g. /run/mpa/imu0). If a pipe name
- *             is given, it will be assumed to live in /run/mpa/
+ *             pipe_get_info_json() and pipe_get_info_json_by_name() for more
+ *             info on retreiving extra info data.
  *
  *             Note that this opens, reads, and closes a file from the file
- *             system. Therefore it should generally be used for one-off or
+ *             system. Therefore it should generally be used for one-offs or
  *             infrequent checks, don't call this hundreds of times per second.
  *
- * @param      name_or_location  The name or location string of the desired pipe
- * @param      info              pointer to user's info struct
+ * @param[in]  ch    opened pipe channel to retrieve the info for
+ * @param[out] info  pointer to user's info struct
  *
  * @return     0 on success, -1 if the info file was not available or some other
  *             error was encountered.
@@ -153,23 +151,15 @@ int pipe_client_get_info(int ch, pipe_info_t* info);
 
 
 /**
- * @brief      reads the JSON info file from a given pipe name or pipe location
- *             and parses it into a cJSON data structure for user parsing.
+ * @brief      Parses the JSON info file for a given open pipe into a cJSON data
+ *             structure for user parsing.
  *
- *             If the name or location is valid and has an info file, the data
- *             will be parsed and the user's info struct will be populated with
- *             the info data read at the time.
- *
- *             Note that info JSON files may contain extra data beyond what the
- *             pipe_info_t struct contains. This is the function you should use
- *             to retrieve it.
- *
- *             This function can take either a pipe name (e.g. "imu0") or a
- *             complete location of a pipe (e.g. /run/mpa/imu0). If a pipe name
- *             is given, it will be assumed to live in /run/mpa/
+ *             For reading the json info for an unopened pipe, see
+ *             pipe_get_info_json(const char* name_or_location) in
+ *             modal_pipe_common.h
  *
  *             Note that this opens, reads, and closes a file from the file
- *             system. Therefore it should generally be used for one-off or
+ *             system. Therefore it should generally be used for one-offs or
  *             infrequent checks, don't call this hundreds of times per second.
  *
  *             You must remember to clean up the memory allocated for the cJSON
@@ -177,7 +167,7 @@ int pipe_client_get_info(int ch, pipe_info_t* info);
  *
  *             cJSON_Delete(my_json_ptr);
  *
- * @param      name_or_location  The name or location string of the desired pipe
+ * @param      ch    channel for the open pipe to read info from
  *
  * @return     a valid pointer on success, NULL if the info file was not
  *             available or some other error was encountered.
