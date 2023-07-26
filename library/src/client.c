@@ -304,6 +304,26 @@ static int _check_point_meta(int ch, point_cloud_metadata_t meta, int* bytes_to_
     return 0;
 }
 
+
+static int _random_number(int min_num, int max_num)
+{
+    int result = 0, low_num = 0, hi_num = 0;
+
+    if (min_num < max_num)
+    {
+        low_num = min_num;
+        hi_num = max_num + 1; // include max_num in output
+    } else {
+        low_num = max_num + 1; // include max_num in output
+        hi_num = min_num;
+    }
+
+    srand(time(NULL));
+    result = (rand() % (hi_num - low_num)) + low_num;
+    return result;
+}
+
+
 static int _connect_to_server(int ch)
 {
     // Check server is online by seeing if request pipe exists
@@ -317,23 +337,17 @@ static int _connect_to_server(int ch)
     char newpath[PATH_LEN];
     char newname[NAME_LEN+16];
     int  newname_len = 0;
-    int i;
-    for(i=0;i<MAX_NAMES;i++){
-        // construct a new path with the current dir, name, and index i
-        sprintf(newpath,"%s%s%d", c[ch].pipe_dir, c[ch].name, i);
-        if(!_exists(newpath)){
-            // name with this index doesn't exist yet, good, use it!
-            newname_len = sprintf(newname, "%s%d", c[ch].name, i);
-            strcpy(c[ch].data_path, newpath);
-            break;
-        }
-    }
+    int i = _random_number(0, 999999);
 
-    // error if we quit the for loop without finding an open name
-    if(newname_len == 0){
+    sprintf(newpath,"%s%s%d", c[ch].pipe_dir, c[ch].name, i);
+    newname_len = sprintf(newname, "%s%d", c[ch].name, i);
+    strcpy(c[ch].data_path, newpath);
+    if(_exists(newpath)){
         pthread_mutex_unlock(&mtx[ch]);
+        // TODO CHANGE THIS ERROR CODE
         return PIPE_ERROR_REACHED_MAX_NAME_INDEX;
     }
+
 
     if(en_debug){
         printf("requesting name %s\n", newname);
