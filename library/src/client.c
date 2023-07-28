@@ -24,6 +24,7 @@
 #include <pthread.h>
 #include <signal.h> // for pthread_kill
 #include <limits.h> // for PATH_MAX
+#include <sys/random.h>
 
 #include <modal_pipe_client.h>
 #include <modal_start_stop.h>
@@ -221,9 +222,16 @@ static int _check_cam_meta(int ch, camera_image_metadata_t meta, int* bytes_to_r
     // indicate there is nothing to read untill we pass all of our checks
     *bytes_to_read = 0;
 
+
+    // JUST FOR TESTING
+    if(meta.size_bytes != 640*480){
+        fprintf(stderr, "\nERROR: size_bytes: %d\n", meta.size_bytes);
+    }
+
     // validate the packet magic number
     if(meta.magic_number != CAMERA_MAGIC_NUMBER){
-        fprintf(stderr, "ERROR: invalid metadata, magic number=%d, expected %d\n", meta.magic_number, CAMERA_MAGIC_NUMBER);
+        fprintf(stderr, "\nERROR: invalid metadata, magic number=%d, expected %d\n", meta.magic_number, CAMERA_MAGIC_NUMBER);
+        fprintf(stderr, "most likely client fell behind and pipe overflowed\n");
         return -1;
     }
 
@@ -318,8 +326,15 @@ static int _random_number(int min_num, int max_num)
         hi_num = min_num;
     }
 
-    srand(time(NULL));
-    result = (rand() % (hi_num - low_num)) + low_num;
+    // not good enough, time is in seconds
+    // srand(time(NULL));
+    // int n = rand();
+
+    int n;
+    getrandom(&n, sizeof(int), 0);
+    result = (n % (hi_num - low_num)) + low_num;
+
+
     return result;
 }
 

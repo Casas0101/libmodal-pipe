@@ -1,3 +1,8 @@
+2.9.0
+    * remove limit of number of parallel clients with the same name
+    * each client now gets a new unique pipe filename with each connection
+    * remove useless detection of same-client reconnects
+    * fix bug where multiple clients with the same name clash if connecting too fast
 2.8.5
     * more robust handling of systems with small max pipe sizes
 2.8.4

@@ -191,7 +191,7 @@ static void* _request_listener_func(void* context)
         else if(bytes_read==0){
             // return of 0 means nobody is on the other end of the pipe
             // just sleep waiting for a client to start
-            usleep(200000);
+            usleep(100000);
         }
         else{
             // actual error occured
@@ -613,22 +613,44 @@ int pipe_server_add_client(int ch, const char* name)
     // copy the string in and cleanup potential garbage at the end of the string
     char newname[NAME_LEN+1];
     strcpy(newname,name);
-    for(int i=0;i<=namelen;i++){
+    for(int i=0;i<namelen;i++){
         if(newname[i]<32 || newname[i]>122){
-            newname[i]=0;
-            break;
+            fprintf(stderr, "ERROR in %s, invalid character: %c at position %d in name\n", __FUNCTION__, newname[i], i);
+            return -1;
         }
     }
 
     // starting to manipulate the channel struct now, lock the mutex first
     pthread_mutex_lock(&mtx[ch]);
 
-    // check if client already exists before making a new one
+    // check for duplicate name
     for(int i=0; i<c[ch].n_clients; i++){
-        if(strcmp(newname, c[ch].client_names[i])==0){
-            if(en_debug) printf("client %s (id %d) reconnecting to channel %d\n", name, i, ch);
-            new_client_id = i;
+        if( c[ch].client_state[i] == CLIENT_INITIALIZED ||
+            c[ch].client_state[i] == CLIENT_CONNECTED)
+        {
+             if(strcmp(newname, c[ch].client_names[i])==0){
+                fprintf(stderr, "WARNING not adding new client %s as it already exists\n", newname);
+                pthread_mutex_unlock(&mtx[ch]);
+                return -1;
+            }
         }
+    }
+
+    // check if client already exists before making a new one
+    int found_slot = 0;
+    for(int i=0; i<N_CLIENT; i++){
+        if( c[ch].client_state[i] == CLIENT_UNINITIALIZED ||
+            c[ch].client_state[i] == CLIENT_DISCONNECTED){
+            new_client_id = i;
+            found_slot = 1;
+            break;
+        }
+    }
+
+    if(!found_slot){
+        fprintf(stderr,"ERROR in pipe_server_add_client exceeded max clients per channel\n");
+        pthread_mutex_unlock(&mtx[ch]);
+        return -1;
     }
 
     // construct the string.
@@ -677,16 +699,10 @@ int pipe_server_add_client(int ch, const char* name)
         printf("default pipe size: %d\n", fcntl(fd, F_GETPIPE_SZ));  
     } 
 
-    // if this is a new client (not reconnecting) set up new id and name
-    if(new_client_id<0){
-        // new client gets the next id number
-        new_client_id = c[ch].n_clients;
-        // save the path string to check against later
-        strcpy(c[ch].data_path[new_client_id], full_path);
-        // save client name and increment n_client counter
-        strcpy(c[ch].client_names[new_client_id], newname);
-        c[ch].n_clients++;
-    }
+    // save the path string to check against later
+    strcpy(c[ch].data_path[new_client_id], full_path);
+    // save client name and increment n_client counter
+    strcpy(c[ch].client_names[new_client_id], newname);
 
     // save the file descriptor and update that the client has been initialized
     pthread_mutex_lock(&c[ch].client_mtx[new_client_id]);
@@ -733,12 +749,19 @@ int pipe_server_add_client(int ch, const char* name)
     if( new_size <= 0 ){
         printf( "***\nPIPE NOT CREATED!!\n***\n");
         printf("pipe %d size achieved: %d requested: %d\n", ch, new_size, c[ch].info.size_bytes);
+        pthread_mutex_unlock(&c[ch].client_mtx[new_client_id]);
+        pthread_mutex_unlock(&mtx[ch]);
+        // TODO there are lots of other things to reset in this case
+        // but this error hasn't come up for me yet
         return -1;
     }
 
 
     // save real pipe size for this client
     c[ch].actual_pipe_size[new_client_id] = new_size;
+    if(new_client_id >= c[ch].n_clients){
+        c[ch].n_clients = new_client_id+1;
+    }
 
     // done manipulating the per-client fifo, unlock that mutex indicating it's ready to write to
     pthread_mutex_unlock(&c[ch].client_mtx[new_client_id]);
@@ -746,11 +769,14 @@ int pipe_server_add_client(int ch, const char* name)
     // also done manipulating the channel struct, unlock the mutex before setting pipe size
     pthread_mutex_unlock(&mtx[ch]);
 
-    // now se can safely let the user know a client has connected with their callback
+    // now we can safely let the user know a client has connected with their callback
     if(c[ch].connect_cb_func != NULL){
         c[ch].connect_cb_func(ch,new_client_id,c[ch].client_names[new_client_id],c[ch].connect_cb_context);
     }
 
+
+    // in the case of h264/h265, if we have a header saved send it first thing
+    // before writing any other data
     if(c[ch].encode_header) {
         c[ch].accepting_p_frames[new_client_id] = 0;
         // first try writing metadata
@@ -1020,11 +1046,13 @@ static int _pipe_server_write_to_client_nolock(int ch, int client_id, const void
     if(en_debug){
         fprintf(stderr, "write to ch: %d id: %d result: %d errno: %d\n", ch, client_id, result, errno);
         if(result!=bytes) perror("write error");
-        fprintf(stderr, "previous client state was %d\n", c[ch].client_state[client_id]);
     }
 
-    // decide the state of the client from the write value
+    // write was good!
     if(result==bytes){
+        if(en_debug && c[ch].client_state[client_id] != CLIENT_CONNECTED){
+            fprintf(stderr, "client %d first good write of %d bytes\n", client_id, bytes);
+        }
         // write was successfull! Flag the client as connected and return
         c[ch].client_state[client_id] = CLIENT_CONNECTED;
         return 0;
@@ -1164,7 +1192,7 @@ static int _pipe_server_write_list_client(int ch, int client_id, size_t total_by
     int ret = 0;
     for(int i=0; i<nbuf; i++) {
         ret = _pipe_server_write_to_client_nolock(ch, client_id, bufs[i], lens[i]);
-        if(ret<0) break;
+        if(ret<0) break; // client probably disconnected
     }
 
     pthread_mutex_unlock(&c[ch].client_mtx[client_id]);
