@@ -222,12 +222,6 @@ static int _check_cam_meta(int ch, camera_image_metadata_t meta, int* bytes_to_r
     // indicate there is nothing to read untill we pass all of our checks
     *bytes_to_read = 0;
 
-
-    // JUST FOR TESTING
-    if(meta.size_bytes != 640*480){
-        fprintf(stderr, "\nERROR: size_bytes: %d\n", meta.size_bytes);
-    }
-
     // validate the packet magic number
     if(meta.magic_number != CAMERA_MAGIC_NUMBER){
         fprintf(stderr, "\nERROR: invalid metadata, magic number=%d, expected %d\n", meta.magic_number, CAMERA_MAGIC_NUMBER);
