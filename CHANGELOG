@@ -1,4 +1,6 @@
 2.9.0
+    * fix regression on old platforms where glibc was <2.25
+2.9.0
     * remove limit of number of parallel clients with the same name
     * each client now gets a new unique pipe filename with each connection
     * remove useless detection of same-client reconnects

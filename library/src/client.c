@@ -24,7 +24,6 @@
 #include <pthread.h>
 #include <signal.h> // for pthread_kill
 #include <limits.h> // for PATH_MAX
-#include <sys/random.h>
 
 #include <modal_pipe_client.h>
 #include <modal_start_stop.h>
@@ -304,32 +303,6 @@ static int _check_point_meta(int ch, point_cloud_metadata_t meta, int* bytes_to_
     // passed all checks, indicate there is data to read
     *bytes_to_read = size_bytes;
     return 0;
-}
-
-
-static int _random_number(int min_num, int max_num)
-{
-    int result = 0, low_num = 0, hi_num = 0;
-
-    if (min_num < max_num)
-    {
-        low_num = min_num;
-        hi_num = max_num + 1; // include max_num in output
-    } else {
-        low_num = max_num + 1; // include max_num in output
-        hi_num = min_num;
-    }
-
-    // not good enough, time is in seconds
-    // srand(time(NULL));
-    // int n = rand();
-
-    int n;
-    getrandom(&n, sizeof(int), 0);
-    result = (n % (hi_num - low_num)) + low_num;
-
-
-    return result;
 }
 
 
