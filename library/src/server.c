@@ -323,7 +323,28 @@ int pipe_server_create(int ch, pipe_info_t info, int flags)
         return -1;
     }
 
-    // validate name
+    // validate name length
+    int i;
+    for(i=0; i<MODAL_PIPE_MAX_NAME_LEN; i++){
+        if(info.name[i]==0) break;
+    }
+    if(i>(MODAL_PIPE_MAX_NAME_LEN-1)){
+        if(!old_claim) _safe_unclaim(ch);
+        fprintf(stderr, "ERROR in %s, pipe name too long for channel %d\n", __FUNCTION__, ch);
+        return -1;
+    }
+
+    // validate path length
+    for(i=0; i<MODAL_PIPE_MAX_PATH_LEN; i++){
+        if(info.location[i]==0) break;
+    }
+    if(i>(MODAL_PIPE_MAX_PATH_LEN-1)){
+        if(!old_claim) _safe_unclaim(ch);
+        fprintf(stderr, "ERROR in %s, pipe location too long for channel %d\n", __FUNCTION__, ch);
+        return -1;
+    }
+
+    // check for empty or invalid name
     if(strlen(info.name)<=0){
         if(!old_claim) _safe_unclaim(ch);
         fprintf(stderr, "ERROR in %s, invalid pipe name: %s\n", __FUNCTION__, info.name);

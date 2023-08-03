@@ -108,3 +108,65 @@ int64_t _time_monotonic_ns(void)
     }
     return (int64_t)ts.tv_sec*1000000000 + (int64_t)ts.tv_nsec;
 }
+
+
+
+// glibc getrandom() was introduced after APQ8096, so make a platform
+// independent one
+#if defined __GLIBC__ && defined __linux__
+
+# if __GLIBC__ > 2 || __GLIBC_MINOR__ > 24
+#  include <sys/random.h>
+
+static int _my_getrandom(void *buf, size_t buflen)
+{
+    return getrandom(buf, buflen, 0);
+}
+
+# else /* older glibc */
+#  include <sys/syscall.h>
+#  include <errno.h>
+
+static int _my_getrandom(void *buf, size_t buflen)
+{
+    if (buflen > 256) {
+        errno = EIO;
+        return -1;
+    }
+    return syscall(SYS_getrandom, buf, buflen, 0);
+}
+
+# endif
+
+#else /* not linux or not glibc */
+#error "Need implementation for whatever operating system this is"
+
+#endif
+
+
+// now use the platform-independent getrandom() to create a nice
+// integer bounded in a range
+int _random_number(int min_num, int max_num)
+{
+    int result = 0, low_num = 0, hi_num = 0;
+
+    if (min_num < max_num)
+    {
+        low_num = min_num;
+        hi_num = max_num + 1; // include max_num in output
+    } else {
+        low_num = max_num + 1; // include max_num in output
+        hi_num = min_num;
+    }
+
+    // not good enough, time is in seconds
+    // srand(time(NULL));
+    // int n = rand();
+
+    int n;
+    _my_getrandom(&n, sizeof(int));
+    result = (n % (hi_num - low_num)) + low_num;
+
+
+    return result;
+}
