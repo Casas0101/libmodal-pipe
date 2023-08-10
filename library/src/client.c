@@ -339,7 +339,7 @@ static int _connect_to_server(int ch)
     // open request pipe for writing
     int request_pipe_fd = open(c[ch].req_path, O_WRONLY|O_NONBLOCK);
     if(request_pipe_fd <= 0){
-        perror("ERROR in pipe_client_init_channel opening request pipe");
+        perror("ERROR in pipe_client_open opening request pipe");
         if(errno==ENXIO){
             fprintf(stderr, "Most likely the server stopped without cleaning up\n");
             fprintf(stderr, "Client is cleaning up pipes for the server\n");
@@ -352,7 +352,7 @@ static int _connect_to_server(int ch)
     // send in our request with the desired name and close when done
     int bytes_written = write(request_pipe_fd, newname, newname_len+1);
     if(bytes_written != (newname_len+1)){
-        perror("ERROR in pipe_client_init_channel writing to request pipe");
+        perror("ERROR in pipe_client_open writing to request pipe");
         pthread_mutex_unlock(&mtx[ch]);
         return PIPE_ERROR_FILE_IO;
     }
@@ -368,7 +368,7 @@ static int _connect_to_server(int ch)
     if(ctrl_fd<=0){
         // no problem if control doesn't exist. server just never enabled it
         if(errno!=ENOENT){
-            perror("ERROR in pipe_client_init_channel opening control pipe");
+            perror("ERROR in pipe_client_open opening control pipe");
             pthread_mutex_unlock(&mtx[ch]);
             return PIPE_ERROR_FILE_IO;
         }

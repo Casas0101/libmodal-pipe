@@ -196,7 +196,7 @@ typedef struct camera_image_metadata_t
     int16_t  height;        ///< image height in bytes
     int32_t  size_bytes;    ///< size of the image, for stereo this is the size of both L&R together
     int32_t  stride;        ///< bytes per row
-    int32_t  exposure_ns;   ///< exposure in microseconds
+    int32_t  exposure_ns;   ///< exposure in nanoseconds
     int16_t  gain;          ///< ISO gain (100, 200, 400, etc..)
     int16_t  format;        ///< raw8, nv12, etc
     int16_t  framerate;     ///< expected framerate hz

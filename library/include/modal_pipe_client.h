@@ -29,7 +29,7 @@ extern "C" {
 #define PIPE_CLIENT_MAX_CHANNELS    128
 
 
-// Flags that can be passed to pipe_client_init_channel()
+// Flags that can be passed to pipe_client_open()
 #define CLIENT_FLAG_EN_SIMPLE_HELPER        (1<<0) // must provide a buffer length on init
 #define CLIENT_FLAG_EN_CAMERA_HELPER        (1<<1) // no need to choose a buffer length
 #define CLIENT_FLAG_EN_POINT_CLOUD_HELPER   (1<<2) // must provide a buffer length on init
@@ -258,7 +258,7 @@ int pipe_client_set_pipe_size(int ch, int size_bytes);
  *
  *             Note that this callback will only get called if the simple read
  *             helper thread was enabled when the channel was initialized with
- *             pipe_client_init_channel().
+ *             pipe_client_open().
  *
  * @param[in]  ch    channel to assign the callback to (0-127)
  * @param[in]  func  The function pointer
@@ -284,7 +284,7 @@ int pipe_client_set_simple_helper_cb(int ch, client_simple_cb* cb, void* context
  *
  *             Note that this callback will only get called if the camera helper
  *             thread was enabled when the channel was initialized with
- *             pipe_client_init_channel().
+ *             pipe_client_open().
  *
  * @param[in]  ch    channel to assign the callback to (0-127)
  * @param[in]  func  The function pointer
@@ -315,7 +315,7 @@ int pipe_client_set_camera_helper_cb(int ch, client_camera_cb* cb, void* context
  *
  *             Note that this callback will only get called if the point cloud
  *             helper thread was enabled when the channel was initialized with
- *             pipe_client_init_channel().
+ *             pipe_client_open().
  *
  * @param[in]  ch    channel to assign the callback to (0-127)
  * @param[in]  func  The function pointer
@@ -358,7 +358,7 @@ int pipe_client_set_helper_thread_priority(int ch, int priority);
  *             when a connection has been re-established. however, in normal
  *             mode, this will still be called if the user sets the callback
  *             before initiating the connection and then a connection is
- *             established with pipe_client_init_channel()
+ *             established with pipe_client_open()
  *
  *             The user-defined callback should return void and take 2
  *             arguments: the channel number and an optional context pointer
@@ -392,7 +392,7 @@ int pipe_client_set_connect_cb(int ch, client_connect_cb* cb, void* context);
  *
  *             Note that this callback will only get called if one of the read
  *             helpers was enabled when the channel was initialized.
- *             pipe_client_init_channel().
+ *             pipe_client_open().
  *
  * @param[in]  ch    channel to assign the callback to (0-127)
  * @param[in]  func  The function pointer
