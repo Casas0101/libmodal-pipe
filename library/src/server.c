@@ -1608,8 +1608,11 @@ void pipe_server_close(int ch)
     }
 
     // close the data pipes
-    for(int i=0; i<c[ch].n_clients; i++){
-        close(c[ch].data_fd[i]);
+    for(int i=0; i<N_CLIENT; i++){
+        if(c[ch].data_fd[i] != 0){
+            close(c[ch].data_fd[i]);
+            c[ch].data_fd[i] = 0;
+        }
     }
 
     // delete the pipe directory form the file system

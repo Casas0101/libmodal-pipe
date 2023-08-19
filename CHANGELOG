@@ -1,3 +1,5 @@
+2.9.2
+    * improve pipe_server cleanup step
 2.9.1
     * fix regression on old platforms where glibc was <2.25
 2.9.0
