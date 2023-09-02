@@ -669,7 +669,8 @@ int pipe_server_add_client(int ch, const char* name)
     }
 
     if(!found_slot){
-        fprintf(stderr,"ERROR in pipe_server_add_client exceeded max clients per channel\n");
+        fprintf(stderr,"WARNING in pipe_server_add_client too many clients are trying to connect\n");
+        fprintf(stderr,"maximum simultaneous clients on a single channel is %d\n", N_CLIENT);
         pthread_mutex_unlock(&mtx[ch]);
         return -1;
     }
@@ -780,6 +781,8 @@ int pipe_server_add_client(int ch, const char* name)
 
     // save real pipe size for this client
     c[ch].actual_pipe_size[new_client_id] = new_size;
+
+    // if this is a new "highest" client id we've had, bump the total
     if(new_client_id >= c[ch].n_clients){
         c[ch].n_clients = new_client_id+1;
     }
@@ -1131,7 +1134,7 @@ int pipe_server_write_to_client(int ch, int client_id, const void* data, int byt
         return -1;
     }
     if(client_id<0 || client_id>=N_CLIENT){
-        fprintf(stderr, "ERROR in %s, client_id should be between 0 & %d\n", __FUNCTION__, N_CLIENT-1);
+        fprintf(stderr, "ERROR in %s, client_id should be between 0 & %d, received %d\n", __FUNCTION__, N_CLIENT-1, client_id);
         return -1;
     }
     if(bytes<1){
