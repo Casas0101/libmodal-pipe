@@ -159,14 +159,13 @@ int _random_number(int min_num, int max_num)
         hi_num = min_num;
     }
 
-    // not good enough, time is in seconds
-    // srand(time(NULL));
-    // int n = rand();
-
+    // fetch 4 random bytes
     int n;
     _my_getrandom(&n, sizeof(int));
-    result = (n % (hi_num - low_num)) + low_num;
 
+    // make sure it's a positive integer and scale to the desired range
+    if(n<0) n *= -1;
+    result = (n % (hi_num - low_num)) + low_num;
 
     return result;
 }
