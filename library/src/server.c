@@ -657,7 +657,10 @@ int pipe_server_add_client(int ch, const char* name)
         }
     }
 
-    // check if client already exists before making a new one
+    // find the first empty slot in our array of 16 potential clients.
+    // this slot may be brand new (uninitialized) or leftover from an old
+    // and disconnected client in which case we can reuse the slot without
+    // incrementing the "n_clients" field.
     int found_slot = 0;
     for(int i=0; i<N_CLIENT; i++){
         if( c[ch].client_state[i] == CLIENT_UNINITIALIZED ||
@@ -783,6 +786,9 @@ int pipe_server_add_client(int ch, const char* name)
     c[ch].actual_pipe_size[new_client_id] = new_size;
 
     // if this is a new "highest" client id we've had, bump the total
+    // this does not happen if a client disconnects and reconnects
+    // n_clients should only ever reflect the max number of clients ever
+    // connected at a single point in time.
     if(new_client_id >= c[ch].n_clients){
         c[ch].n_clients = new_client_id+1;
     }
