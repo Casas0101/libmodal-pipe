@@ -308,27 +308,35 @@ static int _check_point_meta(int ch, point_cloud_metadata_t meta, int* bytes_to_
 
 static int _connect_to_server(int ch)
 {
+    int i;
+
     // Check server is online by seeing if request pipe exists
     if(!_exists(c[ch].req_path)) return PIPE_ERROR_SERVER_NOT_AVAILABLE;
 
     // passed all the validity checks, lock the mutex so we can start
     pthread_mutex_lock(&mtx[ch]);
 
-    // find next index open for that name. e/g/ client0, client1, client2...
-    // up to MAX_NAMES
-    char newpath[PATH_LEN];
-    char newname[NAME_LEN+16];
-    int  newname_len = 0;
-    int i = _random_number(0, 999999);
+    // append a new random number to the name to make sure its unique
+    const int digits = 8;
+    char numstr[digits+1]; // allow space the null terminator
+    snprintf(numstr, digits+1, "%08d", _random_number(0, 99999999));
 
-    sprintf(newpath,"%s%s%d", c[ch].pipe_dir, c[ch].name, i);
-    newname_len = sprintf(newname, "%s%d", c[ch].name, i);
-    strcpy(c[ch].data_path, newpath);
+    // truncate client name as needed to make space for the random number
+    char newname[NAME_LEN];
+    snprintf(newname, NAME_LEN-digits, "%s", c[ch].name);
+    strcat(newname, numstr);
+
+    // also make a path from the name
+    char newpath[PATH_LEN];
+    snprintf(newpath,PATH_LEN-1, "%s%s", c[ch].pipe_dir, newname);
+
+    // on the 1 in 10^9 chance we got the same random number twice in a row
+    // don't worry too much. The auto reconnect function will try again automatically
     if(_exists(newpath)){
         pthread_mutex_unlock(&mtx[ch]);
-        // TODO CHANGE THIS ERROR CODE
-        return PIPE_ERROR_REACHED_MAX_NAME_INDEX;
+        return PIPE_ERROR_OTHER;
     }
+    strcpy(c[ch].data_path, newpath);
 
 
     if(en_debug){
@@ -350,6 +358,7 @@ static int _connect_to_server(int ch)
     }
 
     // send in our request with the desired name and close when done
+    int newname_len = strlen(newname);
     int bytes_written = write(request_pipe_fd, newname, newname_len+1);
     if(bytes_written != (newname_len+1)){
         perror("ERROR in pipe_client_open writing to request pipe");
@@ -634,12 +643,13 @@ int pipe_client_open(int ch, const char* name_or_location, const char* client_na
         fprintf(stderr, "ERROR in %s, empty name string provided\n", __FUNCTION__);
         return PIPE_ERROR_INVALID_ARG;
     }
-    if(client_namelen>=(NAME_LEN-1)){
-        if(!old_claim) _safe_unclaim(ch);
-        // check >= NAME_LEN-1 since we will append a digit to the end later
-        fprintf(stderr, "ERROR in %s, name string is too long\n", __FUNCTION__);
-        return PIPE_ERROR_INVALID_ARG;
-    }
+    // this check isn't needed anymore since we auto-truncate the name
+    // if(client_namelen>=(NAME_LEN-1)){
+    //     if(!old_claim) _safe_unclaim(ch);
+    //     // check >= NAME_LEN-1 since we will append a digit to the end later
+    //     fprintf(stderr, "ERROR in %s, name string is too long\n", __FUNCTION__);
+    //     return PIPE_ERROR_INVALID_ARG;
+    // }
     if(strchr(client_name, '/')!=NULL){
         if(!old_claim) _safe_unclaim(ch);
         fprintf(stderr, "ERROR in %s, name string can't contain '/'\n", __FUNCTION__);
