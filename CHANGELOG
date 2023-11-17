@@ -1,3 +1,5 @@
+2.10.0
+    * add new tof2_data_t type for new PMD LIOW2 TOF sensor
 2.9.2
     * improve pipe_server cleanup step
     * automatically truncate long client names when constructing a new pipe path
