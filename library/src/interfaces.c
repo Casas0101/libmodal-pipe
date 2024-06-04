@@ -118,6 +118,10 @@ const char* pipe_image_format_to_string(int i)
             return "YUV422_UYVY";
         case IMAGE_FORMAT_STEREO_NV12:
             return "STEREO_NV12";
+        case IMAGE_FORMAT_RAW10:
+            return "RAW10";
+        case IMAGE_FORMAT_RAW12:
+            return "RAW12";
         default:
             return "Unknown Format";
     }

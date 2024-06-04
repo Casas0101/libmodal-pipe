@@ -181,6 +181,8 @@ const char* pipe_tag_location_type_to_string(int i);
 #define IMAGE_FORMAT_STEREO_RGB     13  // 24-bits per pixel, two sequential images
 #define IMAGE_FORMAT_YUV422_UYVY    14  // YUV422 with alternate UYVY mapping scheme
 #define IMAGE_FORMAT_STEREO_NV12    15
+#define IMAGE_FORMAT_RAW10          16   // 10-bit image, in MIPI 10 bit format
+#define IMAGE_FORMAT_RAW12          17   // 12-bit image, in MIPI 12 bit format
 // NOTE: when updating this list, also update pipe_image_format_to_string() in
 // src/interfaces.c to print the new name
 
