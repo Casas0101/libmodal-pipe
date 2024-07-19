@@ -1,3 +1,5 @@
+2.10.1
+    * add raw10 + raw12 support
 2.10.0
     * add new tof2_data_t type for new PMD LIOW2 TOF sensor
 2.9.2
