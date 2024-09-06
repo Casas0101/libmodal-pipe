@@ -147,7 +147,7 @@ tof2_data_t* pipe_validate_tof2_data_t(char* data, int bytes, int* n_packets)
     }
     if(bytes%sizeof(tof2_data_t)){
         fprintf(stderr, "ERROR validating TOF2 data received through pipe: read partial packet\n");
-        fprintf(stderr, "read %d bytes, but it should be a multiple of %zu\n", bytes, sizeof(tof_data_t));
+        fprintf(stderr, "read %d bytes, but it should be a multiple of %zu\n", bytes, sizeof(tof2_data_t));
         fprintf(stderr, "make sure you are using a recent voxl-camera-server that publishes a tof2_data_t type\n");
         fprintf(stderr, "it's likely you are using an old voxl-camera-server\n");
         return NULL;
@@ -333,7 +333,7 @@ mavlink_message_t* pipe_validate_mavlink_message_t(char* data, int bytes, int* n
     }
     if(bytes%sizeof(mavlink_message_t)){
         fprintf(stderr, "ERROR validating mavlink_message_t data received through pipe: read partial packet\n");
-        fprintf(stderr, "read %d bytes, but it should be a multiple of %zu\n", bytes, sizeof(pose_4dof_t));
+        fprintf(stderr, "read %d bytes, but it should be a multiple of %zu\n", bytes, sizeof(mavlink_message_t));
         return NULL;
     }
 
