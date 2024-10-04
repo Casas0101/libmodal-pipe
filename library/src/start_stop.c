@@ -525,33 +525,135 @@ int pipe_pthread_create(pthread_t *thread, void*(*func)(void*), void* arg, int p
 
 
 
-// static void _check_and_set_affinity(pthread_t thread)
-// {
-//  cpu_set_t cpuset;
-//  pthread_t thread;
-//  if(thread==0){
-//      thread = pthread_self();
-//  }
+int set_cpu_affinity(cpu_set_t set)
+{
+    if(pthread_setaffinity_np(pthread_self(), sizeof(cpu_set_t), &set)){
+        perror("ERROR setting cpu affinity: ");
+        return -1;
+    }
+    return 0;
+}
 
-//  /* Set affinity mask to include CPUs 7 only */
-//  CPU_ZERO(&cpuset);
-//  CPU_SET(7, &cpuset);
-//  if(pthread_setaffinity_np(thread, sizeof(cpu_set_t), &cpuset)){
-//      perror("pthread_setaffinity_np");
-//  }
 
-//   Check the actual affinity mask assigned to the thread
-//  if(pthread_getaffinity_np(thread, sizeof(cpu_set_t), &cpuset)){
-//      perror("pthread_getaffinity_np");
-//  }
-//  printf("Camera processing thread is now locked to the following cores:");
-//  for (int j = 0; j < CPU_SETSIZE; j++){
-//      if(CPU_ISSET(j, &cpuset)) printf(" %d", j);
-//  }
-//  printf("\n");
+void print_cpu_affinity(void)
+{
+    // Check the actual affinity mask assigned to the thread
+    cpu_set_t set;
+    if(pthread_getaffinity_np(pthread_self(), sizeof(cpu_set_t), &set)){
+        perror("ERROR fetching current cpu affinity: ");
+        return;
+    }
 
-//  // only do this once on start
-//  has_set = 1;
+    printf("thread is locked to cores:");
+    for (int j = 0; j < CPU_SETSIZE; j++){
+        if(CPU_ISSET(j, &set)) printf(" %d", j);
+    }
+    printf("\n");
 
-//  return;
-// }
+
+    return;
+}
+
+
+cpu_set_t cpu_set_small_cores(void)
+{
+    cpu_set_t set;
+    CPU_ZERO(&set);
+    long nprocs = sysconf(_SC_NPROCESSORS_ONLN);
+
+    // qualcomm 8-core like qrb5165
+    if(nprocs == 8){
+        CPU_SET(0, &set);
+        CPU_SET(1, &set);
+        CPU_SET(2, &set);
+        CPU_SET(3, &set);
+    }
+    // qualcomm 4-core like APQ8096
+    else if(nprocs == 4){
+        CPU_SET(0, &set);
+        CPU_SET(1, &set);
+    }
+    else{
+        printf("WARNING in %s, not running on a VOXL board, enabling all cores\n", __FUNCTION__);
+        for(int i=0; i<nprocs; i++) CPU_SET(i, &set);
+    }
+
+    return set;
+}
+
+cpu_set_t cpu_set_big_cores(void)
+{
+    cpu_set_t set;
+    CPU_ZERO(&set);
+    long nprocs = sysconf(_SC_NPROCESSORS_ONLN);
+
+    // qualcomm 8-core like qrb5165
+    if(nprocs == 8){
+        CPU_SET(4, &set);
+        CPU_SET(5, &set);
+        CPU_SET(6, &set);
+    }
+    // qualcomm 4-core like APQ8096
+    else if(nprocs == 4){
+        CPU_SET(2, &set);
+        CPU_SET(3, &set);
+    }
+    else{
+        printf("WARNING in %s, not running on a VOXL board, enabling all cores\n", __FUNCTION__);
+        for(int i=0; i<nprocs; i++) CPU_SET(i, &set);
+    }
+
+    return set;
+}
+
+
+cpu_set_t cpu_set_gold_core(void)
+{
+    cpu_set_t set;
+    CPU_ZERO(&set);
+    long nprocs = sysconf(_SC_NPROCESSORS_ONLN);
+
+    // qualcomm 8-core like qrb5165
+    if(nprocs == 8){
+        CPU_SET(7, &set);
+    }
+    else{
+        printf("WARNING in %s, not running on a VOXL2 board, enabling all cores\n", __FUNCTION__);
+        for(int i=0; i<nprocs; i++) CPU_SET(i, &set);
+    }
+
+    return set;
+}
+
+
+cpu_set_t cpu_set_big_cores_and_gold_core(void)
+{
+    cpu_set_t set;
+    CPU_ZERO(&set);
+    long nprocs = sysconf(_SC_NPROCESSORS_ONLN);
+
+    // qualcomm 8-core like qrb5165
+    if(nprocs == 8){
+        CPU_SET(4, &set);
+        CPU_SET(5, &set);
+        CPU_SET(6, &set);
+        CPU_SET(7, &set);
+    }
+    else{
+        printf("WARNING in %s, not running on a VOXL2 board, enabling all cores\n", __FUNCTION__);
+        for(int i=0; i<nprocs; i++) CPU_SET(i, &set);
+    }
+
+    return set;
+}
+
+cpu_set_t cpu_set_all_cores(void)
+{
+    cpu_set_t set;
+    CPU_ZERO(&set);
+    long nprocs = sysconf(_SC_NPROCESSORS_ONLN);
+
+    for(int i=0; i<nprocs; i++) CPU_SET(i, &set);
+
+    return set;
+}

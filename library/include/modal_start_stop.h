@@ -21,7 +21,7 @@
 extern "C" {
 #endif
 
-
+#include <sched.h>
 #include <pthread.h>
 
 // This is set to 0 by the signal handler, you should set it to 1 when you are
@@ -204,6 +204,54 @@ int pipe_pthread_set_priority(pthread_t thread, int priority);
  */
 int pipe_pthread_create(pthread_t *thread, void*(*func)(void*), void* arg, int priority);
 
+
+
+/**
+ * @brief      Set the CPU affinity for the current thread
+ *
+ *             This is just a helpful wrapper for pthread_setaffinity_np
+ *
+ *             The affinity applies to the thread that calls it plus any
+ *             child threads that are started afterwards.
+ *
+ * @param      set    standard cpu_set_t
+ *
+ * @return     0 on success, -1 on failure
+ */
+int set_cpu_affinity(cpu_set_t set);
+void print_cpu_affinity(void);
+
+
+/**
+ * @brief      These are helpers for creating cpu_set_t sets specific to VOXL boards
+ *
+ *             VOXL 2's QRB5165 chip has 8 cores arranged as follows
+ *             0 A55 small core
+ *             1 A55 small core
+ *             2 A55 small core
+ *             3 A55 small core
+ *             4 A77 big core
+ *             5 A77 big core
+ *             6 A77 big core
+ *             4 A77 gold core
+ *
+ *             VOXL 1's APQ8096 chip has 4 cores arranged as follows
+ *             0 small core
+ *             1 small core
+ *             2 big core
+ *             3 big core
+ *
+ *             If a function is called that doesn't apply to the host processor
+ *             or you are running this on a different platform, a set containing
+ *             all available cores is returned.
+ *
+ * @return     a cpu_set_t struct that can be passed directly into set_cpu_affinity(set)
+ */
+cpu_set_t cpu_set_small_cores(void);
+cpu_set_t cpu_set_big_cores(void);
+cpu_set_t cpu_set_gold_core(void);
+cpu_set_t cpu_set_big_cores_and_gold_core(void);
+cpu_set_t cpu_set_all_cores(void);
 
 #ifdef __cplusplus
 }
