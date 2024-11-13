@@ -884,6 +884,29 @@ pose_vel_6dof_t* pipe_validate_pose_vel_6dof_t(char* data, int bytes, int* n_pac
 
 
 /**
+ * frames of reference for VIO data
+ *
+ * VIO_FRAME_IMU_UNALIGNED is what QC MVVISLAM publiblishes. Its origin is
+ * located at and aligned with the IMU on init. It is NOT aligned with gravity,
+ * or with the body of the drone. This is what qvio used to publish (<=v1.0.5)
+ * and required voxl-vision-hub to look up how the imu was mounted in the drone
+ * and rotate based on this and the gravity vector.
+ *
+ * VIO_FRAME_BODY_ALIGNED is what voxl-openvins-server and voxl-qvio-server
+ * (>=1.1.0) publish. the origin is still centered about the IMU but is aligned
+ * with gravity in the FRD coordinate frame. The reason for this is that openvins
+ * naturally tries to align its output with gravity so there is no sense in
+ * rotating it back to an unaligned IMU frame to mimic MVVISLAM. Therefore in
+ * November 2024 we migrate both voxl-qvio-server and voxl-openvins-server to
+ * publishing gravity aligned VIO data and voxl-vision-hub uses the "frame" field
+ * of the vio data struct to handle both cases accordingly.
+ */
+#define VIO_FRAME_UNKNOWN        0
+#define VIO_FRAME_IMU_UNALIGNED  1
+#define VIO_FRAME_BODY_ALIGNED   2
+
+
+/**
  * The following commands can be sent to the VIO server over its control pipe.
  * Commanding a reset will force the algorithm to reinitialize. This will take
  * an indeterminant amount of time and may require the IMU to detect a
@@ -933,7 +956,7 @@ pose_vel_6dof_t* pipe_validate_pose_vel_6dof_t(char* data, int bytes, int* n_pac
  */
 typedef struct vio_data_t{
     uint32_t magic_number;         ///< Unique 32-bit number used to signal the beginning of a VIO packet while parsing a data stream.
-    int32_t quality;                 ///< Quality is be >0 in normal use with a larger number indicating higher quality. A positive quality does not guarantee the algorithm has initialized completely.
+    int32_t quality;               ///< Quality is be >0 in normal use with a larger number indicating higher quality. A positive quality does not guarantee the algorithm has initialized completely.
     int64_t timestamp_ns;          ///< Timestamp in clock_monotonic system time of the provided pose.
     float T_imu_wrt_vio[3];        ///< Translation of the IMU with respect to VIO frame in meters.
     float R_imu_to_vio[3][3];      ///< Rotation matrix from IMU to VIO frame.
@@ -947,7 +970,7 @@ typedef struct vio_data_t{
     uint32_t error_code;           ///< bitmask that can indicate multiple errors. may still contain errors if state==VIO_STATE_OK
     uint16_t n_feature_points;     ///< Number of optical feature points currently being tracked.
     uint8_t state;                 ///< This is used to check the overall state of the algorithm. Can be VIO_STATE_FAILED, VIO_STATE_INITIALIZING, or VIO_STATE_OK.
-    uint8_t reserved;              ///< extra byte reserved for future use
+    uint8_t frame;                 ///< Frame of reference
 } __attribute__((packed)) vio_data_t;
 
 

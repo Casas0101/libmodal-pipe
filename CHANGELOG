@@ -1,3 +1,5 @@
+2.10.4
+    * add definitions for vio frames of reference
 2.10.3
     * add set of functions for controlling CPU affinity
 2.10.2
