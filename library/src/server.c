@@ -1640,12 +1640,102 @@ void pipe_server_close(int ch)
 }
 
 
-
 void pipe_server_close_all(void)
 {
     for(int i=0; i<N_CH; i++) pipe_server_close(i);
     return;
 }
+
+
+
+int pipe_suggest_cam_pipe_size(int16_t format, int width, int height)
+{
+    if(width<1 || height<1){
+        fprintf(stderr, "ERROR in %s, invalid width or height\n", __FUNCTION__);
+        return -1;
+    }
+
+    // make pipes big enough to fit at least 8 full images
+    const int min_images = 8;
+    int size;
+
+    // For common formats suggest something more reasonable
+    switch(format){
+        case IMAGE_FORMAT_RAW8:
+            size = width * height * min_images;
+            break;
+        case IMAGE_FORMAT_NV12:
+            size = width * height * min_images * 3 / 2;
+            break;
+        case IMAGE_FORMAT_STEREO_RAW8:
+            size = width * height * min_images * 2;
+            break;
+        case IMAGE_FORMAT_H264:
+        case IMAGE_FORMAT_H265:
+            size = width * height * min_images / 10;
+            break;
+        case IMAGE_FORMAT_RAW16:
+            size = width * height * min_images * 2;
+            break;
+        case IMAGE_FORMAT_NV21:
+            size = width * height * min_images * 3 / 2;
+            break;
+        case IMAGE_FORMAT_JPG:
+            size = width * height * min_images / 5;
+            break;
+        case IMAGE_FORMAT_YUV422:
+        case IMAGE_FORMAT_YUV420:
+            size = width * height * min_images * 3 / 2;
+            break;
+        case IMAGE_FORMAT_RGB:
+            size = width * height * min_images * 3;
+            break;
+        case IMAGE_FORMAT_FLOAT32:
+            size = width * height * min_images * 4;
+            break;
+        case IMAGE_FORMAT_STEREO_NV21:
+            size = width * height * min_images * 3;
+            break;
+        case IMAGE_FORMAT_STEREO_RGB:
+            size = width * height * min_images * 3 * 2;
+            break;
+        case IMAGE_FORMAT_YUV422_UYVY:
+            size = width * height * min_images * 3 / 2;
+            break;
+        case IMAGE_FORMAT_STEREO_NV12:
+            size = width * height * min_images * 3;
+            break;
+        case IMAGE_FORMAT_RAW10:
+            size = width * height * min_images * 5 / 4;
+            break;
+        case IMAGE_FORMAT_RAW12:
+            size = width * height * min_images * 3 / 2;
+            break;
+        default:
+            // unknown format, assume a bad case like RGB
+            size = width * height * min_images * 3;
+    }
+
+    // limit pipe size to 128MB, any more is unreasonable and may lead to
+    // memory fragmentation. also set minimum to 1mb
+    const int max = 128 * 1024 * 1024;
+    const int min = 1024 * 1024;
+    if(size>max) size = max;
+    if(size<min) size = min;
+
+    // round up to the next power of 2
+    size--; // Decrement n to handle exact powers of 2
+    size |= size >> 1;
+    size |= size >> 2;
+    size |= size >> 4;
+    size |= size >> 8;
+    size |= size >> 16;
+    size++; // Increment to get the next power of 2
+
+    return size;
+}
+
+
 
 
 ////////////////////////////////////////////////////////////////////////////////

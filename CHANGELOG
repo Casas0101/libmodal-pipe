@@ -1,3 +1,5 @@
+2.10.5
+    * add function pipe_suggest_cam_pipe_size()
 2.10.4
     * add definitions for vio frames of reference
 2.10.3

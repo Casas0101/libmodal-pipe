@@ -651,6 +651,28 @@ int pipe_server_get_client_id_from_name(int ch, char* name);
 char* pipe_server_get_client_name_from_id(int ch, int client_id);
 
 
+/**
+ * helper to suggest what pipe size to use when publishing image streams
+ *
+ * This is used by voxl-camera-server, voxl-uvc-server, voxl-replay, and other
+ * services to figure out an appropriate pipe size. Camera server does not need
+ * to allocate the same system memory for publishing VGA greyscale frames as it
+ * does 4K color images.
+ *
+ * For stereo format this account for doubling of the image data, just provide
+ * the width and height of a single image.
+ *
+ * Linux pipe sizes are always a power of two, this function rounds up to the
+ * nearest power of two. Note this is not necessary, you can request a pipe size
+ * that's not a power of two and the operating system will round up for you.
+ *
+ * @param[in]  format  see camera_image_metadata_t
+ * @param[in]  width   The width
+ * @param[in]  height  The height
+ *
+ * @return     recommended pipe size in bytes
+ */
+int pipe_suggest_cam_pipe_size(int16_t format, int width, int height);
 
 
 #ifdef __cplusplus
