@@ -165,9 +165,15 @@ int main(int argc, char* argv[])
 	pipe_client_set_connect_cb(0, _connect_cb, NULL);
 	pipe_client_set_disconnect_cb(0, _disconnect_cb, NULL);
 
+
+	while(main_running){
+
+
+		static int i=0;
+		printf("i==%d\n", i++);
 	// init connection to server. In auto-reconnect mode this will "succeed"
 	// even if the server is offline, but it will connect later on automatically
-	ret = pipe_client_open(0, PIPE_NAME, CLIENT_NAME, flags, PIPE_READ_BUF_SIZE);
+	ret = pipe_client_open(i, PIPE_NAME, CLIENT_NAME, flags, PIPE_READ_BUF_SIZE);
 
 	// check for success
 	if(ret){
@@ -180,7 +186,7 @@ int main(int argc, char* argv[])
 	}
 
 	// keep going until signal handler sets the main_running flag to 0
-	while(main_running){
+
 		usleep(500000);
 	}
 

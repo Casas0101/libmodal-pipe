@@ -520,23 +520,24 @@ int pipe_server_create(int ch, pipe_info_t info, int flags)
         }
     }
 
-    // make the info pipe if enabled
-    if(flags & SERVER_FLAG_EN_INFO_PIPE){
-        // construct the string
-        strcpy(c[ch].info_path,dir);
-        strcat(c[ch].info_path,"info");
-        // make pipe
-        if(mkfifo(c[ch].info_path, 0666)){
-            // if it already exists then don't worry
-            if(errno!=EEXIST){
-                perror("Error in pipe_server_create calling mkfifo");
-                _wipe_channel(ch);
-                pthread_mutex_unlock(&mtx[ch]);
-                if(!old_claim) _safe_unclaim(ch);
-                return -1;
-            }
-        }
-    }
+    // INFO PIPE IS DEPRECATED NOW, now it's a json
+    // // make the info pipe if enabled
+    // if(flags & SERVER_FLAG_EN_INFO_PIPE){
+    //     // construct the string
+    //     strcpy(c[ch].info_path,dir);
+    //     strcat(c[ch].info_path,"info");
+    //     // make pipe
+    //     if(mkfifo(c[ch].info_path, 0666)){
+    //         // if it already exists then don't worry
+    //         if(errno!=EEXIST){
+    //             perror("Error in pipe_server_create calling mkfifo");
+    //             _wipe_channel(ch);
+    //             pthread_mutex_unlock(&mtx[ch]);
+    //             if(!old_claim) _safe_unclaim(ch);
+    //             return -1;
+    //         }
+    //     }
+    // }
 
     // flag everything as initialized and start the request thread
     c[ch].info = info;
@@ -598,6 +599,7 @@ int pipe_server_update_info(int ch)
         fprintf(stderr, "ERROR in %s, channel %d not initialized yet\n", __FUNCTION__, ch);
         return -1;
     }
+    printf("UPDATING INFO\n");
     if(json_write_to_file(c[ch].info_path, c[ch].info_json)){
         fprintf(stderr,"ERROR in %s, failed to write info json file\n", __FUNCTION__);
         return -1;

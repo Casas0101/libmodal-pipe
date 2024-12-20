@@ -22,6 +22,13 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <sys/inotify.h>
+#include <unistd.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <errno.h>
+
+
 #include <modal_start_stop.h>
 #include <modal_pipe_server.h>
 
@@ -127,6 +134,99 @@ static int _parse_opts(int argc, char* argv[])
 
 
 
+
+
+
+
+
+
+
+
+static void handle_event(struct inotify_event* event)
+{
+
+	if (event->mask & IN_OPEN)
+	   printf("IN_OPEN:          ");
+	if (event->mask & IN_CREATE)
+	   printf("IN_CREATE:        ");
+	if (event->mask & IN_CLOSE_NOWRITE)
+	   printf("IN_CLOSE_NOWRITE: ");
+	if (event->mask & IN_CLOSE_WRITE)
+	   printf("IN_CLOSE_WRITE:   ");
+	if (event->mask & IN_DELETE)
+	   printf("IN_DELETE:        ");
+
+	/* Print type of filesystem object. */
+
+	if (event->mask & IN_ISDIR)
+	   printf(" [directory]\n");
+	else
+	   printf(" [   file  ] ");
+
+	/* Print the name of the file. */
+	if (event->len)
+	   printf("%s\n", event->name);
+
+	return;
+}
+
+
+
+
+static void* monitor_thread_func(__attribute__((unused))void* ctx)
+{
+	printf("entering monitoring thread\n");
+
+    int fd = inotify_init1(IN_NONBLOCK);
+    if (fd < 0) {
+        perror("inotify_init1");
+        exit(EXIT_FAILURE);
+    }
+
+    // Watch the file for close events
+    int wd = inotify_add_watch(fd, "/var/run/mpa/hello/", IN_CREATE|  IN_OPEN | IN_DELETE| IN_CLOSE_WRITE | IN_CLOSE_NOWRITE);
+    if (wd < 0) {
+        perror("inotify_add_watch");
+        close(fd);
+        exit(EXIT_FAILURE);
+    }
+
+
+    char buf[4096]
+               __attribute__ ((aligned(__alignof__(struct inotify_event))));
+    while (main_running) {
+        int length = read(fd, buf, sizeof(buf));
+        if (length < 0 && errno != EAGAIN) {
+            perror("read");
+            break;
+        }
+
+        if (length > 0) {
+            struct inotify_event* event_ptr = (struct inotify_event *)buf;
+            handle_event(event_ptr);
+        }
+    }
+
+    inotify_rm_watch(fd, wd);
+    close(fd);
+
+    printf("exiting monitoring thread\n");
+    return NULL;
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 int main(int argc, char* argv[])
 {
 	// check for options
@@ -172,10 +272,10 @@ int main(int argc, char* argv[])
 
 	if(pipe_server_create(CH, info, flags)) return -1;
 
-	// add in an optional field to the info JSON file
-	cJSON* info_json = pipe_server_get_info_json_ptr(CH);
-	cJSON_AddStringToObject(info_json, "description", "Test pipe sends hello text messages");
-	pipe_server_update_info(CH);
+	// // add in an optional field to the info JSON file
+	// cJSON* info_json = pipe_server_get_info_json_ptr(CH);
+	// cJSON_AddStringToObject(info_json, "description", "Test pipe sends hello text messages");
+	// pipe_server_update_info(CH);
 
 	// make PID file to indicate your project is running
 	// due to the check made on the call to rc_kill_existing_process() above
@@ -186,6 +286,9 @@ int main(int argc, char* argv[])
 ////////////////////////////////////////////////////////////////////////////////
 // all threads started, wait for signal handler to stop it
 ////////////////////////////////////////////////////////////////////////////////
+
+	pthread_t monitor_thread;
+	pipe_pthread_create(&monitor_thread, monitor_thread_func, NULL, 0);
 
 	main_running=1; // this is an extern variable in start_stop.c
 	char str[32];
@@ -204,7 +307,7 @@ int main(int argc, char* argv[])
 			int n = pipe_server_get_num_clients(0);
 			printf("sending \"%s\" to %d connected clients\n", str, n);
 		}
-		pipe_server_write(0, str, len+1);
+		//pipe_server_write(0, str, len+1);
 
 		// rough publish rate
 		usleep(1000000/frequency_hz);
