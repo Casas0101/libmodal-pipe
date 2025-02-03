@@ -12,6 +12,10 @@ DEPS_QRB5165="
 libmodal-json
 voxl-mavlink"
 
+DEPS_QRB5165_2="
+libmodal-json
+voxl-mavlink"
+
 DEPS_APQ8096="
 libmodal-json
 voxl-mavlink"
@@ -19,7 +23,7 @@ voxl-mavlink"
 
 ## this list is just for tab-completion
 ## it's not an exhaustive list of platforms available.
-AVAILABLE_PLATFORMS="qrb5165 apq8096"
+AVAILABLE_PLATFORMS="qrb5165 qrb5165-2 apq8096"
 
 
 print_usage(){
@@ -82,9 +86,19 @@ if [ "$MODE" == "DEB" ]; then
 	## only pull from voxl-packages to save time
 	sudo apt-get update -o Dir::Etc::sourcelist="sources.list.d/modalai.list" -o Dir::Etc::sourceparts="-" -o APT::Get::List-Cleanup="0"
 
+	DEPS=
+	if [ "$PLATFORM" == "qrb5165" ]; then
+		DEPS=$DEPS_QRB5165
+	elif [ "$PLATFORM" == "qrb5165-2" ]; then
+		DEPS=$DEPS_QRB5165_2
+	else
+		echo "[Error] unsupported platform, please select a valid platform: $PLATFORM"
+		exit 1
+	fi
+
 	## install the user's list of dependencies
-	echo "installing: $DEPS_QRB5165"
-	sudo apt install -y $DEPS_QRB5165
+	echo "installing: $DEPS"
+	sudo apt install -y $DEPS
 
 # install IPK packages with opkg
 else
