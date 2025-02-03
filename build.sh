@@ -81,12 +81,6 @@ case "$1" in
 		cd ../
 		;;
 	qrb5165-2)
-		## multi-arch library, build both 32 and 64
-		mkdir -p build32
-		cd build32
-		cmake -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN_APQ8096_32} ${EXTRA_OPTS} ../
-		make -j$(nproc)
-		cd ../
 		mkdir -p build64
 		cd build64
 		cmake -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN_QRB5165_2} ${EXTRA_OPTS} ../
