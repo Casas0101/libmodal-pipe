@@ -219,6 +219,33 @@ const char* pipe_image_format_to_string(int i);
 
 
 
+
+////////////////////////////////////////////////////////////////////////////////
+// ION BUF
+////////////////////////////////////////////////////////////////////////////////
+
+#define MPA_ION_BUFFER_MAGIC_NUMBER (0x494F4E42)
+
+typedef struct mpa_ion_buf_t {
+	uint32_t	magic_number;	// Used only when transporting through MPA
+	int32_t		group_id;		// ID of this buffer in the group it was allocated in
+	void*		vaddress;
+	int			fd;				//ion memory file descriptor for fast lookup (reserved for future use)
+	uint64_t	consumerFlags; // flags used by GBB to allocate this
+	uint64_t	size;
+	uint32_t	width;
+	uint32_t	height;
+	uint32_t	stride;
+	uint32_t	slice;
+	uint32_t	format;
+	uint32_t	reserved1;
+	uint32_t	reserved2;
+	uint32_t	reserved3;
+	uint32_t	reserved4;
+} __attribute__((packed)) mpa_ion_buf_t;
+
+
+
 ////////////////////////////////////////////////////////////////////////////////
 // TOF DEPRECATED!!! USE "tof2_data_t" instead!!!
 ////////////////////////////////////////////////////////////////////////////////

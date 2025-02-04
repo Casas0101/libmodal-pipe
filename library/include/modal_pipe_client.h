@@ -36,7 +36,8 @@ extern "C" {
 #define CLIENT_FLAG_EN_DEBUG_PRINTS         (1<<3) // turn on debug prints
 #define CLIENT_FLAG_DISABLE_AUTO_RECONNECT  (1<<5) // disable auto-reconnect
 #define CLIENT_FLAG_START_PAUSED            (1<<6) // claim and configure a pipe channel, but don't open it right away
-
+#define CLIENT_FLAG_EN_ION_BUF_HELPER       (1<<7)
+#define CLIENT_FLAG_EN_ION_BUF              (1<<8)
 
 /**
  * @brief      Connect to a pipe server and optionally start a background helper
@@ -324,6 +325,32 @@ int pipe_client_set_camera_helper_cb(int ch, client_camera_cb* cb, void* context
  */
 typedef void client_pc_cb(int ch, point_cloud_metadata_t meta, void* data, void* context);
 int pipe_client_set_point_cloud_helper_cb(int ch, client_pc_cb* cb, void* context);
+
+
+/**
+ * @brief      assign a callback function to be called when new data is read by
+ *             the camera helper thread.
+ *
+ *             The user-defined callback should return void and take 3
+ *             arguments: the channel the data was received on, a metadata
+ *             struct, and a pointer to the beginning of the frame data.
+ *
+ *             Although callback functions can be assigned individually for each
+ *             channel, having the channel argument allows a single callback to
+ *             be assigned for all channels and still be able to differentiate
+ *             which channel the message was received on.
+ *
+ *             Note that this callback will only get called if the camera helper
+ *             thread was enabled when the channel was initialized with
+ *             pipe_client_open().
+ *
+ * @param[in]  ch    channel to assign the callback to (0-127)
+ * @param[in]  func  The function pointer
+ *
+ * @return     0 on success, -1 on failure
+ */
+typedef void client_ion_buf_cb(int ch, mpa_ion_buf_t data, void* context);
+int pipe_client_set_ion_buf_helper_cb(int ch, client_ion_buf_cb* cb, void* context);
 
 
 /**

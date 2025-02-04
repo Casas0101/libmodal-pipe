@@ -23,28 +23,31 @@ extern "C" {
 
 #include <modal_pipe_common.h>
 #include <modal_pipe_interfaces.h>
+#include <pthread.h>
+
+#include <stdint.h>
+#include <linux/android/binder.h>
 
 
-#define MPA_ION_BUFFER_MAGIC_NUMBER (0x494F4E42)
 
-typedef struct mpa_ion_buf_t {
-	uint32_t	magic_number;	// Used only when transporting through MPA
-	int32_t		group_id;		// ID of this buffer in the group it was allocated in
-	void*		vaddress;
-	int			fd;				//ion memory file descriptor for fast lookup (reserved for future use)
-	uint64_t	consumerFlags; // flags used by GBB to allocate this
-	uint64_t	size;
-	// camera specific things, not necessary
-	uint32_t	width;
-	uint32_t	height;
-	uint32_t	stride;
-	uint32_t	slice;
-	uint32_t	format;
-	uint32_t	reserved1;
-	uint32_t	reserved2;
-	uint32_t	reserved3;
-	uint32_t	reserved4;
-} __attribute__((packed)) mpa_ion_buf_t;
+
+#define MPA_ION_BUF_INITIALIZER {         \
+    .magic_number = 0,                    \
+    .group_id = -1,                       \
+    .vaddress = NULL,                     \
+    .fd = -1,                             \
+    .consumerFlags = 0,                   \
+    .size = 0,                            \
+    .width = 0,                           \
+    .height = 0,                          \
+    .stride = 0,                          \
+    .slice = 0,                           \
+    .format = 0,                          \
+    .reserved1 = 0,                       \
+    .reserved2 = 0,                       \
+    .reserved3 = 0,                       \
+    .reserved4 = 0                        \
+}
 
 
 #define MPA_ION_BUF_POOL_MAX_SIZE 64
@@ -166,7 +169,7 @@ int mpa_ion_buf_pool_get_num_unused(mpa_ion_buf_pool_t* pool_ptr);
  */
 #define MPA_ION_BUF_RECOMMENDED_PIPE_SIZE   (4 * 1024)
 
-int pipe_server_send_mpa_ion_buffer(int ch, mpa_ion_buf_t*);
+int pipe_server_write_ion_buffer(int ch, mpa_ion_buf_t* ion_buf);
 
 
 
@@ -178,7 +181,7 @@ int pipe_server_send_mpa_ion_buffer(int ch, mpa_ion_buf_t*);
 
 #define MPA_ION_BUF_RECOMMENDED_READ_BUF_SIZE   (sizeof(mpa_ion_buf_t) * 10)
 
-mpa_ion_buf_t* pipe_validate_mpa_ion_buf_t(char* data, int bytes, int* n_packets);
+mpa_ion_buf_t* pipe_validate_mpa_ion_buf_t(char* data, int bytes, int* n_packets, int* ion_fd, int recv_sock);
 
 
 /**

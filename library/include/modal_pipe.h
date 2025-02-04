@@ -20,6 +20,7 @@
 #ifndef MODAL_PIPE_H
 #define MODAL_PIPE_H
 
+#include <modal_pipe_buffers.h>
 #include <modal_pipe_client.h>
 #include <modal_pipe_common.h>
 #include <modal_pipe_interfaces.h>

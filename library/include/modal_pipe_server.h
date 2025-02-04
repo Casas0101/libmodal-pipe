@@ -34,6 +34,7 @@ extern "C" {
 #define SERVER_FLAG_EN_CONTROL_PIPE     (1<<0)
 #define SERVER_FLAG_EN_DEBUG_PRINTS     (1<<1)
 //#define SERVER_FLAG_EN_INFO_PIPE      (1<<2) // moved to deprecated.h, don't use bit 2 anymore!!!!!
+#define SERVER_FLAG_EN_ION_BUF          (1<<3)
 
 // Possible states for a client
 #define CLIENT_UNINITIALIZED    0   // client doesnt exist yet, no request has been made.
