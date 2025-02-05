@@ -1560,7 +1560,7 @@ static void send_fd(int socket, int fd)
 }
 
 
-int pipe_server_write_ion_buffer(int ch, mpa_ion_buf_t* ion_buf)
+int pipe_server_write_ion_buffer(int ch, mpa_ion_buf_t* ion_buf, int* n_clients)
 {
     // sanity checks
     if(ch<0 || ch>=PIPE_SERVER_MAX_CHANNELS){
@@ -1585,9 +1585,11 @@ int pipe_server_write_ion_buffer(int ch, mpa_ion_buf_t* ion_buf)
         return -1;
     }
 
+    int clients_sent_to = 0;
+
     // verify that client is still connected before sending msg
     for(int i=0; i<c[ch].n_clients; i++){
-        if (c[ch].client_sock_fd[i] != 0 && c[ch].client_state[i] == CLIENT_CONNECTED){
+        if (c[ch].client_sock_fd[i] != 0){
             struct pollfd pfd;
             pfd.fd = c[ch].client_sock_fd[i];
             pfd.events = POLLOUT; // Check writability
@@ -1598,11 +1600,14 @@ int pipe_server_write_ion_buffer(int ch, mpa_ion_buf_t* ion_buf)
             } else {
                 int64_t t0 = _time_monotonic_ns();
                 send_fd(c[ch].client_sock_fd[i], fd);
+                clients_sent_to++;
                 int64_t t1 = _time_monotonic_ns();
                 printf("send time: %f\n", (double)(t1 - t0)/1000000.0);
             }
         }
     }
+
+    *n_clients = clients_sent_to;
 
     // set the magic number so the user doesn't have to
     ion_buf->magic_number = MPA_ION_BUFFER_MAGIC_NUMBER;

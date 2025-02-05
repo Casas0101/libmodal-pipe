@@ -88,6 +88,16 @@ static void _clean_channel(int ch)
 {
     if(ch<0 || ch>=N_CH) return;
 
+    // if client was using socket, shutdown the socket
+    if((c[ch].flags & CLIENT_FLAG_EN_ION_BUF_HELPER) && c[ch].sock_fd != 0){
+        pipe_client_report_mpa_ion_buf_unused(ch, (mpa_ion_buf_t*)c[ch].buf);
+
+        shutdown(c[ch].sock_fd, SHUT_RDWR);
+        close(c[ch].sock_fd);
+        c[ch].sock_fd = 0;
+    }
+
+
     // free the read buffer if allocated
     if(c[ch].buf != NULL){
         if(en_debug) printf("freeing buffer for client channel %d\n", ch);
@@ -97,12 +107,6 @@ static void _clean_channel(int ch)
     }
 
 
-    // if client was using socket, shutdown the socket
-    if((c[ch].flags & CLIENT_FLAG_EN_ION_BUF_HELPER) && c[ch].sock_fd != 0){
-        shutdown(c[ch].sock_fd, SHUT_RDWR);
-        close(c[ch].sock_fd);
-        c[ch].sock_fd = 0;
-    }
 
     // close and cleanup file descriptors
     if(en_debug) printf("closing FDs for client channel %d\n", ch);
@@ -135,6 +139,22 @@ static void _clean_channel(int ch)
 static void _sigusr_cb(__attribute__((unused)) int sig)
 {
     return;
+}
+
+
+int pipe_client_report_mpa_ion_buf_unused(int ch, mpa_ion_buf_t* buf)
+{
+    if(buf->fd >= 0)
+    {
+        char cmd[16];
+        sprintf(cmd, "%d", buf->group_id);
+
+        pipe_client_send_control_cmd_bytes(ch, buf, sizeof(mpa_ion_buf_t));
+        close(buf->fd);
+    }
+    buf->fd = -1;
+
+    return 0;
 }
 
 
@@ -577,6 +597,17 @@ static void* _helper_func(void* context)
         }
     }
 
+    // ion buf helper needs a read buffer, the other helpers will figure out how
+    // to allocate their buffers based on metadata later
+    if(is_ion_buf_helper && c[ch].buf == 0){
+        c[ch].buf_len = sizeof(mpa_ion_buf_t);
+        c[ch].buf = malloc(c[ch].buf_len);
+        if(c[ch].buf==NULL){
+            perror("ERROR: allocating memory for ion buf helper");
+            return NULL;
+        }
+    }
+
     // primary helper loop, manages reading the pipe with different checks and
     // behaviors depending on which helper mode we are in
     while(c[ch].running){
@@ -606,7 +637,7 @@ static void* _helper_func(void* context)
             bytes_read = _read_helper(ch, (char*)&point_meta, sizeof(point_cloud_metadata_t));
         } 
         else if(is_ion_buf_helper){
-            bytes_read = _read_helper(ch, (char*)&ion_buf_meta, sizeof(mpa_ion_buf_t));
+            bytes_read = _read_helper(ch, c[ch].buf, sizeof(mpa_ion_buf_t));
         }
 
         // go back to beginning of the loop if the read helper says to do so
@@ -624,12 +655,16 @@ static void* _helper_func(void* context)
             if(c[ch].ion_buf_cb){
 
                 int64_t t0 = _time_monotonic_ns();
-                ion_buf_meta.fd = recv_fd(c[ch].sock_fd);
+
+                ((mpa_ion_buf_t*)c[ch].buf)->fd = recv_fd(c[ch].sock_fd);
+                
                 int64_t t1 = _time_monotonic_ns();
+                
                 printf("recv time: %f\n", (double)(t1 - t0)/1000000.0);
-                if(ion_buf_meta.fd >= 0){
-                    printf("fd: %d\n", ion_buf_meta.fd);
-                    c[ch].ion_buf_cb(ch, ion_buf_meta, c[ch].cb_context_ion_buf);
+                if(((mpa_ion_buf_t*)c[ch].buf)->fd >= 0){
+                    printf("fd: %d\n", ((mpa_ion_buf_t*)c[ch].buf)->fd);
+                    c[ch].ion_buf_cb(ch, (mpa_ion_buf_t*)c[ch].buf, c[ch].cb_context_ion_buf);
+                    // should check for cleanup/control pipe write if it wasn't done in the cb
                 }
             }
             continue;
@@ -1256,6 +1291,7 @@ static int _stop_helper_and_remove_pipe(int ch, int in_own_thread)
 
     // if client was using socket, shutdown the socket
     if((c[ch].flags & CLIENT_FLAG_EN_ION_BUF_HELPER) && c[ch].sock_fd != 0){
+        pipe_client_report_mpa_ion_buf_unused(ch, (mpa_ion_buf_t*)c[ch].buf);
         shutdown(c[ch].sock_fd, SHUT_RDWR);
         close(c[ch].sock_fd);
         c[ch].sock_fd = 0;

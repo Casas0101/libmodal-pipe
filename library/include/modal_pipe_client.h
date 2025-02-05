@@ -37,7 +37,6 @@ extern "C" {
 #define CLIENT_FLAG_DISABLE_AUTO_RECONNECT  (1<<5) // disable auto-reconnect
 #define CLIENT_FLAG_START_PAUSED            (1<<6) // claim and configure a pipe channel, but don't open it right away
 #define CLIENT_FLAG_EN_ION_BUF_HELPER       (1<<7)
-#define CLIENT_FLAG_EN_ION_BUF              (1<<8)
 
 /**
  * @brief      Connect to a pipe server and optionally start a background helper
@@ -349,7 +348,7 @@ int pipe_client_set_point_cloud_helper_cb(int ch, client_pc_cb* cb, void* contex
  *
  * @return     0 on success, -1 on failure
  */
-typedef void client_ion_buf_cb(int ch, mpa_ion_buf_t data, void* context);
+typedef void client_ion_buf_cb(int ch, mpa_ion_buf_t* data, void* context);
 int pipe_client_set_ion_buf_helper_cb(int ch, client_ion_buf_cb* cb, void* context);
 
 
@@ -498,6 +497,20 @@ int pipe_client_send_control_cmd(int ch, const void* control_cmd);
  * @return     0 on success, -1 on failure
  */
 int pipe_client_send_control_cmd_bytes(int ch, const void* data, int bytes);
+
+
+/**
+ * @brief      Sends buffer data back to the server that originally provided an
+ *             ION buffer over MPA indicating to the server that the buffer is
+ *             now unused by the the client and can safely be flagged as free to
+ *             use again by the server.
+ *
+ * @param[in]  ch       { parameter_description }
+ * @param      buf_ptr  The buffer pointer
+ *
+ * @return     0 on success, -1 on failure.
+ */
+int pipe_client_report_mpa_ion_buf_unused(int ch, mpa_ion_buf_t* buf_ptr);
 
 
 /**

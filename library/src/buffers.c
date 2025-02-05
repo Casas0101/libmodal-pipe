@@ -31,7 +31,11 @@ int32_t mpa_ion_buf_pool_predict_cam_frame_size(int h, int w, int format)
 
 int mpa_ion_buf_pool_alloc(mpa_ion_buf_pool_t* pool_ptr, uint32_t n_bufs, uint32_t size_bytes, uint64_t gbm_flags)
 {
-    for (int i = 0; i < MPA_ION_BUF_POOL_MAX_SIZE; i++)
+    if (n_bufs > MPA_ION_BUF_POOL_MAX_SIZE){
+        n_bufs = MPA_ION_BUF_POOL_MAX_SIZE;
+    }
+
+    for (int i = 0; i < n_bufs; i++)
     {
         pool_ptr->bufs[i] = (mpa_ion_buf_t)MPA_ION_BUF_INITIALIZER;
         pool_ptr->bufs[i].group_id = i;
@@ -47,16 +51,12 @@ int mpa_ion_buf_pool_alloc(mpa_ion_buf_pool_t* pool_ptr, uint32_t n_bufs, uint32
 }
 
 
-
-
-mpa_ion_buf_t* mpa_ion_buf_pool_claim_unused_buf(mpa_ion_buf_pool_t* pool_ptr)
+mpa_ion_buf_t* mpa_ion_buf_pool_get_buf_info_by_id(mpa_ion_buf_pool_t* pool_ptr, int id)
 {
     for(int i = 0; i < pool_ptr->n_bufs; i++)
     {
-        // TODO use enum for use or unuse for more verbosity?
-        if(pool_ptr->in_use[i] == 0)
+        if(pool_ptr->bufs[i].group_id == id)
         {
-            pool_ptr->in_use[i] = 1;
             return &pool_ptr->bufs[i];
         }
     }
@@ -65,76 +65,48 @@ mpa_ion_buf_t* mpa_ion_buf_pool_claim_unused_buf(mpa_ion_buf_pool_t* pool_ptr)
 }
 
 
-// static void send_fd(int socket, int fd)
-// {
-//     struct msghdr msg = {0};
-//     char buf[1] = {0};
-//     struct iovec iov = { .iov_base = buf, .iov_len = 1 };
 
-//     char control[CMSG_SPACE(sizeof(int))];
-//     msg.msg_control = control;
-//     msg.msg_controllen = sizeof(control);
-//     msg.msg_iov = &iov;
-//     msg.msg_iovlen = 1;
+mpa_ion_buf_t* mpa_ion_buf_pool_claim_unused_buf(mpa_ion_buf_pool_t* pool_ptr)
+{
+    int num_unused = mpa_ion_buf_pool_get_num_unused(pool_ptr);
 
-//     struct cmsghdr *cmsg = CMSG_FIRSTHDR(&msg);
-//     cmsg->cmsg_level = SOL_SOCKET;
-//     cmsg->cmsg_type = SCM_RIGHTS;
-//     cmsg->cmsg_len = CMSG_LEN(sizeof(int));
+    printf("num_unsused: %d\n", num_unused);
 
-//     *((int *) CMSG_DATA(cmsg)) = fd;
-
-//     if (sendmsg(socket, &msg, 0) == -1) {
-//         perror("sendmsg");
-//         exit(EXIT_FAILURE);
-//     }
-// }
-
-// int pipe_server_send_mpa_ion_buffer(int ch, int msg_fd, mpa_ion_buf_t* ion_buf)
-// {
-//     if(ch<0 || ch>=PIPE_SERVER_MAX_CHANNELS){
-//         fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, PIPE_SERVER_MAX_CHANNELS-1);
-//         return -1;
-//     }
-//     if(ion_buf==NULL){
-//         fprintf(stderr, "ERROR in %s, received NULL ion buf pointer\n", __FUNCTION__);
-//         return -1;
-//     }
-
-//     for(int i=0; i<c[ch].n_clients; i++){
-//         send_fd(c[ch].client_sock_fd[i], msg_fd);
-//     }
-
-//     // set the magic number so the user doesn't have to
-//     ion_buf->magic_number = MPA_ION_BUFFER_MAGIC_NUMBER;
-
-//     return pipe_server_write(ch, (const void*)ion_buf, sizeof(mpa_ion_buf_t));
-// }
+    // check if any bufs are unused
+    if (num_unused > 0)
+    {
+        for(int i = 0; i < pool_ptr->n_bufs; i++)
+        {
+            if(pool_ptr->in_use[i] == 0)
+            {
+                printf("found unsused at: %d, buf id: %d\n", i, pool_ptr->bufs[i].group_id);
+                pool_ptr->in_use[i] = 1;
+                return &pool_ptr->bufs[i];
+            }
+        }
+    }
+    // otherwise find the oldest buffer being used and free it
+    else 
+    {
+        
+    }
+    return NULL;
+}
 
 
-static int recv_fd(int socket) {
-    struct msghdr msg = {0};
-    char buf[1];
-    struct iovec iov = { .iov_base = buf, .iov_len = 1 };
+int mpa_ion_buf_pool_get_num_unused(mpa_ion_buf_pool_t* pool_ptr)
+{
+    int unused_n = 0;
 
-    char control[CMSG_SPACE(sizeof(int))];
-    msg.msg_control = control;
-    msg.msg_controllen = sizeof(control);
-    msg.msg_iov = &iov;
-    msg.msg_iovlen = 1;
-
-    if (recvmsg(socket, &msg, 0) == -1) {
-        perror("recvmsg");
-        exit(EXIT_FAILURE);
+    for(int i = 0; i < pool_ptr->n_bufs; i++)
+    {
+        if(!pool_ptr->in_use[i])
+        {
+            unused_n++;
+        }
     }
 
-    struct cmsghdr *cmsg = CMSG_FIRSTHDR(&msg);
-    if (cmsg == NULL || cmsg->cmsg_level != SOL_SOCKET || cmsg->cmsg_type != SCM_RIGHTS) {
-        fprintf(stderr, "No file descriptor received\n");
-        exit(EXIT_FAILURE);
-    }
-
-    return *((int *) CMSG_DATA(cmsg));
+    return unused_n;
 }
 
 
@@ -172,8 +144,6 @@ mpa_ion_buf_t* pipe_validate_mpa_ion_buf_t(char* data, int bytes, int* n_packets
         fprintf(stderr, "ERROR validating ion buf data received through pipe: %d of %d packets failed\n", n_failed, n_packets_tmp);
         return NULL;
     }
-
-    *ion_fd = recv_fd(recv_sock);
 
     // if we get here, all good. Write out the number of packets read and return
     // the new cast pointer. It's the same pointer the user provided but cast to

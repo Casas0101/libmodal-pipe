@@ -26,7 +26,6 @@ extern "C" {
 #include <pthread.h>
 
 #include <stdint.h>
-#include <linux/android/binder.h>
 
 
 
@@ -169,7 +168,7 @@ int mpa_ion_buf_pool_get_num_unused(mpa_ion_buf_pool_t* pool_ptr);
  */
 #define MPA_ION_BUF_RECOMMENDED_PIPE_SIZE   (4 * 1024)
 
-int pipe_server_write_ion_buffer(int ch, mpa_ion_buf_t* ion_buf);
+int pipe_server_write_ion_buffer(int ch, mpa_ion_buf_t* ion_buf, int* n_clients);
 
 
 
@@ -195,7 +194,7 @@ mpa_ion_buf_t* pipe_validate_mpa_ion_buf_t(char* data, int bytes, int* n_packets
  *
  * @return     0 on success, -1 on failure.
  */
-int pipe_client_report_mpa_ion_buf_unused(int ch, mpa_ion_buf_t* buf_ptr);
+// int pipe_client_report_mpa_ion_buf_unused(int ch, mpa_ion_buf_t* buf_ptr);
 
 
 #ifdef __cplusplus
