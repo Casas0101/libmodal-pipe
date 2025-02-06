@@ -1199,6 +1199,18 @@ static int _pipe_server_write_to_client_nolock(int ch, int client_id, const void
         close(c[ch].data_fd[client_id]);
         c[ch].data_fd[client_id] = 0;
         remove(c[ch].data_path[client_id]);
+
+        // if ion buffers are enabled, then close and remove the sockets
+        if((c[ch].flags & SERVER_FLAG_EN_ION_BUF) && 
+            c[ch].client_sock_fd[client_id] != 0){
+                shutdown(c[ch].client_sock_fd[client_id], SHUT_RDWR);
+                close(c[ch].client_sock_fd[client_id]);
+
+                char sock_path[PATH_LEN];
+                sprintf(sock_path, "%s%s", c[ch].data_path[client_id], ".sock");
+                unlink(sock_path);
+                remove(sock_path);
+        }
         // call disconnect cb if user has set one
         if(c[ch].disconnect_cb_func!=NULL){
             c[ch].disconnect_cb_func(ch, client_id, c[ch].client_names[client_id], c[ch].disconnect_cb_context);
@@ -1808,6 +1820,7 @@ void pipe_server_close(int ch)
                 char sock_path[PATH_LEN];
                 sprintf(sock_path, "%s%s", c[ch].client_names[i], ".sock");
                 unlink(sock_path);
+                remove(sock_path);
         }
     }
 
