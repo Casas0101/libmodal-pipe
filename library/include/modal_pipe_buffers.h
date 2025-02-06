@@ -168,7 +168,7 @@ int mpa_ion_buf_pool_get_num_unused(mpa_ion_buf_pool_t* pool_ptr);
  */
 #define MPA_ION_BUF_RECOMMENDED_PIPE_SIZE   (4 * 1024)
 
-int pipe_server_write_ion_buffer(int ch, mpa_ion_buf_t* ion_buf, int* n_clients);
+// int pipe_server_write_ion_buffer(int ch, mpa_ion_buf_t* ion_buf, int* n_clients);
 
 
 

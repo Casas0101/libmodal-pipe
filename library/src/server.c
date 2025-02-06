@@ -786,6 +786,7 @@ int pipe_server_add_client(int ch, const char* name)
         return -1;
     }
 
+    // if this server enables ion buffers, then create the necessary sockets
     if (c[ch].flags & SERVER_FLAG_EN_ION_BUF){
         int sock_fd = socket(AF_UNIX, SOCK_STREAM, 0);
         if (sock_fd == -1) {
@@ -795,13 +796,21 @@ int pipe_server_add_client(int ch, const char* name)
             return -1;
         }
 
+        // the socket path is located at the client pipe + ".sock" 
         char sock_path[PATH_LEN];
         int len = sprintf(sock_path, "%s%s%s", c[ch].base_dir, newname, ".sock");
+        if(len<0){
+            perror("ERROR in pipe_server_add_client constructing path:");
+            pthread_mutex_unlock(&c[ch].client_mtx[new_client_id]);
+            pthread_mutex_unlock(&mtx[ch]);
+            return -1;
+        }
 
         struct sockaddr_un addr = {0};
         addr.sun_family = AF_UNIX;
         strncpy(addr.sun_path, sock_path, sizeof(addr.sun_path) - 1);
 
+        // bind to the socket
         unlink(sock_path);
         if (bind(sock_fd, (struct sockaddr*)&addr, sizeof(addr)) == -1){
             perror("ERROR could not bind to socket");
@@ -810,6 +819,7 @@ int pipe_server_add_client(int ch, const char* name)
             return -1;
         }
 
+        // listen for client connections on this socket
         if (listen(sock_fd, 1) == -1) {
             perror("ERROR could not listen on socket");
             pthread_mutex_unlock(&c[ch].client_mtx[new_client_id]);
@@ -817,7 +827,7 @@ int pipe_server_add_client(int ch, const char* name)
             return -1;
         }
 
-        // Accept loop with timeout (if needed)
+        // wait for a client connection, with a 1 second timeout
         int client_fd;
         struct timeval timeout = {.tv_sec = 1, .tv_usec = 0}; // 1 sec timeout
         fd_set set;
@@ -848,6 +858,7 @@ int pipe_server_add_client(int ch, const char* name)
             return -1;
         }
 
+        // client connection established
         close(sock_fd);
         c[ch].client_sock_fd[new_client_id] = client_fd;
     }
@@ -1534,7 +1545,15 @@ int pipe_server_write_point_cloud(int ch, point_cloud_metadata_t meta, const voi
 }
 
 
-static void send_fd(int socket, int fd)
+/**
+ * @brief       Sends a file descriptor over a UNIX domain socket.
+ *
+ * @param[in]   socket the UNIX domain socket to send the file descriptor
+ * @param[in]   fd     the file descriptor
+ * 
+ * @return      0 on success, or -1 on failure.
+ */
+static int send_fd(int socket, int fd)
 {
     struct msghdr msg = {0};
     char buf[1] = {0};
@@ -1555,8 +1574,10 @@ static void send_fd(int socket, int fd)
 
     if (sendmsg(socket, &msg, 0) == -1) {
         perror("sendmsg");
-        exit(EXIT_FAILURE);
+        return -1;
     }
+
+    return 0;
 }
 
 
@@ -1599,8 +1620,10 @@ int pipe_server_write_ion_buffer(int ch, mpa_ion_buf_t* ion_buf, int* n_clients)
                 continue;
             } else {
                 int64_t t0 = _time_monotonic_ns();
+
                 send_fd(c[ch].client_sock_fd[i], fd);
                 clients_sent_to++;
+
                 int64_t t1 = _time_monotonic_ns();
                 printf("send time: %f\n", (double)(t1 - t0)/1000000.0);
             }
@@ -1776,13 +1799,14 @@ void pipe_server_close(int ch)
             c[ch].data_fd[i] = 0;
         }
 
+        // if ion buffers are enabled, then shutdown and unlink client sockets
         if((c[ch].flags & SERVER_FLAG_EN_ION_BUF) && 
             c[ch].client_sock_fd[i] != 0){
                 shutdown(c[ch].client_sock_fd[i], SHUT_RDWR);
                 close(c[ch].client_sock_fd[i]);
 
                 char sock_path[PATH_LEN];
-                int len = sprintf(sock_path, "%s%s", c[ch].client_names[i], ".sock");
+                sprintf(sock_path, "%s%s", c[ch].client_names[i], ".sock");
                 unlink(sock_path);
         }
     }

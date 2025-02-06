@@ -293,6 +293,23 @@ int pipe_server_write_stereo_frame(int ch, camera_image_metadata_t meta, const v
 int pipe_server_write_point_cloud(int ch, point_cloud_metadata_t meta, const void* data);
 
 
+/**
+ * @brief      send ion buffer to all clients in one channel
+ *
+ *             This ensures each client gets its own fd to the ion buffer,
+ *             the fd is comminicated to client through UNIX sockets 
+ *
+ *             This also sets the magic number field in the metadata struct
+ *             before sending so the user doesn't have to.
+ *
+ * @param[in]  ch         channel to send to
+ * @param[in]  ion_buf    The ion buffer struct with relevant meta data
+ * @param[in]  n_clients  The number of clients the ion buffer was sent to
+ *
+ * @return     0 on success, -1 on failure
+ */
+int pipe_server_write_ion_buffer(int ch, mpa_ion_buf_t* ion_buf, int* n_clients);
+
 
 /**
  * @brief      send a string to a pipe

@@ -61,7 +61,7 @@ typedef struct client_channel_t{
     client_simple_cb*   simple_cb;          ///< callback for the simple helper
     client_camera_cb*   camera_cb;          ///< callback for the camera helper
     client_pc_cb*       point_cb;           ///< callback for the point cloud helper
-    client_ion_buf_cb*  ion_buf_cb;
+    client_ion_buf_cb*  ion_buf_cb;         ///< callback for the ion buffer helper
     client_connect_cb*  connect_cb;         ///< optional callback set when server connects
     client_disc_cb*     disconnect_cb;      ///< optional callback set when server disconnects
     void*               cb_context_simple;  ///< context pointer for simple callback
@@ -88,15 +88,17 @@ static void _clean_channel(int ch)
 {
     if(ch<0 || ch>=N_CH) return;
 
-    // if client was using socket, shutdown the socket
+    // if client was using a socket for the ion buffer, shutdown the socket
     if((c[ch].flags & CLIENT_FLAG_EN_ION_BUF_HELPER) && c[ch].sock_fd != 0){
+        // sanity cleanup to inform server that the buffer is unused 
+        // if the function wasn't called or its exec was interrupted  
         pipe_client_report_mpa_ion_buf_unused(ch, (mpa_ion_buf_t*)c[ch].buf);
 
+        // close the socket
         shutdown(c[ch].sock_fd, SHUT_RDWR);
         close(c[ch].sock_fd);
         c[ch].sock_fd = 0;
     }
-
 
     // free the read buffer if allocated
     if(c[ch].buf != NULL){
@@ -105,8 +107,6 @@ static void _clean_channel(int ch)
         c[ch].buf = 0;
         c[ch].buf_len = 0;
     }
-
-
 
     // close and cleanup file descriptors
     if(en_debug) printf("closing FDs for client channel %d\n", ch);
@@ -144,17 +144,22 @@ static void _sigusr_cb(__attribute__((unused)) int sig)
 
 int pipe_client_report_mpa_ion_buf_unused(int ch, mpa_ion_buf_t* buf)
 {
-    if(buf->fd >= 0)
-    {
-        char cmd[16];
-        sprintf(cmd, "%d", buf->group_id);
+    int ret = 0;
 
-        pipe_client_send_control_cmd_bytes(ch, buf, sizeof(mpa_ion_buf_t));
+    // check to see the the ion buffer's fd is still active
+    // it should be -1 if inactive
+    if(buf->fd >= 0){
+        // send the ion buffer info back through the control pipe 
+        if (pipe_client_send_control_cmd_bytes(ch, buf, sizeof(mpa_ion_buf_t))){
+            fprintf(stderr, "channel %d, could not write to control pipe\n", ch);
+            ret = -1;
+        }
+        // close the ion buffer fd, and set it as -1 for inactive 
         close(buf->fd);
+        buf->fd = -1;
     }
-    buf->fd = -1;
 
-    return 0;
+    return ret;
 }
 
 
@@ -345,20 +350,6 @@ static int _check_point_meta(int ch, point_cloud_metadata_t meta, int* bytes_to_
     return 0;
 }
 
-static int _check_ion_buf_meta(int ch, mpa_ion_buf_t meta, int* bytes_to_read)
-{
-    *bytes_to_read = 0;
-
-    // validate the packet magic number
-    if(meta.magic_number != MPA_ION_BUFFER_MAGIC_NUMBER){
-        fprintf(stderr, "\nERROR: invalid metadata, magic number=%d, expected %d\n", meta.magic_number, MPA_ION_BUFFER_MAGIC_NUMBER);
-        fprintf(stderr, "most likely client fell behind and pipe overflowed\n");
-        return -1;
-    }
-
-    return 0;
-}
-
 
 static int _connect_to_server(int ch)
 {
@@ -459,7 +450,9 @@ static int _connect_to_server(int ch)
         return PIPE_ERROR_TIMEOUT;
     }
 
+    // if ion buffer helper is enabled, create the appropriate sockets
     if(c[ch].flags & CLIENT_FLAG_EN_ION_BUF_HELPER){
+        // creates a UNIX domain socket
         int sock_fd = socket(AF_UNIX, SOCK_STREAM, 0);
         if (sock_fd == -1) {
             perror("ERROR in opening socket");
@@ -467,14 +460,22 @@ static int _connect_to_server(int ch)
             return PIPE_ERROR_FILE_IO;
         }
 
+        // the socket path is the data_path + ".sock" appended on the end
         char sock_path[PATH_LEN];
-        int len = sprintf(sock_path, "%s%s", c[ch].data_path, ".sock");
-        printf("client sock path: %s\n", sock_path);
+        char* sock_ext = ".sock";
+        int len = sprintf(sock_path, "%s%s", c[ch].data_path, sock_ext);
+        if(len<0){
+            perror("ERROR in _connect_to_server constructing path:");
+            pthread_mutex_unlock(&mtx[ch]);
+            return PIPE_ERROR_REACHED_MAX_NAME_INDEX;
+        }
 
         struct sockaddr_un addr = {0};
         addr.sun_family = AF_UNIX;
         strncpy(addr.sun_path, sock_path, sizeof(addr.sun_path) - 1);
 
+        // wait for the server to create the socket
+        // timeout after 1 second 
         const int open_sleep_us = 1000;
         const int attempts = 500;
         int sock_connected = 0;
@@ -486,6 +487,7 @@ static int _connect_to_server(int ch)
             usleep(open_sleep_us);
         }
 
+        // check if we connected to the socket after multiple attempts
         if (!sock_connected) {
             perror("ERROR: Failed to connect to socket after multiple attempts");
             close(sock_fd);
@@ -493,6 +495,7 @@ static int _connect_to_server(int ch)
             return PIPE_ERROR_FILE_IO;
         }
 
+        // successfully connected to socket, so set the sock_fd
         printf("socket connected successfully\n");
         c[ch].sock_fd = sock_fd;
     }
@@ -533,6 +536,19 @@ int pipe_client_flush(int ch)
     return 0;
 }
 
+
+/**
+ * @brief       Receives a file descriptor over a UNIX domain socket.
+ *
+ * @param[in]   socket UNIX domain socket to receive the file descriptor
+ * 
+ * @return      the received file descriptor on success, or -1 on failure.
+ *
+ * Notes:
+ * - Uses `MSG_DONTWAIT` for non-blocking behavior.
+ * - Validates that the received control message is of type `SCM_RIGHTS`.
+ * - Assumes the sender used `sendmsg()` with an ancillary message to pass an FD.
+ */
 static int recv_fd(int socket)
 {
     struct msghdr msg = {0};
@@ -546,7 +562,6 @@ static int recv_fd(int socket)
     msg.msg_iovlen = 1;
 
     if (recvmsg(socket, &msg, MSG_DONTWAIT) == -1){
-    // if (recvmsg(socket, &msg, 0) == -1){
         printf("didnt get fd\n");
         return -1;
     }
@@ -556,7 +571,7 @@ static int recv_fd(int socket)
         return -1;
     }
 
-    return *((int *) CMSG_DATA(cmsg));
+    return *((int*)CMSG_DATA(cmsg));
 }
 
 
@@ -569,12 +584,11 @@ static void* _helper_func(void* context)
     int bytes_to_read;
     camera_image_metadata_t cam_meta;
     point_cloud_metadata_t point_meta;
-    mpa_ion_buf_t ion_buf_meta;
 
     // flags indicating which helper mode we are in
-    int is_simple_helper = c[ch].flags & CLIENT_FLAG_EN_SIMPLE_HELPER;
-    int is_camera_helper = c[ch].flags & CLIENT_FLAG_EN_CAMERA_HELPER;
-    int is_point_helper  = c[ch].flags & CLIENT_FLAG_EN_POINT_CLOUD_HELPER;
+    int is_simple_helper   = c[ch].flags & CLIENT_FLAG_EN_SIMPLE_HELPER;
+    int is_camera_helper   = c[ch].flags & CLIENT_FLAG_EN_CAMERA_HELPER;
+    int is_point_helper    = c[ch].flags & CLIENT_FLAG_EN_POINT_CLOUD_HELPER;
     int is_ion_buf_helper  = c[ch].flags & CLIENT_FLAG_EN_ION_BUF_HELPER;
 
     // catch the SIGUSR1 signal which we use to quit the blocking read
@@ -650,21 +664,31 @@ static void* _helper_func(void* context)
             }
             continue;
         }
-        // TODO add comments for ion buf stuff
-        else if(is_ion_buf_helper) {
+        // ion buf helper is done here, check the packet, and send callback if requested
+        else if(is_ion_buf_helper){
             if(c[ch].ion_buf_cb){
+                // use channel's buf as the ion buf type
+                mpa_ion_buf_t* ion_buf = (mpa_ion_buf_t*)c[ch].buf;
 
+                // check that the read packet is valid
+                if(ion_buf->magic_number != MPA_ION_BUFFER_MAGIC_NUMBER){
+                    fprintf(stderr, "invalid metadata, magic number=%d, expected %d\n", ion_buf->magic_number, MPA_ION_BUFFER_MAGIC_NUMBER);
+                    continue;
+                }
+
+                // receive the ion buffer fd from the socket 
                 int64_t t0 = _time_monotonic_ns();
-
-                ((mpa_ion_buf_t*)c[ch].buf)->fd = recv_fd(c[ch].sock_fd);
-                
+                ion_buf->fd = recv_fd(c[ch].sock_fd);
                 int64_t t1 = _time_monotonic_ns();
                 
                 printf("recv time: %f\n", (double)(t1 - t0)/1000000.0);
-                if(((mpa_ion_buf_t*)c[ch].buf)->fd >= 0){
-                    printf("fd: %d\n", ((mpa_ion_buf_t*)c[ch].buf)->fd);
-                    c[ch].ion_buf_cb(ch, (mpa_ion_buf_t*)c[ch].buf, c[ch].cb_context_ion_buf);
-                    // should check for cleanup/control pipe write if it wasn't done in the cb
+
+                // check that the fd value is valid before doing callback 
+                if(ion_buf->fd >= 0){
+                    c[ch].ion_buf_cb(ch, ion_buf, c[ch].cb_context_ion_buf);
+                    
+                    // report the buffer as unused in case the user did not in the callback
+                    pipe_client_report_mpa_ion_buf_unused(ch, ion_buf);
                 }
             }
             continue;
@@ -1289,7 +1313,7 @@ static int _stop_helper_and_remove_pipe(int ch, int in_own_thread)
         }
     }
 
-    // if client was using socket, shutdown the socket
+    // if client was using socket, shutdown the socket, mark buffer as unused
     if((c[ch].flags & CLIENT_FLAG_EN_ION_BUF_HELPER) && c[ch].sock_fd != 0){
         pipe_client_report_mpa_ion_buf_unused(ch, (mpa_ion_buf_t*)c[ch].buf);
         shutdown(c[ch].sock_fd, SHUT_RDWR);

@@ -20,22 +20,23 @@
 #include <modal_pipe_server.h>
 
 
-int32_t mpa_ion_buf_pool_predict_cam_frame_size(int h, int w, int format)
-{
+// int32_t mpa_ion_buf_pool_predict_cam_frame_size(int h, int w, int format)
+// {
     
-    return 0;
-}
+//     return 0;
+// }
 
 
 
-
-int mpa_ion_buf_pool_alloc(mpa_ion_buf_pool_t* pool_ptr, uint32_t n_bufs, uint32_t size_bytes, uint64_t gbm_flags)
+int mpa_ion_buf_pool_alloc(mpa_ion_buf_pool_t* pool_ptr, uint32_t n_bufs, 
+                           __attribute__((unused)) uint32_t size_bytes,
+                           __attribute__((unused)) uint64_t gbm_flags)
 {
     if (n_bufs > MPA_ION_BUF_POOL_MAX_SIZE){
         n_bufs = MPA_ION_BUF_POOL_MAX_SIZE;
     }
 
-    for (int i = 0; i < n_bufs; i++)
+    for (uint32_t i = 0; i < n_bufs; i++)
     {
         pool_ptr->bufs[i] = (mpa_ion_buf_t)MPA_ION_BUF_INITIALIZER;
         pool_ptr->bufs[i].group_id = i;
@@ -53,7 +54,7 @@ int mpa_ion_buf_pool_alloc(mpa_ion_buf_pool_t* pool_ptr, uint32_t n_bufs, uint32
 
 mpa_ion_buf_t* mpa_ion_buf_pool_get_buf_info_by_id(mpa_ion_buf_pool_t* pool_ptr, int id)
 {
-    for(int i = 0; i < pool_ptr->n_bufs; i++)
+    for(uint32_t i = 0; i < pool_ptr->n_bufs; i++)
     {
         if(pool_ptr->bufs[i].group_id == id)
         {
@@ -75,7 +76,7 @@ mpa_ion_buf_t* mpa_ion_buf_pool_claim_unused_buf(mpa_ion_buf_pool_t* pool_ptr)
     // check if any bufs are unused
     if (num_unused > 0)
     {
-        for(int i = 0; i < pool_ptr->n_bufs; i++)
+        for(uint32_t i = 0; i < pool_ptr->n_bufs; i++)
         {
             if(pool_ptr->in_use[i] == 0)
             {
@@ -98,7 +99,7 @@ int mpa_ion_buf_pool_get_num_unused(mpa_ion_buf_pool_t* pool_ptr)
 {
     int unused_n = 0;
 
-    for(int i = 0; i < pool_ptr->n_bufs; i++)
+    for(uint32_t i = 0; i < pool_ptr->n_bufs; i++)
     {
         if(!pool_ptr->in_use[i])
         {
@@ -110,47 +111,47 @@ int mpa_ion_buf_pool_get_num_unused(mpa_ion_buf_pool_t* pool_ptr)
 }
 
 
-mpa_ion_buf_t* pipe_validate_mpa_ion_buf_t(char* data, int bytes, int* n_packets, int* ion_fd, int recv_sock)
-{
-    // cast raw data from buffer to an mpa_ion_buf_t array so we can read data
-    // without memcpy. Also write out packets read as 0 until we validate data.
-    mpa_ion_buf_t* new_ptr = (mpa_ion_buf_t*) data;
-    *n_packets = 0;
+// mpa_ion_buf_t* pipe_validate_mpa_ion_buf_t(char* data, int bytes, int* n_packets, int* ion_fd, int recv_sock)
+// {
+//     // cast raw data from buffer to an mpa_ion_buf_t array so we can read data
+//     // without memcpy. Also write out packets read as 0 until we validate data.
+//     mpa_ion_buf_t* new_ptr = (mpa_ion_buf_t*) data;
+//     *n_packets = 0;
 
-    // basic sanity checks
-    if(bytes<0){
-        fprintf(stderr, "ERROR validating ion buf data received through pipe: number of bytes = %d\n", bytes);
-        return NULL;
-    }
-    if(data==NULL){
-        fprintf(stderr, "ERROR validating ion buf data received through pipe: got NULL data pointer\n");
-        return NULL;
-    }
-    if(bytes%sizeof(mpa_ion_buf_t)){
-        fprintf(stderr, "ERROR validating ion buf data received through pipe: read partial packet\n");
-        fprintf(stderr, "read %d bytes, but it should be a multiple of %zu\n", bytes, sizeof(mpa_ion_buf_t));
-        return NULL;
-    }
+//     // basic sanity checks
+//     if(bytes<0){
+//         fprintf(stderr, "ERROR validating ion buf data received through pipe: number of bytes = %d\n", bytes);
+//         return NULL;
+//     }
+//     if(data==NULL){
+//         fprintf(stderr, "ERROR validating ion buf data received through pipe: got NULL data pointer\n");
+//         return NULL;
+//     }
+//     if(bytes%sizeof(mpa_ion_buf_t)){
+//         fprintf(stderr, "ERROR validating ion buf data received through pipe: read partial packet\n");
+//         fprintf(stderr, "read %d bytes, but it should be a multiple of %zu\n", bytes, sizeof(mpa_ion_buf_t));
+//         return NULL;
+//     }
 
-    // calculate number of packets locally until we validate each packet
-    int n_packets_tmp = bytes/sizeof(mpa_ion_buf_t);
+//     // calculate number of packets locally until we validate each packet
+//     int n_packets_tmp = bytes/sizeof(mpa_ion_buf_t);
 
-    // check if any packets failed the magic number check
-    int i, n_failed = 0;
-    for(i=0;i<n_packets_tmp;i++){
-        if(new_ptr[i].magic_number != MPA_ION_BUFFER_MAGIC_NUMBER) n_failed++;
-    }
-    if(n_failed>0){
-        fprintf(stderr, "ERROR validating ion buf data received through pipe: %d of %d packets failed\n", n_failed, n_packets_tmp);
-        return NULL;
-    }
+//     // check if any packets failed the magic number check
+//     int i, n_failed = 0;
+//     for(i=0;i<n_packets_tmp;i++){
+//         if(new_ptr[i].magic_number != MPA_ION_BUFFER_MAGIC_NUMBER) n_failed++;
+//     }
+//     if(n_failed>0){
+//         fprintf(stderr, "ERROR validating ion buf data received through pipe: %d of %d packets failed\n", n_failed, n_packets_tmp);
+//         return NULL;
+//     }
 
-    // if we get here, all good. Write out the number of packets read and return
-    // the new cast pointer. It's the same pointer the user provided but cast to
-    // the right type for simplicity and easy of use.
-    *n_packets = n_packets_tmp;
-    return new_ptr;
-}
+//     // if we get here, all good. Write out the number of packets read and return
+//     // the new cast pointer. It's the same pointer the user provided but cast to
+//     // the right type for simplicity and easy of use.
+//     *n_packets = n_packets_tmp;
+//     return new_ptr;
+// }
 
 
 
