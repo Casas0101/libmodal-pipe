@@ -22,6 +22,7 @@ extern "C" {
 
 #include <modal_pipe_common.h>
 #include <modal_pipe_interfaces.h>
+#include <modal_pipe_buffers.h>
 #include <modal_pipe_deprecated.h>
 #include <modal_json.h>
 
@@ -303,12 +304,12 @@ int pipe_server_write_point_cloud(int ch, point_cloud_metadata_t meta, const voi
  *             before sending so the user doesn't have to.
  *
  * @param[in]  ch         channel to send to
+ * @param[in]  ion_pool   The pool that the ion buffer is a part of
  * @param[in]  ion_buf    The ion buffer struct with relevant meta data
- * @param[in]  n_clients  The number of clients the ion buffer was sent to
  *
  * @return     0 on success, -1 on failure
  */
-int pipe_server_write_ion_buffer(int ch, mpa_ion_buf_t* ion_buf, int* n_clients);
+int pipe_server_write_ion_buffer(int ch, mpa_ion_buf_pool_t* pool, mpa_ion_buf_t* ion_buf);
 
 
 /**

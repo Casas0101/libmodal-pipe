@@ -27,8 +27,19 @@ extern "C" {
 
 #include <stdint.h>
 
+#include <gbm.h>
+#include <gbm_priv.h>
+#include <fcntl.h>
+#include <linux/ion.h>
+#include <linux/msm_ion.h>
+// #include <camera/CameraMetadata.h>
+#include <hardware/gralloc.h>
+// #include <libhardware/gralloc_priv.h>
+#include <sys/mman.h>
 
 
+#define GRALLOC_USAGE_PRIVATE_UNCACHED (UINT32_C(1) << 29)
+#define ENCODER_USAGE  GRALLOC_USAGE_HW_VIDEO_ENCODER
 
 #define MPA_ION_BUF_INITIALIZER {         \
     .magic_number = 0,                    \
@@ -53,6 +64,7 @@ extern "C" {
 
 typedef struct mpa_ion_buf_pool_t {
 	uint32_t		initialized;
+	struct gbm_bo*  bo[MPA_ION_BUF_POOL_MAX_SIZE];
 	mpa_ion_buf_t	bufs[MPA_ION_BUF_POOL_MAX_SIZE];
 	uint32_t		n_bufs;
 	uint32_t		in_use[MPA_ION_BUF_POOL_MAX_SIZE];
@@ -86,18 +98,29 @@ int32_t mpa_ion_buf_pool_predict_cam_frame_size(int h, int w, int format);
 /**
  * @brief      allocate an entire pool of buffers
  *
- * @param      pool_ptr    The pool pointer
- * @param[in]  n_bufs      The n bufs
- * @param[in]  size_bytes  The size bytes
- * @param[in]  gbm_flags   The gbm flags
+ * @param      pool_ptr         The pool pointer
+ * @param      n_bufs           The n bufs
+ * @param      width            The image width
+ * @param      height           The image height
+ * @param      hal3_format      The image format
+ * @param      gralloc_flags    The gralloc flags
  *
- * @return     { description_of_the_return_value }
+ * @return     0 on success, -1 on failure
  */
-int mpa_ion_buf_pool_alloc(
-	mpa_ion_buf_pool_t* pool_ptr,
-	uint32_t n_bufs,
-	uint32_t size_bytes,
-	uint64_t gbm_flags);
+int mpa_ion_buf_pool_alloc_bufs(mpa_ion_buf_pool_t* pool_ptr, uint32_t n_bufs, uint32_t width,
+                           		uint32_t height, uint32_t hal3_format, uint32_t gralloc_flags);
+
+
+/**
+ * @brief      deallocates all buffers in a pool, cleans up the pool's data
+ *             like it is no longer going to be used
+ * 
+ * @param      pool_ptr         The pool pointer
+ *
+ * @return     0 on success, -1 on failure
+ */
+int mpa_ion_buf_pool_delete_bufs(mpa_ion_buf_pool_t* pool_ptr);
+
 
 /**
  * @brief      frees all memory in a buffer pool and resets the pool struct back
@@ -148,6 +171,31 @@ mpa_ion_buf_t* mpa_ion_buf_pool_claim_unused_buf(mpa_ion_buf_pool_t* pool_ptr);
 
 
 /**
+ * @brief      This function is used to decrement the client references value 
+ *             for the matching buffer. If the client references becomes 0, 
+ *             then we set that buffer to as unused, meaning it can be claimed
+ *             for any new image
+ * 
+ * @param      pool_ptr  The pool pointer
+ * @param      buf       The ion buffer
+ *
+ * @return     pointer to the next available buffer or -1 on failure
+ */
+int mpa_ion_buf_pool_mark_buf_unused(mpa_ion_buf_pool_t* pool_ptr, mpa_ion_buf_t buf);
+
+
+/**
+ *  @brief     This function is a predefined implementation of the control pipe
+ *             callback function. It is used to automatically call 
+ *             mpa_ion_buf_pool_mark_buf_unused() for buffers the client writes
+ *             back to the control pipe to show they're not used anymore
+ * 
+ *             NOTE: implemented in server.c
+ */
+void _ion_buf_control_cb(int ch, char* data, int bytes, __attribute__((unused)) void* context);
+
+
+/**
  * @brief      helper function to get the number of unused buffers in a pool
  *             that are ready to be claimed.
  *
@@ -167,34 +215,6 @@ int mpa_ion_buf_pool_get_num_unused(mpa_ion_buf_pool_t* pool_ptr);
  * We recommend ion buffer servers use small pipes, a single 4k page is plenty.
  */
 #define MPA_ION_BUF_RECOMMENDED_PIPE_SIZE   (4 * 1024)
-
-// int pipe_server_write_ion_buffer(int ch, mpa_ion_buf_t* ion_buf, int* n_clients);
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-// Functions used by clients like voxl-open-vins-server to get ion buffers from camera server
-////////////////////////////////////////////////////////////////////////////////
-
-
-
-#define MPA_ION_BUF_RECOMMENDED_READ_BUF_SIZE   (sizeof(mpa_ion_buf_t) * 10)
-
-mpa_ion_buf_t* pipe_validate_mpa_ion_buf_t(char* data, int bytes, int* n_packets, int* ion_fd, int recv_sock);
-
-
-/**
- * @brief      Sends buffer data back to the server that originally provided an
- *             ION buffer over MPA indicating to the server that the buffer is
- *             now unused by the the client and can safely be flagged as free to
- *             use again by the server.
- *
- * @param[in]  ch       { parameter_description }
- * @param      buf_ptr  The buffer pointer
- *
- * @return     0 on success, -1 on failure.
- */
-// int pipe_client_report_mpa_ion_buf_unused(int ch, mpa_ion_buf_t* buf_ptr);
 
 
 #ifdef __cplusplus

@@ -148,10 +148,13 @@ int pipe_client_report_mpa_ion_buf_unused(int ch, mpa_ion_buf_t* buf)
 
     // check to see the the ion buffer's fd is still active
     // it should be -1 if inactive
-    if(buf->fd >= 0){
-        // send the ion buffer info back through the control pipe 
-        if (pipe_client_send_control_cmd_bytes(ch, buf, sizeof(mpa_ion_buf_t))){
-            fprintf(stderr, "channel %d, could not write to control pipe\n", ch);
+    if(buf->fd >= 0)
+    {
+        // send the ion buffer info back through the control pipe
+        ret = pipe_client_send_control_cmd_bytes(ch, buf, sizeof(mpa_ion_buf_t));
+
+        if(ret){
+            fprintf(stderr, "channel %d, could not write to control pipe, err code: %d\n", ch, ret);
             ret = -1;
         }
         // close the ion buffer fd, and set it as -1 for inactive 
@@ -676,12 +679,8 @@ static void* _helper_func(void* context)
                     continue;
                 }
 
-                // receive the ion buffer fd from the socket 
-                int64_t t0 = _time_monotonic_ns();
+                // receive the ion buffer fd from the socket
                 ion_buf->fd = recv_fd(c[ch].sock_fd);
-                int64_t t1 = _time_monotonic_ns();
-                
-                printf("recv time: %f\n", (double)(t1 - t0)/1000000.0);
 
                 // check that the fd value is valid before doing callback 
                 if(ion_buf->fd >= 0){
@@ -1243,9 +1242,11 @@ int pipe_client_send_control_cmd_bytes(int ch, const void* data, int bytes)
         return PIPE_ERROR_CHANNEL_OOB;
     }
     if(c[ch].data_fd==0){
+        printf("data_fd no connected\n");
         return PIPE_ERROR_NOT_CONNECTED;
     }
     if(c[ch].control_fd==0){
+        printf("control_fd no connected\n");
         return PIPE_ERROR_CTRL_NOT_AVAILABLE;
     }
     // simple write to our open fd

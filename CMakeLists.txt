@@ -6,6 +6,7 @@ set(LIBNAME modal_pipe)
 
 # James' standard list of cmake flags
 set(CMAKE_C_FLAGS "-std=gnu99 -Wall -Wextra -Wuninitialized \
+	-Wl,--allow-shlib-undefined \
 	-Wunused-variable -Wdouble-promotion -Wmissing-prototypes \
 	-Wmissing-declarations -Werror=undef -Wno-unused-function ${CMAKE_C_FLAGS}")
 

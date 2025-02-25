@@ -10,7 +10,8 @@
 # sure the correct one is installed in voxl-cross.
 DEPS_QRB5165="
 libmodal-json
-voxl-mavlink"
+voxl-mavlink
+qrb5165-proprietary:arm64"
 
 DEPS_QRB5165_2="
 libmodal-json

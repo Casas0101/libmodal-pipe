@@ -16,22 +16,283 @@
 #include <stdlib.h>     // for fprintf
 #include <sys/socket.h>
 
+#include <assert.h>
+
 #include <modal_pipe_buffers.h>
 #include <modal_pipe_server.h>
 
 
-// int32_t mpa_ion_buf_pool_predict_cam_frame_size(int h, int w, int format)
-// {
-    
-//     return 0;
-// }
+static int gbm_fd;
+static struct gbm_device* gbm_dev;
 
-
-
-int mpa_ion_buf_pool_alloc(mpa_ion_buf_pool_t* pool_ptr, uint32_t n_bufs, 
-                           __attribute__((unused)) uint32_t size_bytes,
-                           __attribute__((unused)) uint64_t gbm_flags)
+static int init_gbm_allocator(void)
 {
+    gbm_fd = open("/dev/dri/card0", O_RDWR);
+    if (gbm_fd < 0) {
+        printf("Unable to open /dev/dri/card0, falling back to /dev/ion\n");
+
+        gbm_fd = open("/dev/ion", O_RDWR);
+        if (gbm_fd < 0) {
+            printf("Opening /dev/ion also failed\n");
+        }
+    }
+    assert(gbm_fd >= 0);
+    printf("Opened GBM fd\n");
+
+    gbm_dev = gbm_create_device(gbm_fd);
+    assert(gbm_dev != NULL);
+    printf("Created GBM device\n");
+
+    return 0;
+}
+
+static int shutdown_gbm(void)
+{
+    if (gbm_dev != NULL){
+        gbm_device_destroy(gbm_dev);
+        close(gbm_fd);
+    }
+
+    return 0;
+}
+
+
+typedef struct {
+    int32_t gralloc_usage_flag;
+    int32_t gbm_usage_flag;
+} gralloc_to_gbm_usage_pair;
+
+static const gralloc_to_gbm_usage_pair gralloc_usage_flag_map[] =
+{
+    {GRALLOC_USAGE_HW_CAMERA_ZSL,      0                              },
+    // {GRALLOC_USAGE_PRIVATE_ALLOC_UBWC, GBM_BO_USAGE_UBWC_ALIGNED_QTI}, // Uncomment when available
+    {GRALLOC_USAGE_PRIVATE_UNCACHED,   GBM_BO_USAGE_UNCACHED_QTI      },
+    {GRALLOC_USAGE_PROTECTED,          GBM_BO_USAGE_PROTECTED_QTI     },
+    {GRALLOC_USAGE_SW_READ_OFTEN,      GBM_BO_USAGE_CPU_READ_QTI      },
+    {GRALLOC_USAGE_SW_WRITE_OFTEN,     GBM_BO_USAGE_CPU_WRITE_QTI     },
+    {GRALLOC_USAGE_HW_VIDEO_ENCODER,   GBM_BO_USAGE_VIDEO_ENCODER_QTI },
+    {GRALLOC_USAGE_HW_FB,              0                              },
+    {GRALLOC_USAGE_HW_TEXTURE,         0                              },
+    {GRALLOC_USAGE_HW_RENDER,          GBM_BO_USAGE_HW_RENDERING_QTI  },
+    {GRALLOC_USAGE_HW_COMPOSER,        GBM_BO_USAGE_HW_COMPOSER_QTI   },
+    {GRALLOC_USAGE_HW_CAMERA_READ,     GBM_BO_USAGE_CAMERA_READ_QTI   },
+    {GRALLOC_USAGE_HW_CAMERA_WRITE,    GBM_BO_USAGE_CAMERA_WRITE_QTI  }
+};
+
+#define GRALLOC_USAGE_FLAG_MAP_SIZE (sizeof(gralloc_usage_flag_map) / sizeof(gralloc_to_gbm_usage_pair))
+
+static int32_t gralloc_flags_to_gbm(int32_t gralloc_flags)
+{
+    uint32_t output = 0;
+    for (size_t i = 0; i < GRALLOC_USAGE_FLAG_MAP_SIZE; i++)
+    {
+        if (gralloc_flags & gralloc_usage_flag_map[i].gralloc_usage_flag)
+        {
+            output |= gralloc_usage_flag_map[i].gbm_usage_flag;
+        }
+    }
+
+    // if we have encoder, then remove camera read/write flags
+    // for some reason, camera read/write flags cause GBM to get confused and
+    // allocated wrongly-sized buffers in certain cases. this is also documented
+    // inside QMMF. if we leave these flags in while also having video encoder
+    // usage, then camx will crash because it's expecting larger buffers than
+    // GBM will allocate.
+    if (output & GBM_BO_USAGE_VIDEO_ENCODER_QTI) {
+        printf("Found video encoder usage, removing camera read/write usage\n");
+        output = output & ~(GBM_BO_USAGE_CAMERA_READ_QTI | GBM_BO_USAGE_CAMERA_WRITE_QTI);
+
+        // sanity check because I'm paranoid
+        if (output & GBM_BO_USAGE_CAMERA_WRITE_QTI || output & GBM_BO_USAGE_CAMERA_READ_QTI) {
+            printf("Attempted to remove camera read/write, but still present\n");
+        }
+    }
+
+    return output;
+}
+
+
+typedef struct {
+    uint32_t hal3_format_flag;
+    uint32_t gbm_format_flag;
+} hal_to_gbm_format_pair;
+
+
+static const hal_to_gbm_format_pair hal_format_flag_map[] = 
+{
+  {HAL_PIXEL_FORMAT_BGRA_8888,               GBM_FORMAT_BGRA8888              },
+  {HAL_PIXEL_FORMAT_RGB_565,                 GBM_FORMAT_RGB565                },
+  {HAL_PIXEL_FORMAT_RGB_888,                 GBM_FORMAT_RGB888                },
+  {HAL_PIXEL_FORMAT_RGBA_1010102,            GBM_FORMAT_RGBA1010102           },
+  {HAL_PIXEL_FORMAT_RGBA_8888,               GBM_FORMAT_RGBA8888              },
+  {HAL_PIXEL_FORMAT_RGBX_8888,               GBM_FORMAT_RGBX8888              },
+
+  {HAL_PIXEL_FORMAT_BLOB,                    GBM_FORMAT_BLOB                  },
+//   {HAL_PIXEL_FORMAT_RAW8,                    0},
+  {HAL_PIXEL_FORMAT_RAW10,                   GBM_FORMAT_RAW10                 },
+  {HAL_PIXEL_FORMAT_RAW12,                   GBM_FORMAT_RAW12                 },
+  {HAL_PIXEL_FORMAT_RAW16,                   GBM_FORMAT_RAW16                 },
+
+  {HAL_PIXEL_FORMAT_IMPLEMENTATION_DEFINED,  GBM_FORMAT_IMPLEMENTATION_DEFINED},
+
+//  {HAL_PIXEL_FORMAT_NV12_ENCODEABLE,         GBM_FORMAT_NV12_ENCODEABLE},
+//  {HAL_PIXEL_FORMAT_YCbCr_420_SP_VENUS,      GBM_FORMAT_YCbCr_420_SP_VENUS},
+//  {HAL_PIXEL_FORMAT_YCbCr_420_SP_VENUS_UBWC, GBM_FORMAT_YCbCr_420_SP_VENUS_UBWC},
+
+  {HAL_PIXEL_FORMAT_YCBCR_420_888,           GBM_FORMAT_YCbCr_420_888         },
+  {HAL_PIXEL_FORMAT_YCBCR_422_SP,            GBM_FORMAT_YCbCr_422_SP          },
+  {HAL_PIXEL_FORMAT_YCBCR_422_I,             0                                },
+  {HAL_PIXEL_FORMAT_YCRCB_420_SP,            GBM_FORMAT_YCrCb_420_SP          },
+  {HAL_PIXEL_FORMAT_YV12,                    0                                },
+  {HAL_PIXEL_FORMAT_YCBCR_422_888,           0                                },
+//  {HAL_PIXEL_FORMAT_NV21_ZSL,                GBM_FORMAT_NV21_ZSL},
+};
+
+
+typedef struct {
+    uint32_t gbm_format;
+    char* str;
+} gbm_format_to_str_pair;
+
+static const gbm_format_to_str_pair gbm_format_str_map[] = {
+       {GBM_FORMAT_BGRA8888              , "GBM_FORMAT_BGRA8888"},
+       {GBM_FORMAT_RGB565                , "GBM_FORMAT_RGB565"},
+       {GBM_FORMAT_RGB888                , "GBM_FORMAT_RGB888"},
+       {GBM_FORMAT_RGBA1010102           , "GBM_FORMAT_RGBA1010102"},
+       {GBM_FORMAT_RGBA8888              , "GBM_FORMAT_RGBA8888"},
+       {GBM_FORMAT_RGBX8888              , "GBM_FORMAT_RGBX8888"},
+       {GBM_FORMAT_BLOB                  , "GBM_FORMAT_BLOB"},
+       {GBM_FORMAT_RAW10                 , "GBM_FORMAT_RAW10"},
+       {GBM_FORMAT_RAW12                 , "GBM_FORMAT_RAW12"},
+       {GBM_FORMAT_RAW16                 , "GBM_FORMAT_RAW16"},
+       {GBM_FORMAT_IMPLEMENTATION_DEFINED, "GBM_FORMAT_IMPLEMENTATION_DEFINED"},
+       {GBM_FORMAT_NV12_ENCODEABLE       , "GBM_FORMAT_NV12_ENCODEABLE"},
+       {GBM_FORMAT_YCbCr_420_SP_VENUS    , "GBM_FORMAT_YCbCr_420_SP_VENUS"},
+       {GBM_FORMAT_YCbCr_420_888         , "GBM_FORMAT_YCbCr_420_888"},
+       {GBM_FORMAT_YCbCr_422_SP          , "GBM_FORMAT_YCbCr_422_SP"},
+       {GBM_FORMAT_YCrCb_420_SP          , "GBM_FORMAT_YCrCb_420_SP"},
+};
+
+#define GBM_FORMAT_STR_MAP_SIZE  (sizeof(gbm_format_str_map)  / sizeof(gbm_format_to_str_pair))
+#define HAL_FORMAT_FLAG_MAP_SIZE (sizeof(hal_format_flag_map) / sizeof(hal_to_gbm_format_pair))
+
+static uint32_t hal3_format_to_gbm(uint32_t hal3_format)
+{
+    for(size_t i = 0; i < HAL_FORMAT_FLAG_MAP_SIZE; i++){
+        if(hal3_format == hal_format_flag_map[i].hal3_format_flag){
+            return hal_format_flag_map[i].gbm_format_flag;
+        }
+    }
+
+    printf("Got unrecognized hal3 format in %s, defaulting to GBM_FORMAT_IMPLEMENTATION_DEFINED\n", __FUNCTION__);
+    return GBM_FORMAT_IMPLEMENTATION_DEFINED;
+}
+
+
+static int allocate_one_buffer(mpa_ion_buf_t* buf, int width, int height, uint32_t hal3_format, uint32_t gralloc_flags)
+{
+    uint32_t gbm_flags  = gralloc_flags_to_gbm(gralloc_flags);
+    uint32_t gbm_format = hal3_format_to_gbm(hal3_format);
+
+    //workaround for 12bit RAW image mapping to gpu not working correctly, causing gpu page fault
+    uint32_t alloc_height = height;
+    if (gbm_format == GBM_FORMAT_RAW12){
+        alloc_height = height+1;
+    }
+    //workaround end
+
+    struct gbm_bo* bo = gbm_bo_create(gbm_dev, width, alloc_height, gbm_format, gbm_flags);
+    if(bo == NULL){
+        printf("Could not create GBM buffer object\n");
+        return -EINVAL;
+    }
+
+    uint32_t stride;
+    // workaround/HACK: for ov7251, the driver always returns RAW8 data, but we need to request RAW10 from hal3
+    // HAL3 will write RAW8 data into the given buffer as though there was no stride, therefore we will ignore stride
+    // and overwrite it with width in that specific case
+    if (hal3_format == HAL_PIXEL_FORMAT_RAW10 && width == 640 && height == 480) {
+        stride = width;
+    }
+    else {
+        stride = gbm_bo_get_stride(bo);
+    }
+
+    uint32_t aligned_h;
+    int rval = gbm_perform(GBM_PERFORM_GET_BO_ALIGNED_HEIGHT, bo, &aligned_h);
+    if (rval != 0) {
+        printf("Could not get buffer stride: error=%d\n", rval);
+        return -EINVAL;
+    }
+
+    // Note to reader: gbm_priv also contains the action
+    // GBM_PERFORMGET_BO_ALIGNED_WIDTH. However, qmmf just uses stride, so we
+    // will emulate that behavior here. Experimentally, it seems as though
+    // stride >= aligned_width always. leaving the following for reference.
+    uint32_t aligned_w = 0;
+    rval = gbm_perform(GBM_PERFORM_GET_BO_ALIGNED_WIDTH, bo, &aligned_w);
+
+    size_t size;
+    rval = gbm_perform(GBM_PERFORM_GET_BO_SIZE, bo, &size);
+    if (rval != 0) {
+        printf("Could not get buffer size: error=%d\n", rval);
+        return -EINVAL;
+    }
+
+    int fd = gbm_bo_get_fd(bo);
+    if (fd < 0) {
+        int errsv = errno;
+        printf("Unable to get fd from bo: %s (errno=%d)\n", strerror(errsv), errsv);
+        return -EINVAL;
+    }
+
+    // map the allocated buffer into our address space
+    void* buf_addr = mmap(0, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    if (buf_addr == NULL) {
+        int errsv = errno;
+        printf("Unable to mmap buffer object: %s (errno=%d)\n", strerror(errsv), errsv);
+        return -EINVAL;
+    }
+
+    // char* format_str;
+    // for (int i = 0; i < GBM_FORMAT_STR_MAP_SIZE; i++) {
+    //     if (gbm_format == gbm_format_str_map[i].gbm_format) {
+    //         format_str = gbm_format_str_map[i].str;
+    //     }
+    // }
+
+    // printf("Allocated BO with width=%u height=%u stride=%u aligned_w=%u aligned_h=%u size=%u flags=0x%x format=%s fd=%u vaddr=%p\n",
+    //         width, height, stride, aligned_w, aligned_h, size, gralloc_flags, format_str, fd, buf_addr);
+
+    buf->vaddress = buf_addr;
+    buf->size     = size;
+    buf->width    = width;
+    buf->height   = height;
+    buf->stride   = stride;
+    buf->slice    = aligned_h;
+    buf->bo       = bo;
+    buf->fd       = fd;
+
+    return 0;
+}
+
+static int delete_one_buffer(mpa_ion_buf_t* buf)
+{
+    munmap(buf->vaddress, buf->size);
+    gbm_bo_destroy(buf->bo);
+    close(buf->fd);
+
+    return 0;
+}
+
+
+int mpa_ion_buf_pool_alloc_bufs(mpa_ion_buf_pool_t* pool_ptr, uint32_t n_bufs, uint32_t width,
+                           uint32_t height, uint32_t hal3_format, uint32_t gralloc_flags)
+{
+    if (gbm_fd <= 0){
+        init_gbm_allocator();
+    }
+
     if (n_bufs > MPA_ION_BUF_POOL_MAX_SIZE){
         n_bufs = MPA_ION_BUF_POOL_MAX_SIZE;
     }
@@ -39,6 +300,10 @@ int mpa_ion_buf_pool_alloc(mpa_ion_buf_pool_t* pool_ptr, uint32_t n_bufs,
     for (uint32_t i = 0; i < n_bufs; i++)
     {
         pool_ptr->bufs[i] = (mpa_ion_buf_t)MPA_ION_BUF_INITIALIZER;
+        if(allocate_one_buffer(&pool_ptr->bufs[i], width, height, hal3_format, gralloc_flags)){
+            printf("buffer allocation failed at index: %d\n", i);
+        };
+
         pool_ptr->bufs[i].group_id = i;
         pool_ptr->in_use[i] = 0;
         pool_ptr->n_client_references[i] = 0;
@@ -51,6 +316,28 @@ int mpa_ion_buf_pool_alloc(mpa_ion_buf_pool_t* pool_ptr, uint32_t n_bufs,
     return 0;
 }
 
+int mpa_ion_buf_pool_delete_bufs(mpa_ion_buf_pool_t* pool_ptr)
+{
+    for (uint32_t i = 0; i < pool_ptr->n_bufs; i++)
+    {
+        if(delete_one_buffer(&pool_ptr->bufs[i])){
+            printf("buffer deletion failed at index: %d\n", i);
+        };
+
+        pool_ptr->bufs[i] = (mpa_ion_buf_t)MPA_ION_BUF_INITIALIZER;
+        pool_ptr->bufs[i].group_id = i;
+        pool_ptr->in_use[i] = 0;
+        pool_ptr->n_client_references[i] = 0;
+        pool_ptr->time_sent_to_clients_ns[i] = 0;
+    }
+
+    pool_ptr->n_bufs = 0;
+    pool_ptr->initialized = 0;
+
+    shutdown_gbm();
+
+    return 0;
+}
 
 mpa_ion_buf_t* mpa_ion_buf_pool_get_buf_info_by_id(mpa_ion_buf_pool_t* pool_ptr, int id)
 {
@@ -66,12 +353,9 @@ mpa_ion_buf_t* mpa_ion_buf_pool_get_buf_info_by_id(mpa_ion_buf_pool_t* pool_ptr,
 }
 
 
-
 mpa_ion_buf_t* mpa_ion_buf_pool_claim_unused_buf(mpa_ion_buf_pool_t* pool_ptr)
 {
     int num_unused = mpa_ion_buf_pool_get_num_unused(pool_ptr);
-
-    printf("num_unsused: %d\n", num_unused);
 
     // check if any bufs are unused
     if (num_unused > 0)
@@ -80,7 +364,6 @@ mpa_ion_buf_t* mpa_ion_buf_pool_claim_unused_buf(mpa_ion_buf_pool_t* pool_ptr)
         {
             if(pool_ptr->in_use[i] == 0)
             {
-                printf("found unsused at: %d, buf id: %d\n", i, pool_ptr->bufs[i].group_id);
                 pool_ptr->in_use[i] = 1;
                 return &pool_ptr->bufs[i];
             }
@@ -92,6 +375,24 @@ mpa_ion_buf_t* mpa_ion_buf_pool_claim_unused_buf(mpa_ion_buf_pool_t* pool_ptr)
         
     }
     return NULL;
+}
+
+
+// this function assumes that the buf is in this pool 
+int mpa_ion_buf_pool_mark_buf_unused(mpa_ion_buf_pool_t* pool_ptr, mpa_ion_buf_t buf)
+{
+    pthread_mutex_lock(&pool_ptr->pool_mtx);
+
+    pool_ptr->n_client_references[buf.group_id]--;
+
+    if (pool_ptr->n_client_references[buf.group_id] == 0)
+    {
+        pool_ptr->in_use[buf.group_id] = 0;
+    }
+    
+    pthread_mutex_unlock(&pool_ptr->pool_mtx);
+
+    return 0;
 }
 
 
@@ -109,49 +410,3 @@ int mpa_ion_buf_pool_get_num_unused(mpa_ion_buf_pool_t* pool_ptr)
 
     return unused_n;
 }
-
-
-// mpa_ion_buf_t* pipe_validate_mpa_ion_buf_t(char* data, int bytes, int* n_packets, int* ion_fd, int recv_sock)
-// {
-//     // cast raw data from buffer to an mpa_ion_buf_t array so we can read data
-//     // without memcpy. Also write out packets read as 0 until we validate data.
-//     mpa_ion_buf_t* new_ptr = (mpa_ion_buf_t*) data;
-//     *n_packets = 0;
-
-//     // basic sanity checks
-//     if(bytes<0){
-//         fprintf(stderr, "ERROR validating ion buf data received through pipe: number of bytes = %d\n", bytes);
-//         return NULL;
-//     }
-//     if(data==NULL){
-//         fprintf(stderr, "ERROR validating ion buf data received through pipe: got NULL data pointer\n");
-//         return NULL;
-//     }
-//     if(bytes%sizeof(mpa_ion_buf_t)){
-//         fprintf(stderr, "ERROR validating ion buf data received through pipe: read partial packet\n");
-//         fprintf(stderr, "read %d bytes, but it should be a multiple of %zu\n", bytes, sizeof(mpa_ion_buf_t));
-//         return NULL;
-//     }
-
-//     // calculate number of packets locally until we validate each packet
-//     int n_packets_tmp = bytes/sizeof(mpa_ion_buf_t);
-
-//     // check if any packets failed the magic number check
-//     int i, n_failed = 0;
-//     for(i=0;i<n_packets_tmp;i++){
-//         if(new_ptr[i].magic_number != MPA_ION_BUFFER_MAGIC_NUMBER) n_failed++;
-//     }
-//     if(n_failed>0){
-//         fprintf(stderr, "ERROR validating ion buf data received through pipe: %d of %d packets failed\n", n_failed, n_packets_tmp);
-//         return NULL;
-//     }
-
-//     // if we get here, all good. Write out the number of packets read and return
-//     // the new cast pointer. It's the same pointer the user provided but cast to
-//     // the right type for simplicity and easy of use.
-//     *n_packets = n_packets_tmp;
-//     return new_ptr;
-// }
-
-
-

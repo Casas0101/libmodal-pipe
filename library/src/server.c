@@ -74,6 +74,9 @@ typedef struct server_channel_t{
     char        data_path[N_CLIENT][PATH_LEN];  ///< store path of each data pipe to check for duplicates
     int         client_state[N_CLIENT];         ///< keep track as clients connect and disconnect
 
+    // ion buffer pool reference used in control pipe callback to easily mark an ion buffer as unused
+    mpa_ion_buf_pool_t* ion_pool_ref;
+
     // TODO disable clients being able to change this
     int         actual_pipe_size[N_CLIENT];     ///< actual pipe size as reported by the kernel for that client's data pipe
  
@@ -267,6 +270,19 @@ static void* _control_listener_func(void* context)
     return NULL;
 }
 
+
+void _ion_buf_control_cb(int ch, char* data, int bytes, __attribute__((unused)) void* context)
+{
+    mpa_ion_buf_t* bufs = (mpa_ion_buf_t*)data;
+    int n_bufs = bytes / sizeof(mpa_ion_buf_t);
+
+    for(int i = 0; i < n_bufs; i++)
+    {
+        mpa_ion_buf_pool_mark_buf_unused(c[ch].ion_pool_ref, bufs[i]);
+    }
+
+    return;
+}
 
 
 static cJSON* _make_new_cjson_from_info(pipe_info_t info)
@@ -1205,6 +1221,7 @@ static int _pipe_server_write_to_client_nolock(int ch, int client_id, const void
             c[ch].client_sock_fd[client_id] != 0){
                 shutdown(c[ch].client_sock_fd[client_id], SHUT_RDWR);
                 close(c[ch].client_sock_fd[client_id]);
+                c[ch].client_sock_fd[client_id] = 0;
 
                 char sock_path[PATH_LEN];
                 sprintf(sock_path, "%s%s", c[ch].data_path[client_id], ".sock");
@@ -1593,7 +1610,7 @@ static int send_fd(int socket, int fd)
 }
 
 
-int pipe_server_write_ion_buffer(int ch, mpa_ion_buf_t* ion_buf, int* n_clients)
+int pipe_server_write_ion_buffer(int ch, mpa_ion_buf_pool_t* ion_pool, mpa_ion_buf_t* ion_buf)
 {
     // sanity checks
     if(ch<0 || ch>=PIPE_SERVER_MAX_CHANNELS){
@@ -1622,27 +1639,28 @@ int pipe_server_write_ion_buffer(int ch, mpa_ion_buf_t* ion_buf, int* n_clients)
 
     // verify that client is still connected before sending msg
     for(int i=0; i<c[ch].n_clients; i++){
-        if (c[ch].client_sock_fd[i] != 0){
+        if (c[ch].client_sock_fd[i] != 0){// && c[ch].client_state[i] == CLIENT_CONNECTED){
             struct pollfd pfd;
             pfd.fd = c[ch].client_sock_fd[i];
             pfd.events = POLLOUT; // Check writability
 
             int ret = poll(&pfd, 1, 0); // Non-blocking poll
             if (ret > 0 && (pfd.revents & POLLHUP)) {
+                printf("client might have dc'd\n");
                 continue;
             } else {
-                int64_t t0 = _time_monotonic_ns();
-
                 send_fd(c[ch].client_sock_fd[i], fd);
+                c[ch].ion_pool_ref = ion_pool;
                 clients_sent_to++;
-
-                int64_t t1 = _time_monotonic_ns();
-                printf("send time: %f\n", (double)(t1 - t0)/1000000.0);
             }
         }
     }
 
-    *n_clients = clients_sent_to;
+    ion_pool->n_client_references[ion_buf->group_id] = clients_sent_to;
+
+    if (clients_sent_to == 0){
+        ion_pool->in_use[ion_buf->group_id] = 0;
+    }
 
     // set the magic number so the user doesn't have to
     ion_buf->magic_number = MPA_ION_BUFFER_MAGIC_NUMBER;

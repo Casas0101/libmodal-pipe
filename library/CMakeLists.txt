@@ -5,7 +5,8 @@ add_library(${LIBNAME} SHARED ${all_src_files})
 
 # for VOXL, install 64-bit libraries to lib64, 32-bit libs go in /usr/lib
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^aarch64")
-	target_link_libraries(${LIBNAME} LINK_PUBLIC pthread /usr/lib64/libmodal_json.so)
+	target_link_libraries(${LIBNAME} LINK_PUBLIC pthread /usr/lib64/libmodal_json.so
+									 /usr/lib/libgbm.so)
 else()
 	target_link_libraries(${LIBNAME} LINK_PUBLIC pthread modal_json)
 endif()

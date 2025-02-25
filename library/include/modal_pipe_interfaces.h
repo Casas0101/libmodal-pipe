@@ -231,13 +231,15 @@ typedef struct mpa_ion_buf_t {
 	int32_t		group_id;		// ID of this buffer in the group it was allocated in
 	void*		vaddress;
 	int			fd;				//ion memory file descriptor for fast lookup (reserved for future use)
-	uint64_t	consumerFlags; // flags used by GBB to allocate this
+	uint64_t	consumerFlags; // flags used by GBM to allocate this
+    camera_image_metadata_t img_meta;
 	uint64_t	size;
 	uint32_t	width;
 	uint32_t	height;
 	uint32_t	stride;
 	uint32_t	slice;
 	uint32_t	format;
+    struct gbm_bo* bo;  
 	uint32_t	reserved1;
 	uint32_t	reserved2;
 	uint32_t	reserved3;
