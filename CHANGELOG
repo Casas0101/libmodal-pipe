@@ -1,3 +1,5 @@
+2.11.0
+	* Added a Python interface to use MPA
 2.10.6
     * fix build system
 2.10.5
