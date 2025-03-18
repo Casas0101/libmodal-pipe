@@ -1,6 +1,6 @@
 
 # Build lib from all source files
-file(GLOB all_src_files src/*.c)
+file(GLOB all_src_files src/*.c src/*.cpp)
 add_library(${LIBNAME} SHARED ${all_src_files})
 
 # for VOXL, install 64-bit libraries to lib64, 32-bit libs go in /usr/lib

@@ -9,6 +9,9 @@ set(CMAKE_C_FLAGS "-std=gnu99 -Wall -Wextra -Wuninitialized \
 	-Wunused-variable -Wdouble-promotion -Wmissing-prototypes \
 	-Wmissing-declarations -Werror=undef -Wno-unused-function ${CMAKE_C_FLAGS}")
 
+set(CMAKE_CXX_FLAGS "-std=gnu++11 -Wall -Wextra -Wuninitialized \
+	-Wunused-variable -Wdouble-promotion \
+	-Wmissing-declarations -Werror=undef -Wno-unused-function ${CMAKE_CXX_FLAGS}")
 
 # for VOXL, install 64-bit libraries to lib64, 32-bit libs go in /usr/lib
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^aarch64")
@@ -32,4 +35,6 @@ else()
 	add_subdirectory(examples)
 endif()
 
-
+# Place all Python code in standard distribution directory
+file(GLOB all_python_files python/*.py)
+install(FILES ${all_python_files} DESTINATION /usr/local/lib/python3.6/dist-packages)
