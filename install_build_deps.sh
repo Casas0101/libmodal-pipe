@@ -131,6 +131,11 @@ else
 
 fi
 
+# Need to install Python ctypesgen module for autogenerating Python MPA interface definitions
+sudo DEBIAN_FRONTEND=noninteractive apt-get --quiet -y update
+sudo DEBIAN_FRONTEND=noninteractive apt-get --quiet -y install python3-pip
+pip3 install ctypesgen
+
 echo ""
 echo "Done installing dependencies"
 echo ""

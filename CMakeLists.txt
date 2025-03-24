@@ -37,4 +37,5 @@ endif()
 
 # Place all Python code in standard distribution directory
 file(GLOB all_python_files python/*.py)
+list(APPEND all_python_files ${CMAKE_BINARY_DIR}/python/pympa_types.py)
 install(FILES ${all_python_files} DESTINATION /usr/local/lib/python3.6/dist-packages)

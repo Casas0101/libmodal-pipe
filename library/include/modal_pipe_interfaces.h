@@ -23,6 +23,7 @@ extern "C" {
 
 #include <modal_pipe_common.h>
 #include <stdint.h>
+#include <float.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -56,7 +57,9 @@ extern "C" {
  * If a tag is detected that has not been listed by the user as a known tag
  * in /etc/modalai/tag_locations.conf then it will be listed as unknown.
  */
+#ifndef CTYPESGEN
 #define TAG_LOCATION_TYPE_STRINGS {"unknown", "fixed","static","dynamic"}
+#endif
 #define N_TAG_LOCATION_TYPES    4
 
 #define TAG_LOCATION_UNKNOWN    0
