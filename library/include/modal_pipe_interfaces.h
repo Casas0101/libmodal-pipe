@@ -25,6 +25,9 @@ extern "C" {
 #include <stdint.h>
 #include <float.h>
 
+#ifdef CTYPESGEN
+#pragma pack(1)
+#endif
 
 ////////////////////////////////////////////////////////////////////////////////
 // Apriltag/aruco Detection
