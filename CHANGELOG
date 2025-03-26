@@ -1,5 +1,8 @@
+2.12.0
+    * Added a new vfc_data_t for VFC status data
+    * Added autogeneration of pympa interface types
 2.11.0
-	* Added a Python interface to use MPA
+    * Added a Python interface to use MPA
 2.10.6
     * fix build system
 2.10.5
