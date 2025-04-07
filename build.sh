@@ -68,13 +68,6 @@ case "$1" in
 		cd ../
 		;;
 	qrb5165)
-		## copy necessary .so files
-		cp ./misc_files/libwayland-server.so.0 /usr/lib/
-		cp ./misc_files/libffi.so.6 /usr/lib/aarch64-linux-gnu/
-		cp ./misc_files/libglib-2.0.so.0 /usr/lib/aarch64-linux-gnu/
-		mkdir /lib/aarch64-linux-gnu/
-		cp ./misc_files/libpcre.so.3 /lib/aarch64-linux-gnu/
-
 		## multi-arch library, build both 32 and 64
 		mkdir -p build32
 		cd build32
