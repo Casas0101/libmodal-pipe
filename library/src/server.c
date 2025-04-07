@@ -74,8 +74,10 @@ typedef struct server_channel_t{
     char        data_path[N_CLIENT][PATH_LEN];  ///< store path of each data pipe to check for duplicates
     int         client_state[N_CLIENT];         ///< keep track as clients connect and disconnect
 
+#ifndef APQ8096
     // ion buffer pool reference used in control pipe callback to easily mark an ion buffer as unused
     mpa_ion_buf_pool_t* ion_pool_ref;
+#endif
 
     // TODO disable clients being able to change this
     int         actual_pipe_size[N_CLIENT];     ///< actual pipe size as reported by the kernel for that client's data pipe
@@ -271,6 +273,7 @@ static void* _control_listener_func(void* context)
 }
 
 
+#ifndef APQ8096
 void _ion_buf_control_cb(int ch, char* data, int bytes, __attribute__((unused)) void* context)
 {
     mpa_ion_buf_t* bufs = (mpa_ion_buf_t*)data;
@@ -283,6 +286,7 @@ void _ion_buf_control_cb(int ch, char* data, int bytes, __attribute__((unused)) 
 
     return;
 }
+#endif
 
 
 static cJSON* _make_new_cjson_from_info(pipe_info_t info)
@@ -1610,6 +1614,7 @@ static int send_fd(int socket, int fd)
 }
 
 
+#ifndef APQ8096
 int pipe_server_write_ion_buffer(int ch, mpa_ion_buf_pool_t* ion_pool, mpa_ion_buf_t* ion_buf)
 {
     // sanity checks
@@ -1667,6 +1672,7 @@ int pipe_server_write_ion_buffer(int ch, mpa_ion_buf_pool_t* ion_pool, mpa_ion_b
 
     return pipe_server_write(ch, (const void*)ion_buf, sizeof(mpa_ion_buf_t));
 }
+#endif
 
 
 int pipe_server_write_string(int ch, const char* string)

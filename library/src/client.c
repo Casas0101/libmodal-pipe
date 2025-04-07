@@ -142,6 +142,7 @@ static void _sigusr_cb(__attribute__((unused)) int sig)
 }
 
 
+#ifndef APQ8096
 int pipe_client_report_mpa_ion_buf_unused(int ch, mpa_ion_buf_t* buf)
 {
     int ret = 0;
@@ -164,6 +165,7 @@ int pipe_client_report_mpa_ion_buf_unused(int ch, mpa_ion_buf_t* buf)
 
     return ret;
 }
+#endif
 
 
 /**
@@ -592,7 +594,9 @@ static void* _helper_func(void* context)
     int is_simple_helper   = c[ch].flags & CLIENT_FLAG_EN_SIMPLE_HELPER;
     int is_camera_helper   = c[ch].flags & CLIENT_FLAG_EN_CAMERA_HELPER;
     int is_point_helper    = c[ch].flags & CLIENT_FLAG_EN_POINT_CLOUD_HELPER;
+#ifndef APQ8096
     int is_ion_buf_helper  = c[ch].flags & CLIENT_FLAG_EN_ION_BUF_HELPER;
+#endif
 
     // catch the SIGUSR1 signal which we use to quit the blocking read
     struct sigaction action;
@@ -614,6 +618,7 @@ static void* _helper_func(void* context)
         }
     }
 
+#ifndef APQ8096
     // ion buf helper needs a read buffer, the other helpers will figure out how
     // to allocate their buffers based on metadata later
     if(is_ion_buf_helper && c[ch].buf == 0){
@@ -624,6 +629,7 @@ static void* _helper_func(void* context)
             return NULL;
         }
     }
+#endif
 
     // primary helper loop, manages reading the pipe with different checks and
     // behaviors depending on which helper mode we are in
@@ -653,9 +659,11 @@ static void* _helper_func(void* context)
         else if(is_point_helper){
             bytes_read = _read_helper(ch, (char*)&point_meta, sizeof(point_cloud_metadata_t));
         } 
+#ifndef APQ8096
         else if(is_ion_buf_helper){
             bytes_read = _read_helper(ch, c[ch].buf, sizeof(mpa_ion_buf_t));
         }
+#endif
 
         // go back to beginning of the loop if the read helper says to do so
         if(bytes_read<=0) continue;
@@ -667,6 +675,7 @@ static void* _helper_func(void* context)
             }
             continue;
         }
+#ifndef APQ8096
         // ion buf helper is done here, check the packet, and send callback if requested
         else if(is_ion_buf_helper){
             if(c[ch].ion_buf_cb){
@@ -692,6 +701,7 @@ static void* _helper_func(void* context)
             }
             continue;
         }
+#endif
 
         // camera and point cloud helpers just read in metadata, so check it
         if(is_camera_helper && _check_cam_meta(ch, cam_meta, &bytes_to_read)<0){
@@ -1312,6 +1322,7 @@ static int _stop_helper_and_remove_pipe(int ch, int in_own_thread)
         }
     }
 
+#ifndef APQ8096
     // if client was using socket, shutdown the socket, mark buffer as unused
     if((c[ch].flags & CLIENT_FLAG_EN_ION_BUF_HELPER) && c[ch].sock_fd != 0){
         pipe_client_report_mpa_ion_buf_unused(ch, (mpa_ion_buf_t*)c[ch].buf);
@@ -1319,6 +1330,7 @@ static int _stop_helper_and_remove_pipe(int ch, int in_own_thread)
         close(c[ch].sock_fd);
         c[ch].sock_fd = 0;
     }
+#endif
 
     // close the pipe to let the server know we are stopping the read
     if(c[ch].data_fd){

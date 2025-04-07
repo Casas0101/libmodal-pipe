@@ -15,7 +15,8 @@ qrb5165-proprietary:arm64"
 
 DEPS_QRB5165_2="
 libmodal-json
-voxl-mavlink"
+voxl-mavlink
+qrb5165-2-proprietary:arm64"
 
 DEPS_APQ8096="
 libmodal-json

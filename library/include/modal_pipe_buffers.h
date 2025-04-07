@@ -17,6 +17,9 @@
 #ifndef MODAL_PIPE_BUFFER_H
 #define MODAL_PIPE_BUFFER_H
 
+
+#ifndef APQ8096
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -305,5 +308,7 @@ int mpa_ion_buf_pool_get_num_unused(mpa_ion_buf_pool_t* pool_ptr);
 #ifdef __cplusplus
 }
 #endif
+
+#endif 
 
 #endif // MODAL_PIPE_BUFFER_H

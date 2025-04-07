@@ -17,6 +17,9 @@
 #ifndef MODAL_PIPE_CLIENT_H
 #define MODAL_PIPE_CLIENT_H
 
+
+#ifndef APQ8096
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -581,6 +584,8 @@ void pipe_client_close_all(void);
 
 #ifdef __cplusplus
 }
+#endif
+
 #endif
 
 #endif // MODAL_PIPE_CLIENT_H

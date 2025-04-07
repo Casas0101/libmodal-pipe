@@ -22,7 +22,11 @@ extern "C" {
 
 #include <modal_pipe_common.h>
 #include <modal_pipe_interfaces.h>
+
+#ifndef APQ8096
 #include <modal_pipe_buffers.h>
+#endif
+
 #include <modal_pipe_deprecated.h>
 #include <modal_json.h>
 
