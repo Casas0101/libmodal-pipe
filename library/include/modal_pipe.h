@@ -20,7 +20,9 @@
 #ifndef MODAL_PIPE_H
 #define MODAL_PIPE_H
 
+#ifndef PLATFORM_APQ8096
 #include <modal_pipe_buffers.h>
+#endif
 #include <modal_pipe_client.h>
 #include <modal_pipe_common.h>
 #include <modal_pipe_interfaces.h>

@@ -17,9 +17,6 @@
 #ifndef MODAL_PIPE_CLIENT_H
 #define MODAL_PIPE_CLIENT_H
 
-
-#ifndef APQ8096
-
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -328,7 +325,7 @@ int pipe_client_set_camera_helper_cb(int ch, client_camera_cb* cb, void* context
 typedef void client_pc_cb(int ch, point_cloud_metadata_t meta, void* data, void* context);
 int pipe_client_set_point_cloud_helper_cb(int ch, client_pc_cb* cb, void* context);
 
-
+#ifndef PLATFORM_APQ8096
 /**
  * @brief      assign a callback function to be called when new data is read by
  *             the camera helper thread.
@@ -353,7 +350,7 @@ int pipe_client_set_point_cloud_helper_cb(int ch, client_pc_cb* cb, void* contex
  */
 typedef void client_ion_buf_cb(int ch, mpa_ion_buf_t* data, void* context);
 int pipe_client_set_ion_buf_helper_cb(int ch, client_ion_buf_cb* cb, void* context);
-
+#endif
 
 /**
  * @brief      Set what priority the helper thread will have once it is started.
@@ -501,7 +498,7 @@ int pipe_client_send_control_cmd(int ch, const void* control_cmd);
  */
 int pipe_client_send_control_cmd_bytes(int ch, const void* data, int bytes);
 
-
+#ifndef PLATFORM_APQ8096
 /**
  * @brief      Sends buffer data back to the server that originally provided an
  *             ION buffer over MPA indicating to the server that the buffer is
@@ -514,7 +511,7 @@ int pipe_client_send_control_cmd_bytes(int ch, const void* data, int bytes);
  * @return     0 on success, -1 on failure.
  */
 int pipe_client_report_mpa_ion_buf_unused(int ch, mpa_ion_buf_t* buf_ptr);
-
+#endif
 
 /**
  * @brief      flush all unread data from a pipe
@@ -584,8 +581,6 @@ void pipe_client_close_all(void);
 
 #ifdef __cplusplus
 }
-#endif
-
 #endif
 
 #endif // MODAL_PIPE_CLIENT_H

@@ -12,6 +12,8 @@
  * Lesser General Public License for more details.
  ******************************************************************************/
 
+#ifndef PLATFORM_APQ8096
+
 #include <stdio.h>      // for fprintf
 #include <stdlib.h>     // for fprintf
 #include <sys/socket.h>
@@ -640,3 +642,5 @@ int mpa_ion_buf_pool_get_num_unused(mpa_ion_buf_pool_t* pool_ptr)
 
     return unused_n;
 }
+
+#endif

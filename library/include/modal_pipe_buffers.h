@@ -18,7 +18,7 @@
 #define MODAL_PIPE_BUFFER_H
 
 
-#ifndef APQ8096
+#ifndef PLATFORM_APQ8096
 
 #ifdef __cplusplus
 extern "C" {
