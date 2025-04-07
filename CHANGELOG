@@ -1,3 +1,5 @@
+2.13.0
+    * Added ion buffer types to MPA
 2.12.0
     * Added a new vfc_data_t for VFC status data
     * Added autogeneration of pympa interface types
