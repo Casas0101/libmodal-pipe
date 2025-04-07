@@ -36,6 +36,7 @@ print_usage(){
 	echo ""
 }
 
+EN_ION_BUF="-DEN_ION_BUF=OFF"
 
 case "$2" in
 	"")
@@ -71,12 +72,12 @@ case "$1" in
 		## multi-arch library, build both 32 and 64
 		mkdir -p build32
 		cd build32
-		cmake -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN_APQ8096_32} ${EXTRA_OPTS} ../
+		cmake -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN_APQ8096_32} ${EXTRA_OPTS} ${EN_ION_BUF} ../
 		make -j$(nproc)
 		cd ../
 		mkdir -p build64
 		cd build64
-		cmake -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN_QRB5165} ${EXTRA_OPTS} ../
+		cmake -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN_QRB5165} ${EXTRA_OPTS}  ${EN_ION_BUF} ../
 		make -j$(nproc)
 		cd ../
 		;;

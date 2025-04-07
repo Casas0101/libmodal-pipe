@@ -74,7 +74,7 @@ typedef struct server_channel_t{
     char        data_path[N_CLIENT][PATH_LEN];  ///< store path of each data pipe to check for duplicates
     int         client_state[N_CLIENT];         ///< keep track as clients connect and disconnect
 
-#ifndef PLATFORM_APQ8096
+#ifdef EN_ION_BUF
     // ion buffer pool reference used in control pipe callback to easily mark an ion buffer as unused
     mpa_ion_buf_pool_t* ion_pool_ref;
 #endif
@@ -273,7 +273,7 @@ static void* _control_listener_func(void* context)
 }
 
 
-#ifndef PLATFORM_APQ8096
+#ifdef EN_ION_BUF
 void _ion_buf_control_cb(int ch, char* data, int bytes, __attribute__((unused)) void* context)
 {
     mpa_ion_buf_t* bufs = (mpa_ion_buf_t*)data;
@@ -1614,7 +1614,7 @@ static int send_fd(int socket, int fd)
 }
 
 
-#ifndef PLATFORM_APQ8096
+#ifdef EN_ION_BUF
 int pipe_server_write_ion_buffer(int ch, mpa_ion_buf_pool_t* ion_pool, mpa_ion_buf_t* ion_buf)
 {
     // sanity checks

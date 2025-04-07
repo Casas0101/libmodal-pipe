@@ -18,7 +18,7 @@
 #define MODAL_PIPE_BUFFER_H
 
 
-#ifndef PLATFORM_APQ8096
+#ifdef EN_ION_BUF
 
 #ifdef __cplusplus
 extern "C" {

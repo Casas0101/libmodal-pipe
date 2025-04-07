@@ -28,6 +28,11 @@ if(PLATFORM MATCHES APQ8096)
 	add_definitions(-DPLATFORM_APQ8096)
 endif()
 
+if(EN_ION_BUF)
+	add_definitions(-DEN_ION_BUF)
+    message(STATUS "EN_ION_BUF enabled")
+endif()
+
 
 # add lirbary subdirectory
 add_subdirectory(library)

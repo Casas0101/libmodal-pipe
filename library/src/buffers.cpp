@@ -12,7 +12,7 @@
  * Lesser General Public License for more details.
  ******************************************************************************/
 
-#ifndef PLATFORM_APQ8096
+#ifdef EN_ION_BUF
 
 #include <stdio.h>      // for fprintf
 #include <stdlib.h>     // for fprintf

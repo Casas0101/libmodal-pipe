@@ -325,7 +325,7 @@ int pipe_client_set_camera_helper_cb(int ch, client_camera_cb* cb, void* context
 typedef void client_pc_cb(int ch, point_cloud_metadata_t meta, void* data, void* context);
 int pipe_client_set_point_cloud_helper_cb(int ch, client_pc_cb* cb, void* context);
 
-#ifndef PLATFORM_APQ8096
+#ifdef EN_ION_BUF
 /**
  * @brief      assign a callback function to be called when new data is read by
  *             the camera helper thread.
@@ -498,7 +498,7 @@ int pipe_client_send_control_cmd(int ch, const void* control_cmd);
  */
 int pipe_client_send_control_cmd_bytes(int ch, const void* data, int bytes);
 
-#ifndef PLATFORM_APQ8096
+#ifdef EN_ION_BUF
 /**
  * @brief      Sends buffer data back to the server that originally provided an
  *             ION buffer over MPA indicating to the server that the buffer is

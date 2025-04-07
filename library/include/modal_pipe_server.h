@@ -23,7 +23,7 @@ extern "C" {
 #include <modal_pipe_common.h>
 #include <modal_pipe_interfaces.h>
 
-#ifndef PLATFORM_APQ8096
+#ifdef EN_ION_BUF
 #include <modal_pipe_buffers.h>
 #endif
 
@@ -298,7 +298,7 @@ int pipe_server_write_stereo_frame(int ch, camera_image_metadata_t meta, const v
 int pipe_server_write_point_cloud(int ch, point_cloud_metadata_t meta, const void* data);
 
 
-#ifndef PLATFORM_APQ8096
+#ifdef EN_ION_BUF
 /**
  * @brief      send ion buffer to all clients in one channel
  *
