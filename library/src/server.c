@@ -1656,10 +1656,10 @@ int pipe_server_write_ion_buffer(int ch, mpa_ion_buf_pool_t* ion_pool, mpa_ion_b
         }
     }
 
-    ion_pool->n_client_references[ion_buf->group_id] = clients_sent_to;
+    ion_pool->n_client_references[ion_buf->buffer_id] = clients_sent_to;
 
     if (clients_sent_to == 0){
-        ion_pool->in_use[ion_buf->group_id] = 0;
+        ion_pool->in_use[ion_buf->buffer_id] = 0;
     }
 
     // set the magic number so the user doesn't have to

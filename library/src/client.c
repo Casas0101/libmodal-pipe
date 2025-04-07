@@ -499,7 +499,7 @@ static int _connect_to_server(int ch)
         }
 
         // successfully connected to socket, so set the sock_fd
-        printf("socket connected successfully\n");
+        if (en_debug) printf("socket connected successfully\n");
         c[ch].sock_fd = sock_fd;
     }
 
@@ -896,8 +896,6 @@ int pipe_client_resume(int ch)
     // initialized
     c[ch].running = 1;
 
-    printf("c[ch] helper enabled: %d\n", c[ch].helper_enabled);
-
     // start a helper if requested
     if(c[ch].helper_enabled){
         pthread_mutex_lock(&mtx[ch]);
@@ -1098,7 +1096,7 @@ int pipe_client_set_ion_buf_helper_cb(int ch, client_ion_buf_cb* cb, void* conte
         fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
         return PIPE_ERROR_CHANNEL_OOB;
     }
-    printf("setting ion buf helper!!!\n");
+    if (en_debug) printf("setting ion buf helper!!!\n");
     pthread_mutex_lock(&mtx[ch]);
     c[ch].cb_context_ion_buf = context;
     c[ch].ion_buf_cb = cb;

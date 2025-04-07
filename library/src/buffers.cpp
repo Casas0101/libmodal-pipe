@@ -17,6 +17,12 @@
 #include <sys/socket.h>
 
 #include <assert.h>
+#include <utility>
+#include <unordered_map>
+
+#include <camera/CameraMetadata.h>
+#include <libhardware/gralloc_priv.h>
+#include <cutils/native_handle.h>
 
 #include <modal_pipe_buffers.h>
 #include <modal_pipe_server.h>
@@ -56,13 +62,22 @@ static int shutdown_gbm(void)
     return 0;
 }
 
+static int64_t _time_monotonic_ns(void)
+{
+	struct timespec ts;
+	if(clock_gettime(CLOCK_MONOTONIC, &ts)){
+		fprintf(stderr,"ERROR calling clock_gettime\n");
+		return -1;
+	}
+	return (int64_t)ts.tv_sec*1000000000 + (int64_t)ts.tv_nsec;
+}
 
-typedef struct {
-    int32_t gralloc_usage_flag;
-    int32_t gbm_usage_flag;
-} gralloc_to_gbm_usage_pair;
+// typedef struct {
+//     int32_t gralloc_usage_flag;
+//     int32_t gbm_usage_flag;
+// } gralloc_to_gbm_usage_pair;
 
-static const gralloc_to_gbm_usage_pair gralloc_usage_flag_map[] =
+static const std::unordered_map<uint32_t, uint32_t> gralloc_usage_flag_map =
 {
     {GRALLOC_USAGE_HW_CAMERA_ZSL,      0                              },
     // {GRALLOC_USAGE_PRIVATE_ALLOC_UBWC, GBM_BO_USAGE_UBWC_ALIGNED_QTI}, // Uncomment when available
@@ -79,16 +94,14 @@ static const gralloc_to_gbm_usage_pair gralloc_usage_flag_map[] =
     {GRALLOC_USAGE_HW_CAMERA_WRITE,    GBM_BO_USAGE_CAMERA_WRITE_QTI  }
 };
 
-#define GRALLOC_USAGE_FLAG_MAP_SIZE (sizeof(gralloc_usage_flag_map) / sizeof(gralloc_to_gbm_usage_pair))
+// #define GRALLOC_USAGE_FLAG_MAP_SIZE (sizeof(gralloc_usage_flag_map) / sizeof(gralloc_to_gbm_usage_pair))
 
 static int32_t gralloc_flags_to_gbm(int32_t gralloc_flags)
 {
     uint32_t output = 0;
-    for (size_t i = 0; i < GRALLOC_USAGE_FLAG_MAP_SIZE; i++)
-    {
-        if (gralloc_flags & gralloc_usage_flag_map[i].gralloc_usage_flag)
-        {
-            output |= gralloc_usage_flag_map[i].gbm_usage_flag;
+    for (auto const& pair : gralloc_usage_flag_map) {
+        if (gralloc_flags & pair.first) {
+            output |= pair.second;
         }
     }
 
@@ -99,7 +112,7 @@ static int32_t gralloc_flags_to_gbm(int32_t gralloc_flags)
     // usage, then camx will crash because it's expecting larger buffers than
     // GBM will allocate.
     if (output & GBM_BO_USAGE_VIDEO_ENCODER_QTI) {
-        printf("Found video encoder usage, removing camera read/write usage\n");
+        // printf("Found video encoder usage, removing camera read/write usage\n");
         output = output & ~(GBM_BO_USAGE_CAMERA_READ_QTI | GBM_BO_USAGE_CAMERA_WRITE_QTI);
 
         // sanity check because I'm paranoid
@@ -112,13 +125,13 @@ static int32_t gralloc_flags_to_gbm(int32_t gralloc_flags)
 }
 
 
-typedef struct {
-    uint32_t hal3_format_flag;
-    uint32_t gbm_format_flag;
-} hal_to_gbm_format_pair;
+// typedef struct {
+//     uint32_t hal3_format_flag;
+//     uint32_t gbm_format_flag;
+// } hal_to_gbm_format_pair;
 
 
-static const hal_to_gbm_format_pair hal_format_flag_map[] = 
+static const std::unordered_map<uint32_t, uint32_t> hal_format_flag_map = 
 {
   {HAL_PIXEL_FORMAT_BGRA_8888,               GBM_FORMAT_BGRA8888              },
   {HAL_PIXEL_FORMAT_RGB_565,                 GBM_FORMAT_RGB565                },
@@ -149,12 +162,12 @@ static const hal_to_gbm_format_pair hal_format_flag_map[] =
 };
 
 
-typedef struct {
-    uint32_t gbm_format;
-    char* str;
-} gbm_format_to_str_pair;
+// typedef struct {
+//     uint32_t gbm_format;
+//     std::string str;
+// } gbm_format_to_str_pair;
 
-static const gbm_format_to_str_pair gbm_format_str_map[] = {
+static const std::unordered_map<uint32_t, const char*> gbm_format_str_map = {
        {GBM_FORMAT_BGRA8888              , "GBM_FORMAT_BGRA8888"},
        {GBM_FORMAT_RGB565                , "GBM_FORMAT_RGB565"},
        {GBM_FORMAT_RGB888                , "GBM_FORMAT_RGB888"},
@@ -173,14 +186,14 @@ static const gbm_format_to_str_pair gbm_format_str_map[] = {
        {GBM_FORMAT_YCrCb_420_SP          , "GBM_FORMAT_YCrCb_420_SP"},
 };
 
-#define GBM_FORMAT_STR_MAP_SIZE  (sizeof(gbm_format_str_map)  / sizeof(gbm_format_to_str_pair))
-#define HAL_FORMAT_FLAG_MAP_SIZE (sizeof(hal_format_flag_map) / sizeof(hal_to_gbm_format_pair))
+// #define GBM_FORMAT_STR_MAP_SIZE  (sizeof(gbm_format_str_map)  / sizeof(gbm_format_to_str_pair))
+// #define HAL_FORMAT_FLAG_MAP_SIZE (sizeof(hal_format_flag_map) / sizeof(hal_to_gbm_format_pair))
 
 static uint32_t hal3_format_to_gbm(uint32_t hal3_format)
 {
-    for(size_t i = 0; i < HAL_FORMAT_FLAG_MAP_SIZE; i++){
-        if(hal3_format == hal_format_flag_map[i].hal3_format_flag){
-            return hal_format_flag_map[i].gbm_format_flag;
+    for (auto const& pair : hal_format_flag_map) {
+        if (hal3_format == pair.first) {
+            return pair.second;
         }
     }
 
@@ -189,7 +202,25 @@ static uint32_t hal3_format_to_gbm(uint32_t hal3_format)
 }
 
 
-static int allocate_one_buffer(mpa_ion_buf_t* buf, int width, int height, uint32_t hal3_format, uint32_t gralloc_flags)
+void* getUVStartFromFmt(uint8_t* block_start, uint32_t aligned_width, uint32_t aligned_height,
+        uint32_t fmt) {
+    switch(fmt) {
+        case HAL_PIXEL_FORMAT_YCBCR_420_888:
+            return static_cast<void*>(block_start + (aligned_width * aligned_height));
+
+        case HAL_PIXEL_FORMAT_BLOB:
+        case HAL_PIXEL_FORMAT_RAW10:
+        case HAL_PIXEL_FORMAT_RAW12:
+            return nullptr;
+
+        default:
+            printf("Got unsupported format in %s, returning nullptr\n", __FUNCTION__);
+            return nullptr;
+    }
+}
+
+
+static int allocate_one_buffer(mpa_ion_buf_t* buf, int width, int height, uint32_t hal3_format, uint32_t gralloc_flags, buffer_handle_t* pBuffer)
 {
     uint32_t gbm_flags  = gralloc_flags_to_gbm(gralloc_flags);
     uint32_t gbm_format = hal3_format_to_gbm(hal3_format);
@@ -265,6 +296,7 @@ static int allocate_one_buffer(mpa_ion_buf_t* buf, int width, int height, uint32
     //         width, height, stride, aligned_w, aligned_h, size, gralloc_flags, format_str, fd, buf_addr);
 
     buf->vaddress = buf_addr;
+    buf->uvHead   = getUVStartFromFmt((uint8_t*) buf_addr, stride, aligned_h, hal3_format);
     buf->size     = size;
     buf->width    = width;
     buf->height   = height;
@@ -272,6 +304,12 @@ static int allocate_one_buffer(mpa_ion_buf_t* buf, int width, int height, uint32
     buf->slice    = aligned_h;
     buf->bo       = bo;
     buf->fd       = fd;
+
+    // construct a native_handle_t from our bo
+    private_handle_t* priv_handle = new private_handle_t(fd, size, gralloc_flags);
+    // private_handle_t is a superclass of native_handle_t which initializes the
+    // trailing VLA correctly
+    *pBuffer       = static_cast<native_handle_t*>(priv_handle);
 
     return 0;
 }
@@ -300,11 +338,12 @@ int mpa_ion_buf_pool_alloc_bufs(mpa_ion_buf_pool_t* pool_ptr, uint32_t n_bufs, u
     for (uint32_t i = 0; i < n_bufs; i++)
     {
         pool_ptr->bufs[i] = (mpa_ion_buf_t)MPA_ION_BUF_INITIALIZER;
-        if(allocate_one_buffer(&pool_ptr->bufs[i], width, height, hal3_format, gralloc_flags)){
+        if(allocate_one_buffer(&pool_ptr->bufs[i], width, height, hal3_format, gralloc_flags, &pool_ptr->buffer_handles[i])){
             printf("buffer allocation failed at index: %d\n", i);
+            return -1;
         };
 
-        pool_ptr->bufs[i].group_id = i;
+        pool_ptr->bufs[i].buffer_id = i;
         pool_ptr->in_use[i] = 0;
         pool_ptr->n_client_references[i] = 0;
         pool_ptr->time_sent_to_clients_ns[i] = 0;
@@ -316,16 +355,19 @@ int mpa_ion_buf_pool_alloc_bufs(mpa_ion_buf_pool_t* pool_ptr, uint32_t n_bufs, u
     return 0;
 }
 
+
 int mpa_ion_buf_pool_delete_bufs(mpa_ion_buf_pool_t* pool_ptr)
 {
     for (uint32_t i = 0; i < pool_ptr->n_bufs; i++)
     {
+        
         if(delete_one_buffer(&pool_ptr->bufs[i])){
             printf("buffer deletion failed at index: %d\n", i);
+            return -1;
         };
 
         pool_ptr->bufs[i] = (mpa_ion_buf_t)MPA_ION_BUF_INITIALIZER;
-        pool_ptr->bufs[i].group_id = i;
+        pool_ptr->bufs[i].buffer_id = i;
         pool_ptr->in_use[i] = 0;
         pool_ptr->n_client_references[i] = 0;
         pool_ptr->time_sent_to_clients_ns[i] = 0;
@@ -341,21 +383,97 @@ int mpa_ion_buf_pool_delete_bufs(mpa_ion_buf_pool_t* pool_ptr)
 
 mpa_ion_buf_t* mpa_ion_buf_pool_get_buf_info_by_id(mpa_ion_buf_pool_t* pool_ptr, int id)
 {
+    pthread_mutex_lock(&pool_ptr->pool_mtx);
+    
     for(uint32_t i = 0; i < pool_ptr->n_bufs; i++)
     {
-        if(pool_ptr->bufs[i].group_id == id)
+        if(pool_ptr->bufs[i].buffer_id == id)
         {
+            pthread_mutex_unlock(&pool_ptr->pool_mtx);
             return &pool_ptr->bufs[i];
         }
     }
 
+    pthread_mutex_unlock(&pool_ptr->pool_mtx);
+    return NULL;
+}
+
+mpa_ion_buf_t* mpa_ion_buf_pool_get_buf_info_by_handle(mpa_ion_buf_pool_t* pool_ptr, buffer_handle_t* handle)
+{
+    pthread_mutex_lock(&pool_ptr->pool_mtx);
+
+    for(uint32_t i = 0; i < pool_ptr->n_bufs; i++)
+    {
+        if(*handle == pool_ptr->buffer_handles[i])
+        {
+            pthread_mutex_unlock(&pool_ptr->pool_mtx);
+            return &pool_ptr->bufs[i];
+        }
+    }
+
+    pthread_mutex_unlock(&pool_ptr->pool_mtx);
     return NULL;
 }
 
 
+
 mpa_ion_buf_t* mpa_ion_buf_pool_claim_unused_buf(mpa_ion_buf_pool_t* pool_ptr)
 {
+    pthread_mutex_lock(&pool_ptr->pool_mtx);
     int num_unused = mpa_ion_buf_pool_get_num_unused(pool_ptr);
+
+    int64_t cur_time = _time_monotonic_ns();
+ 
+    // check if any bufs are unused
+    if (num_unused > 0)
+    {
+        for(uint32_t i = 0; i < pool_ptr->n_bufs; i++)
+        {
+            if(pool_ptr->in_use[i] == 0)
+            {
+                pool_ptr->in_use[i] = 1;
+                pool_ptr->n_client_references[i]++;
+                pool_ptr->time_sent_to_clients_ns[i] = cur_time;
+                pthread_mutex_unlock(&pool_ptr->pool_mtx);
+                return &pool_ptr->bufs[i];
+            }
+        }
+    }
+    // otherwise find the oldest buffer being used and free it
+    else 
+    {
+        int64_t oldest_time = 0;
+        int oldest_idx = 0;
+
+        for(uint32_t i = 0; i < pool_ptr->n_bufs; i++)
+        {
+            if(cur_time - pool_ptr->time_sent_to_clients_ns[i] > oldest_time)
+            {
+                oldest_time = cur_time - pool_ptr->time_sent_to_clients_ns[i];
+                oldest_idx = i;
+            }
+        }
+
+        pool_ptr->in_use[oldest_idx] = 1;
+        pool_ptr->time_sent_to_clients_ns[oldest_idx] = cur_time;
+        
+        fprintf(stderr, "WARNING: ion buffer pool exhausted — repurposing oldest buffer (index %d, age: %.2f ms)\n",
+                oldest_idx, (double)oldest_time * 1e-6);
+
+        pthread_mutex_unlock(&pool_ptr->pool_mtx);
+        return &pool_ptr->bufs[oldest_idx];
+    }
+
+    pthread_mutex_unlock(&pool_ptr->pool_mtx);
+    return NULL;
+}
+
+buffer_handle_t* mpa_ion_buf_pool_claim_unused_handle(mpa_ion_buf_pool_t* pool_ptr)
+{
+    pthread_mutex_lock(&pool_ptr->pool_mtx);
+    int num_unused = mpa_ion_buf_pool_get_num_unused(pool_ptr);
+
+    int64_t cur_time = _time_monotonic_ns();
 
     // check if any bufs are unused
     if (num_unused > 0)
@@ -365,17 +483,127 @@ mpa_ion_buf_t* mpa_ion_buf_pool_claim_unused_buf(mpa_ion_buf_pool_t* pool_ptr)
             if(pool_ptr->in_use[i] == 0)
             {
                 pool_ptr->in_use[i] = 1;
-                return &pool_ptr->bufs[i];
+                pool_ptr->n_client_references[i]++;
+                pool_ptr->time_sent_to_clients_ns[i] = cur_time;
+                pthread_mutex_unlock(&pool_ptr->pool_mtx);
+                return &pool_ptr->buffer_handles[i];
             }
         }
     }
     // otherwise find the oldest buffer being used and free it
     else 
     {
+        int64_t oldest_time = 0;
+        int oldest_idx = 0;
+
+        for(uint32_t i = 0; i < pool_ptr->n_bufs; i++)
+        {
+            if(cur_time - pool_ptr->time_sent_to_clients_ns[i] > oldest_time)
+            {
+                oldest_time = cur_time - pool_ptr->time_sent_to_clients_ns[i];
+                oldest_idx = i;
+            }
+        }
+
+        pool_ptr->in_use[oldest_idx] = 1;
+        pool_ptr->time_sent_to_clients_ns[oldest_idx] = cur_time;
         
+        fprintf(stderr, "WARNING: ion buffer pool exhausted — repurposing oldest buffer (index %d, age: %.2f ms)\n",
+                oldest_idx, (double)oldest_time * 1e-6);
+
+        pthread_mutex_unlock(&pool_ptr->pool_mtx);
+        return &pool_ptr->buffer_handles[oldest_idx];
     }
+
+    pthread_mutex_unlock(&pool_ptr->pool_mtx);
     return NULL;
 }
+
+
+int mpa_ion_buf_flag_as_unused_by_id(mpa_ion_buf_pool_t* pool_ptr, int id)
+{
+    pthread_mutex_lock(&pool_ptr->pool_mtx);
+
+    for(uint32_t i = 0; i < pool_ptr->n_bufs; i++)
+    {
+        if(id == pool_ptr->bufs[i].buffer_id)
+        {
+            if (pool_ptr->n_client_references[i] > 0)
+            {
+                pool_ptr->n_client_references[i]--;
+            }
+
+            if (pool_ptr->n_client_references[i] == 0)
+            {
+                pool_ptr->in_use[i] = 0;
+            }
+
+            pthread_mutex_unlock(&pool_ptr->pool_mtx);
+            return 0;
+        }
+    }
+    
+    pthread_mutex_unlock(&pool_ptr->pool_mtx);
+    return 1;
+
+}
+
+
+int mpa_ion_buf_flag_as_unused_by_vaddress(mpa_ion_buf_pool_t* pool_ptr, void* vaddress)
+{
+    pthread_mutex_lock(&pool_ptr->pool_mtx);
+
+    for(uint32_t i = 0; i < pool_ptr->n_bufs; i++)
+    {
+        if(vaddress == pool_ptr->bufs[i].vaddress)
+        {
+            if (pool_ptr->n_client_references[i] > 0)
+            {
+                pool_ptr->n_client_references[i]--;
+            }
+
+            if (pool_ptr->n_client_references[i] == 0)
+            {
+                pool_ptr->in_use[i] = 0;
+            }
+
+            pthread_mutex_unlock(&pool_ptr->pool_mtx);
+            return 0;
+        }
+    }
+    
+    pthread_mutex_unlock(&pool_ptr->pool_mtx);
+    return 1;
+}
+
+
+int mpa_ion_buf_flag_as_unused_by_handle(mpa_ion_buf_pool_t* pool_ptr, buffer_handle_t* handle)
+{
+    pthread_mutex_lock(&pool_ptr->pool_mtx);
+
+    for(uint32_t i = 0; i < pool_ptr->n_bufs; i++)
+    {
+        if(*handle == pool_ptr->buffer_handles[i])
+        {
+            if (pool_ptr->n_client_references[i] > 0)
+            {
+                pool_ptr->n_client_references[i]--;
+            }
+
+            if (pool_ptr->n_client_references[i] == 0)
+            {
+                pool_ptr->in_use[i] = 0;
+            }
+
+            pthread_mutex_unlock(&pool_ptr->pool_mtx);
+            return 0;
+        }
+    }
+    
+    pthread_mutex_unlock(&pool_ptr->pool_mtx);
+    return 1;
+}
+
 
 
 // this function assumes that the buf is in this pool 
@@ -383,11 +611,13 @@ int mpa_ion_buf_pool_mark_buf_unused(mpa_ion_buf_pool_t* pool_ptr, mpa_ion_buf_t
 {
     pthread_mutex_lock(&pool_ptr->pool_mtx);
 
-    pool_ptr->n_client_references[buf.group_id]--;
+    if (pool_ptr->n_client_references[buf.buffer_id] > 0){
+        pool_ptr->n_client_references[buf.buffer_id]--;
+    }
 
-    if (pool_ptr->n_client_references[buf.group_id] == 0)
+    if (pool_ptr->n_client_references[buf.buffer_id] == 0)
     {
-        pool_ptr->in_use[buf.group_id] = 0;
+        pool_ptr->in_use[buf.buffer_id] = 0;
     }
     
     pthread_mutex_unlock(&pool_ptr->pool_mtx);

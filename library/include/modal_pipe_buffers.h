@@ -34,6 +34,8 @@ extern "C" {
 #include <linux/msm_ion.h>
 // #include <camera/CameraMetadata.h>
 #include <hardware/gralloc.h>
+
+#include "hardware/camera3.h"
 // #include <libhardware/gralloc_priv.h>
 #include <sys/mman.h>
 
@@ -41,9 +43,12 @@ extern "C" {
 #define GRALLOC_USAGE_PRIVATE_UNCACHED (UINT32_C(1) << 29)
 #define ENCODER_USAGE  GRALLOC_USAGE_HW_VIDEO_ENCODER
 
+#ifdef __cplusplus
+#define MPA_ION_BUF_INITIALIZER mpa_ion_buf_t()
+#else
 #define MPA_ION_BUF_INITIALIZER {         \
     .magic_number = 0,                    \
-    .group_id = -1,                       \
+    .buffer_id = -1,                       \
     .vaddress = NULL,                     \
     .fd = -1,                             \
     .consumerFlags = 0,                   \
@@ -58,15 +63,15 @@ extern "C" {
     .reserved3 = 0,                       \
     .reserved4 = 0                        \
 }
-
+#endif
 
 #define MPA_ION_BUF_POOL_MAX_SIZE 64
 
 typedef struct mpa_ion_buf_pool_t {
 	uint32_t		initialized;
-	struct gbm_bo*  bo[MPA_ION_BUF_POOL_MAX_SIZE];
-	mpa_ion_buf_t	bufs[MPA_ION_BUF_POOL_MAX_SIZE];
 	uint32_t		n_bufs;
+    buffer_handle_t buffer_handles[MPA_ION_BUF_POOL_MAX_SIZE];
+	mpa_ion_buf_t	bufs[MPA_ION_BUF_POOL_MAX_SIZE];
 	uint32_t		in_use[MPA_ION_BUF_POOL_MAX_SIZE];
 	uint32_t		n_client_references[MPA_ION_BUF_POOL_MAX_SIZE];
 	int64_t			time_sent_to_clients_ns[MPA_ION_BUF_POOL_MAX_SIZE];
@@ -133,13 +138,47 @@ int mpa_ion_buf_pool_delete_bufs(mpa_ion_buf_pool_t* pool_ptr);
 int mpa_ion_buf_pool_free(mpa_ion_buf_pool_t* pool_ptr);
 
 
+/**
+ * @brief      Finds a buffer match for the given id and decrements the
+ *             client references for the buffer. If the client references is
+ *             decremented to 0, sets the buffer as unused. 
+ * 
+ * @param      pool_ptr         The pool pointer
+ * @param      id               The buffer id used to find the buffer
+ * 
+ * @return     0 on sucess, -1 on failure
+ */
 int mpa_ion_buf_flag_as_unused_by_id(mpa_ion_buf_pool_t* pool_ptr, int id);
-// used at the end of hal3 camera frame callback
+
+
+/**
+ * @brief      Finds a buffer match for the given address and decrements the
+ *             client references for the buffer. If the client references is
+ *             decremented to 0, sets the buffer as unused. 
+ * 
+ * @param      pool_ptr         The pool pointer
+ * @param      vaddress         The address used to find the buffer
+ * 
+ * @return     0 on sucess, -1 on failure
+ */
 int mpa_ion_buf_flag_as_unused_by_vaddress(mpa_ion_buf_pool_t* pool_ptr, void* vaddress);
 
 
 /**
- * @brief      Fetch the pointer to an ion buf either by ID or address.
+ * @brief      Finds a buffer match for the given handle and decrements the
+ *             client references for the buffer. If the client references is
+ *             decremented to 0, sets the buffer as unused. 
+ * 
+ * @param      pool_ptr         The pool pointer
+ * @param      handle           The handle used to find the buffer
+ * 
+ * @return     0 on sucess, -1 on failure
+ */
+int mpa_ion_buf_flag_as_unused_by_handle(mpa_ion_buf_pool_t* pool_ptr, buffer_handle_t* handle);
+
+
+/**
+ * @brief      Fetch the pointer to an ion buf either by address.
  *
  *             Be careful not to modify the data as it points to the original
  *             pool. This should be used to inspect the buffer data. For
@@ -148,26 +187,72 @@ int mpa_ion_buf_flag_as_unused_by_vaddress(mpa_ion_buf_pool_t* pool_ptr, void* v
  *             from our pool was used.
  *
  * @param      pool_ptr  The pool pointer
- * @param[in]  id        The identifier
+ * @param      vaddress  The address used to find the buffer
  *
- * @return     { description_of_the_return_value }
+ * @return     buffer pointer on success, null on failure
  */
-mpa_ion_buf_t* mpa_ion_buf_pool_get_buf_info_by_id(mpa_ion_buf_pool_t* pool_ptr, int id);
 mpa_ion_buf_t* mpa_ion_buf_pool_get_buf_info_by_vaddress(mpa_ion_buf_pool_t* pool_ptr, void* vaddress);
 
 
 /**
- * @brief      This is how to get the next available unused buffer for use.
+ * @brief      Fetch the pointer to an ion buf either by id.
  *
- *             It flags the buffer as used and will not be flagged as unused
- *             until a flag_as_unused* function is called.
+ *             Be careful not to modify the data as it points to the original
+ *             pool. This should be used to inspect the buffer data. For
+ *             example, when HAL3 returns a camera frame it provides the
+ *             vaddress in the callback. we can use that to look up which buffer
+ *             from our pool was used.
  *
  * @param      pool_ptr  The pool pointer
- * @param      vaddress  The vaddress
+ * @param      id        The buffer id used to find the buffer
  *
- * @return     pointer to the next available buffer or -1 on failure
+ * @return     buffer pointer on success, null on failure
+ */
+mpa_ion_buf_t* mpa_ion_buf_pool_get_buf_info_by_id(mpa_ion_buf_pool_t* pool_ptr, int id);
+
+
+/**
+ * @brief      Fetch the pointer to an ion buf either by handle.
+ *
+ *             Be careful not to modify the data as it points to the original
+ *             pool. This should be used to inspect the buffer data. For
+ *             example, when HAL3 returns a camera frame it provides the
+ *             vaddress in the callback. we can use that to look up which buffer
+ *             from our pool was used.
+ *
+ * @param      pool_ptr  The pool pointer
+ * @param      handle    The handle used to find the buffer
+ *
+ * @return     buffer pointer on success, null on failure
+ */
+mpa_ion_buf_t* mpa_ion_buf_pool_get_buf_info_by_handle(mpa_ion_buf_pool_t* pool_ptr, buffer_handle_t* handle);
+
+
+/**
+ * @brief      Returns the next available unused buffer for use.
+ *
+ *             It flags the buffer as used. The buffer will be
+ *             flagged as used until a flag_as_unused* function is called.
+ *
+ * @param      pool_ptr  The pool pointer
+ *
+ * @return     pointer to the next available buffer or null on failure
  */
 mpa_ion_buf_t* mpa_ion_buf_pool_claim_unused_buf(mpa_ion_buf_pool_t* pool_ptr);
+
+
+/**
+ * @brief      Returns the next available unused buffer for use.
+ *
+ *             It flags the buffer associated with this handle as used. 
+ *             The buffer will be flagged as used until a flag_as_unused* 
+ *             function is called.
+ *
+ * @param      pool_ptr  The pool pointer
+ *
+ * @return     pointer to the next available buffer handle or nullptr on failure
+ */
+buffer_handle_t* mpa_ion_buf_pool_claim_unused_handle(mpa_ion_buf_pool_t* pool_ptr);
 
 
 /**

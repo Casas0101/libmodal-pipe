@@ -6,10 +6,13 @@ set(LIBNAME modal_pipe)
 
 # James' standard list of cmake flags
 set(CMAKE_C_FLAGS "-std=gnu99 -Wall -Wextra -Wuninitialized \
-	-Wl,--allow-shlib-undefined \
 	-Wunused-variable -Wdouble-promotion -Wmissing-prototypes \
 	-Wmissing-declarations -Werror=undef -Wno-unused-function ${CMAKE_C_FLAGS}")
 
+
+set(CMAKE_CXX_FLAGS "-std=c++14 -O3 -Wno-unused-parameter -Wall -Wextra -Wuninitialized -Wno-attributes \
+	-Wunused-variable -Wno-double-promotion -Wno-missing-field-initializers -Wno-maybe-uninitialized \
+	-Wno-unused-function -g ${CMAKE_CXX_FLAGS}")
 
 # for VOXL, install 64-bit libraries to lib64, 32-bit libs go in /usr/lib
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^aarch64")
