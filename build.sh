@@ -36,7 +36,23 @@ print_usage(){
 	echo ""
 }
 
-EN_ION_BUF="-DEN_ION_BUF=OFF"
+# Read voxl cross version
+image_name=$(cat /etc/modalai/image.name 2>/dev/null || echo "")
+version=$(echo "$image_name" | grep -oP '(?<=voxl-cross\()\d+\.\d+' || echo "0.0")
+
+# Parse version number
+major=$(echo "$version" | cut -d '.' -f1)
+minor=$(echo "$version" | cut -d '.' -f2)
+
+[ -z "$major" ] && major=0
+[ -z "$minor" ] && minor=0
+
+# If version >= 3.1, then EN_ION_BUF=ON
+if [ "$major" -gt 3 ] || { [ "$major" -eq 3 ] && [ "$minor" -ge 1 ]; }; then
+    EN_ION_BUF="-DEN_ION_BUF=ON"
+else
+    EN_ION_BUF="-DEN_ION_BUF=OFF"
+fi
 
 case "$2" in
 	"")
