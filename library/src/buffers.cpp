@@ -339,6 +339,8 @@ int mpa_ion_buf_pool_alloc_bufs(mpa_ion_buf_pool_t* pool_ptr, uint32_t n_bufs, u
 
     for (uint32_t i = 0; i < n_bufs; i++)
     {
+        pthread_mutex_init(&pool_ptr->pool_mtx, NULL);
+
         pool_ptr->bufs[i] = (mpa_ion_buf_t)MPA_ION_BUF_INITIALIZER;
         if(allocate_one_buffer(&pool_ptr->bufs[i], width, height, hal3_format, gralloc_flags, &pool_ptr->buffer_handles[i])){
             printf("buffer allocation failed at index: %d\n", i);
