@@ -1,6 +1,6 @@
 #!/bin/bash
 ################################################################################
-# Copyright (c) 2022 ModalAI, Inc. All rights reserved.
+# Copyright (c) 2025 ModalAI, Inc. All rights reserved.
 #
 # Installs the ipk or deb package on target.
 # Requires the package to be built and an adb connection.
