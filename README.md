@@ -25,7 +25,7 @@ https://gitlab.com/voxl-public/voxl-docker
 1) Launch the voxl-cross docker.
 
 ```bash
-~/git/voxl-cross-template$ voxl-docker -i voxl-cross
+~/git/libmodal-pipe$ voxl-docker -i voxl-cross
 voxl-cross(3.3):~$
 ```
 
