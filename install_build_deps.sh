@@ -1,6 +1,6 @@
 #!/bin/bash
 ################################################################################
-# Copyright (c) 2022 ModalAI, Inc. All rights reserved.
+# Copyright (c) 2025 ModalAI, Inc. All rights reserved.
 ################################################################################
 
 # Script to install build dependencies in voxl-cross docker image
