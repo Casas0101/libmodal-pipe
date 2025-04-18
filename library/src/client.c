@@ -539,7 +539,10 @@ int pipe_client_flush(int ch)
         return PIPE_ERROR_OTHER;
     }
 
-    read(c[ch].data_fd, buf, bytes);
+    ssize_t r = read(c[ch].data_fd, buf, bytes);
+    if (r < 0) {
+        fprintf(stderr, "ERROR in %s, read failed\n", __FUNCTION__);
+    }
     free(buf);
     return 0;
 }
@@ -588,7 +591,7 @@ static int recv_fd(int socket)
 static void* _helper_func(void* context)
 {
     int ch = (long)context;
-    int bytes_read;
+    int bytes_read = -1;
     int bytes_to_read;
     camera_image_metadata_t cam_meta;
     point_cloud_metadata_t point_meta;
