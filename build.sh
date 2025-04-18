@@ -11,7 +11,7 @@ TOOLCHAIN_QRB5165="/opt/cross_toolchain/aarch64-gnu-7.toolchain.cmake"
 TOOLCHAIN_QRB5165_2="/opt/cross_toolchain/aarch64-gnu-9.toolchain.cmake"
 
 # placeholder in case more cmake opts need to be added later
-EXTRA_OPTS=""
+EXTRA_OPTS="-DCMAKE_C_FLAGS=-DENABLE_MAVLINK_SUPPORT"
 
 ## this list is just for tab-completion
 AVAILABLE_PLATFORMS="qrb5165 qrb5165-2 native"

@@ -24,9 +24,6 @@ else()
 	set(LIB_INSTALL_DIR /usr/lib)
 endif()
 
-if(PLATFORM MATCHES APQ8096)
-	add_definitions(-DPLATFORM_APQ8096)
-endif()
 
 if(EN_ION_BUF)
 	add_definitions(-DEN_ION_BUF)
