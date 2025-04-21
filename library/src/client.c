@@ -592,7 +592,7 @@ static void* _helper_func(void* context)
 {
     int ch = (long)context;
     int bytes_read = -1;
-    int bytes_to_read;
+    int bytes_to_read = 0;
     camera_image_metadata_t cam_meta;
     point_cloud_metadata_t point_meta;
 

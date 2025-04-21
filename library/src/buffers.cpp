@@ -204,7 +204,7 @@ static uint32_t hal3_format_to_gbm(uint32_t hal3_format)
 }
 
 
-void* getUVStartFromFmt(uint8_t* block_start, uint32_t aligned_width, uint32_t aligned_height,
+static void* getUVStartFromFmt(uint8_t* block_start, uint32_t aligned_width, uint32_t aligned_height,
         uint32_t fmt) {
     switch(fmt) {
         case HAL_PIXEL_FORMAT_YCBCR_420_888:

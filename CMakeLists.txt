@@ -46,6 +46,10 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "arm")
 	string(REPLACE "-Wmissing-declarations" "" CMAKE_C_FLAGS "${CMAKE_C_FLAGS}")
 endif()
 
+if(EN_ION_BUF)
+	add_definitions(-DEN_ION_BUF)
+    message(STATUS "EN_ION_BUF enabled")
+endif()
 
 # add lirbary subdirectory
 add_subdirectory(library)
