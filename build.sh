@@ -67,40 +67,39 @@ check_docker() {
 }
 
 
-# Read voxl cross version
-image_name=$(cat /etc/modalai/image.name 2>/dev/null || echo "")
-version=$(echo "$image_name" | grep -oP '(?<=voxl-cross\()\d+\.\d+' || echo "0.0")
+# # Read voxl cross version
+# image_name=$(cat /etc/modalai/image.name 2>/dev/null || echo "")
+# version=$(echo "$image_name" | grep -oP '(?<=voxl-cross\()\d+\.\d+' || echo "0.0")
 
-# Parse version number
-major=$(echo "$version" | cut -d '.' -f1)
-minor=$(echo "$version" | cut -d '.' -f2)
+# # Parse version number
+# major=$(echo "$version" | cut -d '.' -f1)
+# minor=$(echo "$version" | cut -d '.' -f2)
 
-[ -z "$major" ] && major=0
-[ -z "$minor" ] && minor=0
+# [ -z "$major" ] && major=0
+# [ -z "$minor" ] && minor=0
 
-# If version >= 3.1, then EN_ION_BUF=ON
-if [ "$major" -gt 3 ] || { [ "$major" -eq 3 ] && [ "$minor" -ge 1 ]; }; then
-    EN_ION_BUF="-DEN_ION_BUF=ON"
-else
-    EN_ION_BUF="-DEN_ION_BUF=OFF"
-fi
+# # If version >= 3.1, then EN_ION_BUF=ON
+# if [ "$major" -gt 3 ] || { [ "$major" -eq 3 ] && [ "$minor" -ge 1 ]; }; then
+#     EN_ION_BUF="-DEN_ION_BUF=ON"
+# else
+#     EN_ION_BUF="-DEN_ION_BUF=OFF"
+# fi
 
 
 case "$1" in
 	qrb5165)
-		# check_docker "2.7"
+		check_docker "4.0"
 		mkdir -p build
 		cd build
-		cmake -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN_QRB5165} -DPLATFORM=QRB5165 ${EXTRA_OPTS} ${EN_ION_BUF} ../
+		cmake -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN_QRB5165} -DPLATFORM=QRB5165 ${EXTRA_OPTS} -DEN_ION_BUF=ON ../
 		make -j$(nproc)
 		cd ../
 		;;
 	qrb5165-2)
-		check_docker "3.3"
+		check_docker "4.0"
 		mkdir -p build
 		cd build
-		EN_ION_BUF="-DEN_ION_BUF=ON"
-		cmake -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN_QRB5165_2} -DPLATFORM=QRB5165_2 ${EXTRA_OPTS} ${EN_ION_BUF} ../
+		cmake -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN_QRB5165_2} -DPLATFORM=QRB5165_2 ${EXTRA_OPTS} -DEN_ION_BUF=ON ../
 		make -j$(nproc)
 		cd ../
 		;;
@@ -108,7 +107,7 @@ case "$1" in
 	native)
 		mkdir -p build
 		cd build
-		cmake ${EXTRA_OPTS} ../
+		cmake ${EXTRA_OPTS} -DEN_ION_BUF=OFF ../
 		make -j$(nproc)
 		cd ../
 		;;
