@@ -12,8 +12,7 @@
 DEPS="
 libmodal-json
 voxl-mavlink
-qrb5165-proprietary:arm64
-libglib2.0-dev:arm64"
+qrb5165-proprietary:arm64"
 
 
 ## this list is just for tab-completion
