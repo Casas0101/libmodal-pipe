@@ -88,10 +88,15 @@ fi
 
 case "$1" in
 	qrb5165)
-		# check_docker "2.7"
-		mkdir -p build
-		cd build
-		cmake -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN_QRB5165} -DPLATFORM=QRB5165 ${EXTRA_OPTS} ${EN_ION_BUF} ../
+		check_docker "3.3"
+		mkdir -p build32
+		cd build32
+		cmake -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN_APQ8096_32} -DPLATFORM=QRB5165 ${EXTRA_OPTS} -DEN_ION_BUF=OFF ../
+		make -j$(nproc)
+		cd ../
+		mkdir -p build64
+		cd build64
+		cmake -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN_QRB5165} -DPLATFORM=QRB5165 ${EXTRA_OPTS} -DEN_ION_BUF=ON ../
 		make -j$(nproc)
 		cd ../
 		;;
@@ -100,7 +105,7 @@ case "$1" in
 		mkdir -p build
 		cd build
 		EN_ION_BUF="-DEN_ION_BUF=ON"
-		cmake -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN_QRB5165_2} -DPLATFORM=QRB5165_2 ${EXTRA_OPTS} ${EN_ION_BUF} ../
+		cmake -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN_QRB5165_2} -DPLATFORM=QRB5165_2 ${EXTRA_OPTS} -DEN_ION_BUF=ON ../
 		make -j$(nproc)
 		cd ../
 		;;

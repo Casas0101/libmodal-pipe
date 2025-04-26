@@ -22,6 +22,9 @@ set(CMAKE_CXX_FLAGS "-std=gnu++11 -O3 -Werror -Wall -Wextra -Wuninitialized \
 set(CMAKE_C_FLAGS   "-Wl,--unresolved-symbols=ignore-in-shared-libs ${CMAKE_C_FLAGS}")
 set(CMAKE_CXX_FLAGS "-Wl,--unresolved-symbols=ignore-in-shared-libs ${CMAKE_CXX_FLAGS}")
 
+# stop warnings from mavlink which addresses values in packed structs
+set(CMAKE_C_FLAGS   "-Wno-address-of-packed-member ${CMAKE_C_FLAGS}")
+set(CMAKE_CXX_FLAGS "-Wno-address-of-packed-member ${CMAKE_CXX_FLAGS}")
 
 
 # ordering matters in this check since QRB5165 is a substring of QRB5165_2
@@ -41,23 +44,24 @@ else()
 	set(LIB_INSTALL_DIR /usr/lib)
 endif()
 
-# ignore some warnings when building 32-bit applications for VOXL 2
-if(CMAKE_SYSTEM_PROCESSOR MATCHES "arm")
-	string(REPLACE "-Wmissing-declarations" "" CMAKE_C_FLAGS "${CMAKE_C_FLAGS}")
-endif()
 
 if(EN_ION_BUF)
 	add_definitions(-DEN_ION_BUF)
-    message(STATUS "EN_ION_BUF enabled")
+	message(STATUS "INFO: building with ion buf support")
+else()
+	message(STATUS "INFO: building without ion buf support")
 endif()
 
-# add lirbary subdirectory
+# add library subdirectory
 add_subdirectory(library)
 
-# Don't both with 32-bit examples
+# Don't bother with 32-bit examples
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^arm")
+	# ignore some warnings when building 32-bit applications for VOXL 2
+	string(REPLACE "-Wmissing-declarations" "" CMAKE_C_FLAGS "${CMAKE_C_FLAGS}")
 	message("skipping examples for arm32")
 else()
+	message("skipping examples for non-arm32 target")
 	add_subdirectory(examples)
 endif()
 
