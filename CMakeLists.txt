@@ -23,8 +23,10 @@ set(CMAKE_C_FLAGS   "-Wl,--unresolved-symbols=ignore-in-shared-libs ${CMAKE_C_FL
 set(CMAKE_CXX_FLAGS "-Wl,--unresolved-symbols=ignore-in-shared-libs ${CMAKE_CXX_FLAGS}")
 
 # stop warnings from mavlink which addresses values in packed structs
-set(CMAKE_C_FLAGS   "-Wno-address-of-packed-member ${CMAKE_C_FLAGS}")
-set(CMAKE_CXX_FLAGS "-Wno-address-of-packed-member ${CMAKE_CXX_FLAGS}")
+if(NOT (CMAKE_SYSTEM_PROCESSOR MATCHES "^arm"))
+	set(CMAKE_C_FLAGS   "-Wno-address-of-packed-member ${CMAKE_C_FLAGS}")
+	set(CMAKE_CXX_FLAGS "-Wno-address-of-packed-member ${CMAKE_CXX_FLAGS}")
+endif()
 
 
 # ordering matters in this check since QRB5165 is a substring of QRB5165_2
