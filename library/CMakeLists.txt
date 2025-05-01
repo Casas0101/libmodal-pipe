@@ -10,6 +10,11 @@ add_library(${LIBNAME} SHARED ${all_src_files})
 # don't build python bindings for 32-bit arm build
 if(NOT (CMAKE_SYSTEM_PROCESSOR MATCHES "^arm"))
 	message("Building Python Bindings")
+	# Place all Python code in standard distribution directory
+	file(GLOB all_python_files ../python/*.py)
+	list(APPEND all_python_files ${CMAKE_BINARY_DIR}/python/pympa_types.py)
+	install(FILES ${all_python_files} DESTINATION /usr/local/lib/python3.6/dist-packages)
+
 	# Autogenerate Python MPA type definitions
 	set(AUTOGEN_PYTHON_OUTPUT ${CMAKE_BINARY_DIR}/python/pympa_types.py)
 	set(AUTOGEN_PYTHON_INPUT ${CMAKE_CURRENT_SOURCE_DIR}/include/modal_pipe_interfaces.h)
