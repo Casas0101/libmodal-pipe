@@ -61,7 +61,7 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^arm")
 	string(REPLACE "-Wmissing-declarations" "" CMAKE_C_FLAGS "${CMAKE_C_FLAGS}")
 	message("skipping examples for arm32")
 else()
-	message("skipping examples for non-arm32 target")
+	message("building examples for non-arm32 target")
 	add_subdirectory(examples)
 endif()
 
