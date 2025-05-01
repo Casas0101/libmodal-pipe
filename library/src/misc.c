@@ -111,37 +111,31 @@ int64_t _time_monotonic_ns(void)
 
 
 
-// glibc getrandom() was introduced after APQ8096, so make a platform
-// independent one
-#if defined __GLIBC__ && defined __linux__
+// Old glibc was missing getrandom so for APQ8096 and 32-bit libs on QRB5165
+// we have to define our own
+#ifdef __arm__
 
-# if __GLIBC__ > 2 || __GLIBC_MINOR__ > 24
-#  include <sys/random.h>
-
-static int _my_getrandom(void *buf, size_t buflen)
-{
-    return getrandom(buf, buflen, 0);
-}
-
-# else /* older glibc */
-#  include <sys/syscall.h>
-#  include <errno.h>
-
-static int _my_getrandom(void *buf, size_t buflen)
-{
-    if (buflen > 256) {
-        errno = EIO;
-        return -1;
+    #  include <sys/syscall.h>
+    #  include <errno.h>
+    static int _my_getrandom(void *buf, size_t buflen)
+    {
+        if (buflen > 256) {
+            errno = EIO;
+            return -1;
+        }
+        return syscall(SYS_getrandom, buf, buflen, 0);
     }
-    return syscall(SYS_getrandom, buf, buflen, 0);
-}
+
+#else
+
+    #  include <sys/random.h>
+    static int _my_getrandom(void *buf, size_t buflen)
+    {
+        return getrandom(buf, buflen, 0);
+    }
 
 # endif
 
-#else /* not linux or not glibc */
-#error "Need implementation for whatever operating system this is"
-
-#endif
 
 
 // now use the platform-independent getrandom() to create a nice

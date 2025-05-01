@@ -44,7 +44,8 @@ else()
 	set(LIB_INSTALL_DIR /usr/lib)
 endif()
 
-
+# optionally build with ion buf support
+set(EN_ION_BUF OFF CACHE BOOL "Whether to build with ion buf support or not")
 if(EN_ION_BUF)
 	add_definitions(-DEN_ION_BUF)
 	message(STATUS "INFO: building with ion buf support")
@@ -52,16 +53,25 @@ else()
 	message(STATUS "INFO: building without ion buf support")
 endif()
 
+# optionally build with mavlink support
+set(ENABLE_MAVLINK_SUPPORT OFF CACHE BOOL "Whether to build with mavlink support or not")
+if(ENABLE_MAVLINK_SUPPORT)
+	add_definitions(-DENABLE_MAVLINK_SUPPORT)
+	message(STATUS "INFO: building with mavlink support")
+else()
+	message(STATUS "INFO: building without mavlink support")
+endif()
+
+
 # add library subdirectory
 add_subdirectory(library)
 
-# Don't bother with 32-bit examples
-if(CMAKE_SYSTEM_PROCESSOR MATCHES "^arm")
-	# ignore some warnings when building 32-bit applications for VOXL 2
-	string(REPLACE "-Wmissing-declarations" "" CMAKE_C_FLAGS "${CMAKE_C_FLAGS}")
-	message("skipping examples for arm32")
-else()
-	message("building examples for non-arm32 target")
+# optionally build example binaries
+set(BUILD_EXAMPLES ON CACHE BOOL "Whether to build examples or not")
+if(BUILD_EXAMPLES)
+	message(STATUS "INFO: Building examples")
 	add_subdirectory(examples)
+else()
+	message(STATUS "INFO: Skipping examples")
 endif()
 

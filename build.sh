@@ -6,11 +6,8 @@ TOOLCHAIN_QRB5165_1_64="/opt/cross_toolchain/qrb5165_ubun1_18.04_aarch64.toolcha
 TOOLCHAIN_QRB5165_2_32="/opt/cross_toolchain/qrb5165_ubun2_20.04_arm32.toolchain.cmake"
 TOOLCHAIN_QRB5165_2_64="/opt/cross_toolchain/qrb5165_ubun2_20.04_aarch64.toolchain.cmake"
 
-# placeholder in case more cmake opts need to be added later
-EXTRA_OPTS="-DCMAKE_C_FLAGS=-DENABLE_MAVLINK_SUPPORT"
-
 ## this list is just for tab-completion
-AVAILABLE_PLATFORMS="qrb5165 qrb5165-2 native"
+AVAILABLE_PLATFORMS="qrb5165 qrb5165-2 native arm32-only arm64-only"
 
 
 print_usage(){
@@ -69,12 +66,22 @@ case "$1" in
 		check_docker "4.0"
 		mkdir -p build32
 		cd build32
-		cmake -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN_QRB5165_1_32} -DPLATFORM=QRB5165 ${EXTRA_OPTS} -DEN_ION_BUF=OFF ../
+		cmake -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN_QRB5165_1_32} \
+				-DPLATFORM=QRB5165 \
+				-DEN_ION_BUF=OFF \
+				-DBUILD_PYMPA=OFF \
+				-DENABLE_MAVLINK_SUPPORT=ON \
+				-DBUILD_EXAMPLES=OFF ../
 		make -j$(nproc)
 		cd ../
 		mkdir -p build64
 		cd build64
-		cmake -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN_QRB5165_1_64} -DPLATFORM=QRB5165 ${EXTRA_OPTS} -DEN_ION_BUF=ON ../
+		cmake -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN_QRB5165_1_64} \
+				-DPLATFORM=QRB5165\
+				-DEN_ION_BUF=ON \
+				-DBUILD_PYMPA=ON \
+				-DENABLE_MAVLINK_SUPPORT=ON \
+				-DBUILD_EXAMPLES=ON ../
 		make -j$(nproc)
 		cd ../
 		;;
@@ -83,20 +90,62 @@ case "$1" in
 		check_docker "4.0"
 		mkdir -p build32
 		cd build32
-		cmake -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN_QRB5165_2_32} -DPLATFORM=QRB5165_2 ${EXTRA_OPTS} -DEN_ION_BUF=OFF ../
+		cmake -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN_QRB5165_2_32} \
+				-DPLATFORM=QRB5165 \
+				-DEN_ION_BUF=OFF \
+				-DBUILD_PYMPA=OFF \
+				-DENABLE_MAVLINK_SUPPORT=ON \
+				-DBUILD_EXAMPLES=OFF ../
 		make -j$(nproc)
 		cd ../
 		mkdir -p build64
 		cd build64
-		cmake -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN_QRB5165_2_64} -DPLATFORM=QRB5165_2 ${EXTRA_OPTS} -DEN_ION_BUF=ON ../
+		cmake -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN_QRB5165_2_64} \
+				-DPLATFORM=QRB5165\
+				-DEN_ION_BUF=ON \
+				-DBUILD_PYMPA=ON \
+				-DENABLE_MAVLINK_SUPPORT=ON \
+				-DBUILD_EXAMPLES=ON ../
 		make -j$(nproc)
 		cd ../
 		;;
 
+	arm32-only)
+		## 32-bit only for testing
+		check_docker "4.0"
+		mkdir -p build32
+		cd build32
+		cmake -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN_QRB5165_1_32} \
+				-DPLATFORM=QRB5165 \
+				-DEN_ION_BUF=OFF \
+				-DBUILD_PYMPA=OFF \
+				-DENABLE_MAVLINK_SUPPORT=ON \
+				-DBUILD_EXAMPLES=OFF ../
+		make -j$(nproc)
+		cd ../
+		;;
+	arm64-only)
+		## 64-bit only for testing
+		check_docker "4.0"
+		mkdir -p build64
+		cd build64
+		cmake -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN_QRB5165_1_64} \
+				-DPLATFORM=QRB5165\
+				-DEN_ION_BUF=ON \
+				-DBUILD_PYMPA=ON \
+				-DENABLE_MAVLINK_SUPPORT=ON \
+				-DBUILD_EXAMPLES=ON ../
+		make -j$(nproc)
+		cd ../
+		;;
 	native)
 		mkdir -p build
 		cd build
-		cmake ${EXTRA_OPTS} -DEN_ION_BUF=OFF ../
+		cmake \
+				-DEN_ION_BUF=OFF \
+				-DBUILD_PYMPA=OFF \
+				-DENABLE_MAVLINK_SUPPORT=ON \
+				-DBUILD_EXAMPLES=ON ../
 		make -j$(nproc)
 		cd ../
 		;;
