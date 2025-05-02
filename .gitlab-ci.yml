@@ -4,9 +4,9 @@ before_script:
 
 include:
   - project: 'voxl-public/voxl-sdk/ci-tools'
-    file: '/pipeline-configs/cross-v3-qrb5165.yml'
+    file: '/pipeline-configs/cross-v3-qrb5165-1.yml'
   - project: 'voxl-public/voxl-sdk/ci-tools'
-    file: '/pipeline-configs/cross-qrb5165-2.yml'
+    file: '/pipeline-configs/cross-v4-qrb5165-2.yml'
   - project: 'voxl-public/voxl-sdk/ci-tools'
     file: '/pipeline-configs/common.yml'
 
