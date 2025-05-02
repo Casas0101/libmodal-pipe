@@ -304,4 +304,17 @@ int pipe_kill_server_process(const char* name_or_location, float timeout_s);
 
 
 
+#define MAX_SUB_MESSAGE_LEN 64
+#define MAX_MESSAGE_LEN 256
+#define FAULT_PATH	(MODAL_PIPE_DEFAULT_BASE_DIR "fault")
+
+typedef struct {
+    char source[MAX_SUB_MESSAGE_LEN];
+    char submodule[MAX_SUB_MESSAGE_LEN];
+    char level[MAX_SUB_MESSAGE_LEN];
+    char message[MAX_MESSAGE_LEN];
+} __attribute__((packed)) fault_t;
+
+int write_fault_code(fault_t *fault);
+
 #endif // MODAL_PIPE_COMMON_H
