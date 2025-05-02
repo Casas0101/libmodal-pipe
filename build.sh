@@ -62,6 +62,7 @@ check_docker() {
 
 
 case "$1" in
+
 	qrb5165)
 		check_docker "4.0"
 		mkdir -p build32
@@ -125,12 +126,13 @@ case "$1" in
 		make -j$(nproc)
 		cd ../
 		;;
+
 	arm64-only)
 		## 64-bit only for testing
 		check_docker "4.0"
 		mkdir -p build64
 		cd build64
-		cmake -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN_QRB5165_1_64} \
+		cmake -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN_QRB5165_2_64} \
 				-DPLATFORM=QRB5165\
 				-DEN_ION_BUF=ON \
 				-DBUILD_PYMPA=ON \
@@ -139,6 +141,7 @@ case "$1" in
 		make -j$(nproc)
 		cd ../
 		;;
+
 	native)
 		mkdir -p build
 		cd build
