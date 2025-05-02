@@ -26,7 +26,6 @@ set(CMAKE_CXX_FLAGS "-Wl,--unresolved-symbols=ignore-in-shared-libs ${CMAKE_CXX_
 set(CMAKE_C_FLAGS   "-Wno-address-of-packed-member ${CMAKE_C_FLAGS}")
 set(CMAKE_CXX_FLAGS "-Wno-address-of-packed-member ${CMAKE_CXX_FLAGS}")
 
-
 # ordering matters in this check since QRB5165 is a substring of QRB5165_2
 if(PLATFORM STREQUAL QRB5165_2)
 	message(STATUS "Building for platform QRB5165 2.X system images")
@@ -44,7 +43,7 @@ else()
 	set(LIB_INSTALL_DIR /usr/lib)
 endif()
 
-# optionally build with ion buf support
+
 set(EN_ION_BUF OFF CACHE BOOL "Whether to build with ion buf support or not")
 if(EN_ION_BUF)
 	add_definitions(-DEN_ION_BUF)
@@ -52,6 +51,7 @@ if(EN_ION_BUF)
 else()
 	message(STATUS "INFO: building without ion buf support")
 endif()
+
 
 # optionally build with mavlink support
 set(ENABLE_MAVLINK_SUPPORT OFF CACHE BOOL "Whether to build with mavlink support or not")

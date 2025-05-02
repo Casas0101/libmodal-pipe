@@ -7,6 +7,8 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^arm")
 endif()
 add_library(${LIBNAME} SHARED ${all_src_files})
 
+
+# optional python bindings
 set(BUILD_PYMPA ON CACHE BOOL "Whether to build pympa python bindings or not")
 if(BUILD_PYMPA)
 	message("INFO: Building Python Bindings")
