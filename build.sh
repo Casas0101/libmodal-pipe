@@ -92,7 +92,7 @@ case "$1" in
 		mkdir -p build32
 		cd build32
 		cmake -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN_QRB5165_2_32} \
-				-DPLATFORM=QRB5165 \
+				-DPLATFORM=QRB5165_2 \
 				-DEN_ION_BUF=OFF \
 				-DBUILD_PYMPA=OFF \
 				-DENABLE_MAVLINK_SUPPORT=ON \
@@ -103,7 +103,7 @@ case "$1" in
 		cd build64
 		# ion buffer stuff disabled on qrb5165-2 until it can be tested
 		cmake -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN_QRB5165_2_64} \
-				-DPLATFORM=QRB5165\
+				-DPLATFORM=QRB5165_2\
 				-DEN_ION_BUF=OFF \
 				-DBUILD_PYMPA=ON \
 				-DENABLE_MAVLINK_SUPPORT=ON \
