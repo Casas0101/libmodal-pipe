@@ -132,7 +132,7 @@ case "$1" in
 		check_docker "4.0"
 		mkdir -p build64
 		cd build64
-		cmake -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN_QRB5165_2_64} \
+		cmake -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN_QRB5165_1_64} \
 				-DPLATFORM=QRB5165\
 				-DEN_ION_BUF=ON \
 				-DBUILD_PYMPA=ON \
