@@ -1651,7 +1651,7 @@ int pipe_server_write_ion_buffer(int ch, mpa_ion_buf_pool_t* ion_pool, mpa_ion_b
 
             int ret = poll(&pfd, 1, 0); // Non-blocking poll
             if (ret > 0 && (pfd.revents & POLLHUP)) {
-                printf("client might have dc'd\n");
+                // printf("client might have dc'd\n");
                 continue;
             } else {
                 send_fd(c[ch].client_sock_fd[i], fd);
@@ -1661,11 +1661,7 @@ int pipe_server_write_ion_buffer(int ch, mpa_ion_buf_pool_t* ion_pool, mpa_ion_b
         }
     }
 
-    ion_pool->n_client_references[ion_buf->buffer_id] = clients_sent_to;
-
-    if (clients_sent_to == 0){
-        ion_pool->in_use[ion_buf->buffer_id] = 0;
-    }
+    ion_pool->n_client_references[ion_buf->buffer_id] += clients_sent_to;
 
     // set the magic number so the user doesn't have to
     ion_buf->magic_number = MPA_ION_BUFFER_MAGIC_NUMBER;

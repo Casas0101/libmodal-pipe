@@ -12,6 +12,8 @@
  * Lesser General Public License for more details.
  ******************************************************************************/
 
+// #define EN_ION_BUF
+
 #ifdef EN_ION_BUF
 
 #include <stdio.h>      // for fprintf
@@ -222,7 +224,7 @@ static void* getUVStartFromFmt(uint8_t* block_start, uint32_t aligned_width, uin
 }
 
 
-static int allocate_one_buffer(mpa_ion_buf_t* buf, int width, int height, uint32_t hal3_format, uint32_t gralloc_flags, buffer_handle_t* pBuffer)
+static int allocate_one_buffer(mpa_ion_buf_t* buf, int width, int height, uint32_t hal3_format, uint32_t gralloc_flags)
 {
     uint32_t gbm_flags  = gralloc_flags_to_gbm(gralloc_flags);
     uint32_t gbm_format = hal3_format_to_gbm(hal3_format);
@@ -311,7 +313,7 @@ static int allocate_one_buffer(mpa_ion_buf_t* buf, int width, int height, uint32
     private_handle_t* priv_handle = new private_handle_t(fd, size, gralloc_flags);
     // private_handle_t is a superclass of native_handle_t which initializes the
     // trailing VLA correctly
-    *pBuffer       = static_cast<native_handle_t*>(priv_handle);
+    buf->handle       = static_cast<native_handle_t*>(priv_handle);
 
     return 0;
 }
@@ -342,7 +344,7 @@ int mpa_ion_buf_pool_alloc_bufs(mpa_ion_buf_pool_t* pool_ptr, uint32_t n_bufs, u
     {
 
         pool_ptr->bufs[i] = (mpa_ion_buf_t)MPA_ION_BUF_INITIALIZER;
-        if(allocate_one_buffer(&pool_ptr->bufs[i], width, height, hal3_format, gralloc_flags, &pool_ptr->buffer_handles[i])){
+        if(allocate_one_buffer(&pool_ptr->bufs[i], width, height, hal3_format, gralloc_flags)){
             printf("buffer allocation failed at index: %d\n", i);
             return -1;
         };
@@ -408,7 +410,7 @@ mpa_ion_buf_t* mpa_ion_buf_pool_get_buf_info_by_handle(mpa_ion_buf_pool_t* pool_
 
     for(uint32_t i = 0; i < pool_ptr->n_bufs; i++)
     {
-        if(*handle == pool_ptr->buffer_handles[i])
+        if(*handle == pool_ptr->bufs[i].handle)
         {
             pthread_mutex_unlock(&pool_ptr->pool_mtx);
             return &pool_ptr->bufs[i];
@@ -490,7 +492,7 @@ buffer_handle_t* mpa_ion_buf_pool_claim_unused_handle(mpa_ion_buf_pool_t* pool_p
                 pool_ptr->n_client_references[i]++;
                 pool_ptr->time_sent_to_clients_ns[i] = cur_time;
                 pthread_mutex_unlock(&pool_ptr->pool_mtx);
-                return &pool_ptr->buffer_handles[i];
+                return &pool_ptr->bufs[i].handle;
             }
         }
     }
@@ -516,7 +518,7 @@ buffer_handle_t* mpa_ion_buf_pool_claim_unused_handle(mpa_ion_buf_pool_t* pool_p
                 oldest_idx, (double)oldest_time * 1e-6);
 
         pthread_mutex_unlock(&pool_ptr->pool_mtx);
-        return &pool_ptr->buffer_handles[oldest_idx];
+        return &pool_ptr->bufs[oldest_idx].handle;
     }
 
     pthread_mutex_unlock(&pool_ptr->pool_mtx);
@@ -587,7 +589,7 @@ int mpa_ion_buf_flag_as_unused_by_handle(mpa_ion_buf_pool_t* pool_ptr, buffer_ha
 
     for(uint32_t i = 0; i < pool_ptr->n_bufs; i++)
     {
-        if(*handle == pool_ptr->buffer_handles[i])
+        if(*handle == pool_ptr->bufs[i].handle)
         {
             if (pool_ptr->n_client_references[i] > 0)
             {

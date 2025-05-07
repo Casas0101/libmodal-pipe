@@ -25,6 +25,9 @@ extern "C" {
 #include <stdint.h>
 #include <stdbool.h>
 #include <float.h>
+#ifdef EN_ION_BUF
+#include "hardware/camera3.h"
+#endif
 
 #ifdef CTYPESGEN
 #pragma pack(1)
@@ -249,6 +252,7 @@ typedef struct mpa_ion_buf_t {
 	uint32_t	slice;
 	uint32_t	format;
     struct gbm_bo* bo;  
+    buffer_handle_t handle;
 	uint32_t	reserved1;
 	uint32_t	reserved2;
 	uint32_t	reserved3;

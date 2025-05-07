@@ -73,7 +73,6 @@ extern "C" {
 typedef struct mpa_ion_buf_pool_t {
 	uint32_t		initialized;
 	uint32_t		n_bufs;
-    buffer_handle_t buffer_handles[MPA_ION_BUF_POOL_MAX_SIZE];
 	mpa_ion_buf_t	bufs[MPA_ION_BUF_POOL_MAX_SIZE];
 	uint32_t		in_use[MPA_ION_BUF_POOL_MAX_SIZE];
 	uint32_t		n_client_references[MPA_ION_BUF_POOL_MAX_SIZE];
