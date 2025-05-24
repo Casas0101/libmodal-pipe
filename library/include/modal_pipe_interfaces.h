@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright 2023 ModalAI Inc.
+ * Copyright 2025 ModalAI Inc.
  *
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -23,7 +23,15 @@ extern "C" {
 
 #include <modal_pipe_common.h>
 #include <stdint.h>
+#include <stdbool.h>
+#include <float.h>
+#ifdef EN_ION_BUF
+#include "hardware/camera3.h"
+#endif
 
+#ifdef CTYPESGEN
+#pragma pack(1)
+#endif
 
 ////////////////////////////////////////////////////////////////////////////////
 // Apriltag/aruco Detection
@@ -56,7 +64,9 @@ extern "C" {
  * If a tag is detected that has not been listed by the user as a known tag
  * in /etc/modalai/tag_locations.conf then it will be listed as unknown.
  */
+#ifndef CTYPESGEN
 #define TAG_LOCATION_TYPE_STRINGS {"unknown", "fixed","static","dynamic"}
+#endif
 #define N_TAG_LOCATION_TYPES    4
 
 #define TAG_LOCATION_UNKNOWN    0
@@ -217,6 +227,59 @@ typedef struct camera_image_metadata_t
  */
 const char* pipe_image_format_to_string(int i);
 
+
+
+#ifdef EN_ION_BUF
+////////////////////////////////////////////////////////////////////////////////
+// ION BUF
+////////////////////////////////////////////////////////////////////////////////
+
+#define MPA_ION_BUFFER_MAGIC_NUMBER (0x494F4E42)
+
+typedef struct mpa_ion_buf_t {
+	uint32_t	magic_number;	// Used only when transporting through MPA
+	int32_t		buffer_id;		// ID of this buffer in the group it was allocated in
+	void*		vaddress;
+    void*       uvHead;
+    void*       meta_address;
+	int			fd;				//ion memory file descriptor for fast lookup (reserved for future use)
+	uint64_t	consumerFlags; // flags used by GBM to allocate this
+    camera_image_metadata_t img_meta;
+	uint64_t	size;
+	uint32_t	width;
+	uint32_t	height;
+	uint32_t	stride;
+	uint32_t	slice;
+	uint32_t	format;
+    struct gbm_bo* bo;  
+    buffer_handle_t handle;
+	uint32_t	reserved1;
+	uint32_t	reserved2;
+	uint32_t	reserved3;
+	uint32_t	reserved4;
+
+    #ifdef __cplusplus
+    // Constructor for C++ compatibility
+    mpa_ion_buf_t()
+        : magic_number(0),
+          buffer_id(-1),
+          vaddress(nullptr),
+          fd(-1),
+          consumerFlags(0),
+          size(0),
+          width(0),
+          height(0),
+          stride(0),
+          slice(0),
+          format(0),
+          reserved1(0),
+          reserved2(0),
+          reserved3(0),
+          reserved4(0) {}
+    #endif
+
+} __attribute__((packed)) mpa_ion_buf_t;
+#endif
 
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -1135,6 +1198,69 @@ void pipe_print_vio_error(uint32_t e);
  * @return     0 on success, -1 on failure
  */
 int pipe_construct_vio_error_string(uint32_t e, char* str, size_t buf_len);
+
+
+////////////////////////////////////////////////////////////////////////////////
+// VFC
+////////////////////////////////////////////////////////////////////////////////
+
+/**
+ * Unique 32-bit number used to signal the beginning of a data packet while
+ * parsing a data stream. If this were to be cast as a float it would have a
+ * value of 5.7x10^13 which is an impossible value for translations/rotation
+ * readings making it unique as an identifier.
+ *
+ */
+#define VFC_MAGIC_NUMBER (0x5455525)
+
+
+/**
+ * This is the data structure that voxl flight controller (VFC) makes available
+ * to indicate current status.
+ */
+typedef struct vfc_data_t{
+    uint32_t magic_number;         ///< Unique 32-bit number used to signal the beginning of a VFC status packet while parsing a data stream.
+    bool altitude_ok;
+    bool flow_ok;
+    bool position_ok;
+    float backtrack_seconds;
+} __attribute__((packed)) vfc_data_t;
+
+/**
+ * You don't have to use this read buffer size, but it is HIGHLY recommended to
+ * use a multiple of the packet size so that you never read a partial packet
+ * which would throw the reader out of sync.
+ *
+ * Note this is NOT the size of the pipe which can hold much more. This is just
+ * the read buffer size allocated on the heap into which data from the pipe is
+ * read.
+ */
+#define VFC_RECOMMENDED_READ_BUF_SIZE   (sizeof(vfc_data_t) * 32)
+
+/**
+ * @brief      Use this to simultaneously validate that the bytes from a pipe
+ *             contains valid data, find the number of valid packets
+ *             contained in a single read from the pipe, and cast the raw data
+ *             buffer as a vfc_data_t* for easy access.
+ *
+ *             This does NOT copy any data and the user does not need to
+ *             allocate a vfc_data_t array separate from the pipe read buffer.
+ *             The data can be read straight out of the pipe read buffer, much
+ *             like reading data directly out of a mavlink_message_t message.
+ *
+ *             However, this does mean the user should finish processing this
+ *             data before returning the pipe data callback which triggers a new
+ *             read() from the pipe.
+ *
+ * @param[in]  data       pointer to pipe read data buffer
+ * @param[in]  bytes      number of bytes read into that buffer
+ * @param[out] n_packets  number of valid packets received
+ *
+ * @return     Returns the same data pointer provided by the first argument, but
+ *             cast to an vfc_data_t* struct for convenience. If there was an
+ *             error then NULL is returned and n_packets is set to 0
+ */
+vfc_data_t* pipe_validate_vfc_data_t(char* data, int bytes, int* n_packets);
 
 
 #ifdef __cplusplus

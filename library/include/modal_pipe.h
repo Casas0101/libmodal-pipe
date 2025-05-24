@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright 2022 ModalAI Inc.
+ * Copyright 2025 ModalAI Inc.
  *
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -20,6 +20,9 @@
 #ifndef MODAL_PIPE_H
 #define MODAL_PIPE_H
 
+#ifdef EN_ION_BUF
+#include <modal_pipe_buffers.h>
+#endif
 #include <modal_pipe_client.h>
 #include <modal_pipe_common.h>
 #include <modal_pipe_interfaces.h>

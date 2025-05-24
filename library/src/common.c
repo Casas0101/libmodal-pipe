@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright 2022 ModalAI Inc.
+ * Copyright 2025 ModalAI Inc.
  *
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -15,13 +15,14 @@
 
 
 #include <stdio.h>      // for fprintf
+#include <fcntl.h>  	// for O_WRONLY & O_NONBLOCK
 #include <string.h>
 #include <modal_json.h>
 #include <errno.h>
 #include <unistd.h>
 #include <signal.h>
 
-#include <modal_pipe_common.h>
+#include "modal_pipe_common.h"
 #include "misc.h"
 
 
@@ -290,4 +291,29 @@ int pipe_kill_server_process(const char* name_or_location, float timeout_s)
     fprintf(stderr, "WARNING in %s, process failed to close cleanly and had to be killed.\n", __FUNCTION__);
     _remove_recursive(location);
     return -1;
+}
+
+int write_fault_code(fault_t *fault) {
+
+    int fd;
+	fd = open(FAULT_PATH, O_WRONLY|O_NONBLOCK);
+	if(fd<0){
+		perror("couldn't open fault pipe:");
+		fprintf(stderr, "make sure voxl-fault-manager service is running\n");
+		return -1;
+	}
+
+    // write the raw struct and check for error
+	int bytes = write(fd, fault, sizeof(fault_t));
+	if(bytes < (int)sizeof(fault_t)){
+		perror("error writing to pipe:");
+		close(fd);
+		return -1;
+	}
+
+    // close and quit
+	printf("closing %s\n", FAULT_PATH);
+	close(fd);
+	return 0;
+
 }

@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright 2022 ModalAI Inc.
+ * Copyright 2025 ModalAI Inc.
  *
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -18,6 +18,8 @@
 #include <unistd.h> // for read() & write()
 #include <errno.h>  // to check error in read() and write()
 #include <sys/ioctl.h>
+#include <sys/socket.h>
+#include <sys/un.h> // for struct sockaddr_un
 #include <fcntl.h>  // for O_WRONLY & O_RDONLY
 #include <string.h> // for strlen()
 #include <stdlib.h> // for malloc
@@ -44,6 +46,7 @@ typedef struct client_channel_t{
     int                 claimed;            ///< flag to indicate that the channel has been claimed, even if it is not yet running
     int                 data_fd;            ///< this is the file descriptor to read data from
     int                 control_fd;         ///< one control pipe per channel, store fd here
+    int                 sock_fd;          ///< this is the file descriptor to read socket data from
     char*               buf;                ///< read buffers on heap
     int                 buf_len;            ///< length of read buffers
     char                pipe_dir[DIR_LEN];  ///< path to server's pipe directory
@@ -58,11 +61,15 @@ typedef struct client_channel_t{
     client_simple_cb*   simple_cb;          ///< callback for the simple helper
     client_camera_cb*   camera_cb;          ///< callback for the camera helper
     client_pc_cb*       point_cb;           ///< callback for the point cloud helper
+#ifdef EN_ION_BUF
+    client_ion_buf_cb*  ion_buf_cb;         ///< callback for the ion buffer helper
+#endif
     client_connect_cb*  connect_cb;         ///< optional callback set when server connects
     client_disc_cb*     disconnect_cb;      ///< optional callback set when server disconnects
     void*               cb_context_simple;  ///< context pointer for simple callback
     void*               cb_context_camera;  ///< context pointer for camera callback
     void*               cb_context_point;   ///< context pointer for point callback
+    void*               cb_context_ion_buf;
     void*               cb_context_connect; ///< context pointer for connect callback
     void*               cb_context_dc;      ///< context pointer for disconnect
 } client_channel_t;
@@ -82,6 +89,19 @@ static pthread_mutex_t claim_mtx;
 static void _clean_channel(int ch)
 {
     if(ch<0 || ch>=N_CH) return;
+
+    // if client was using a socket for the ion buffer, shutdown the socket
+    if((c[ch].flags & CLIENT_FLAG_EN_ION_BUF_HELPER) && c[ch].sock_fd != 0){
+        // sanity cleanup to inform server that the buffer is unused 
+        // if the function wasn't called or its exec was interrupted  
+#ifdef EN_ION_BUF
+        pipe_client_report_mpa_ion_buf_unused(ch, (mpa_ion_buf_t*)c[ch].buf);
+#endif
+        // close the socket
+        shutdown(c[ch].sock_fd, SHUT_RDWR);
+        close(c[ch].sock_fd);
+        c[ch].sock_fd = 0;
+    }
 
     // free the read buffer if allocated
     if(c[ch].buf != NULL){
@@ -123,6 +143,32 @@ static void _sigusr_cb(__attribute__((unused)) int sig)
 {
     return;
 }
+
+
+#ifdef EN_ION_BUF
+int pipe_client_report_mpa_ion_buf_unused(int ch, mpa_ion_buf_t* buf)
+{
+    int ret = 0;
+
+    // check to see the the ion buffer's fd is still active
+    // it should be -1 if inactive
+    if(buf->fd >= 0)
+    {
+        // send the ion buffer info back through the control pipe
+        ret = pipe_client_send_control_cmd_bytes(ch, buf, sizeof(mpa_ion_buf_t));
+
+        if(ret){
+            fprintf(stderr, "channel %d, could not write to control pipe, err code: %d\n", ch, ret);
+            ret = -1;
+        }
+        // close the ion buffer fd, and set it as -1 for inactive 
+        close(buf->fd);
+        buf->fd = -1;
+    }
+
+    return ret;
+}
+#endif
 
 
 /**
@@ -193,6 +239,13 @@ static int _read_helper(int ch, char* buf, int bytes_to_read)
         // auto-reconnect mode just exit the thread
         if(c[ch].flags & CLIENT_FLAG_DISABLE_AUTO_RECONNECT){
             c[ch].running = 0;
+        }
+
+        // if client was using socket, shutdown the socket
+        if((c[ch].flags & CLIENT_FLAG_EN_ION_BUF_HELPER) && c[ch].sock_fd != 0){
+            shutdown(c[ch].sock_fd, SHUT_RDWR);
+            close(c[ch].sock_fd);
+            c[ch].sock_fd = 0;
         }
 
         // close file descriptors to indicate the disconnect
@@ -405,6 +458,56 @@ static int _connect_to_server(int ch)
         return PIPE_ERROR_TIMEOUT;
     }
 
+    // if ion buffer helper is enabled, create the appropriate sockets
+    if(c[ch].flags & CLIENT_FLAG_EN_ION_BUF_HELPER){
+        // creates a UNIX domain socket
+        int sock_fd = socket(AF_UNIX, SOCK_STREAM, 0);
+        if (sock_fd == -1) {
+            perror("ERROR in opening socket");
+            pthread_mutex_unlock(&mtx[ch]);
+            return PIPE_ERROR_FILE_IO;
+        }
+
+        // the socket path is the data_path + ".sock" appended on the end
+        char sock_path[PATH_LEN];
+        char* sock_ext = ".sock";
+        int len = sprintf(sock_path, "%s%s", c[ch].data_path, sock_ext);
+        if(len<0){
+            perror("ERROR in _connect_to_server constructing path:");
+            pthread_mutex_unlock(&mtx[ch]);
+            return PIPE_ERROR_REACHED_MAX_NAME_INDEX;
+        }
+
+        struct sockaddr_un addr = {0};
+        addr.sun_family = AF_UNIX;
+        strncpy(addr.sun_path, sock_path, sizeof(addr.sun_path) - 1);
+
+        // wait for the server to create the socket
+        // timeout after 1 second 
+        const int open_sleep_us = 1000;
+        const int attempts = 500;
+        int sock_connected = 0;
+        for(i=0;i<attempts;i++){
+            if (connect(sock_fd, (struct sockaddr *)&addr, sizeof(addr)) == 0) {
+                sock_connected = 1;
+                break;
+            }
+            usleep(open_sleep_us);
+        }
+
+        // check if we connected to the socket after multiple attempts
+        if (!sock_connected) {
+            perror("ERROR: Failed to connect to socket after multiple attempts");
+            close(sock_fd);
+            pthread_mutex_unlock(&mtx[ch]);
+            return PIPE_ERROR_FILE_IO;
+        }
+
+        // successfully connected to socket, so set the sock_fd
+        if (en_debug) printf("socket connected successfully\n");
+        c[ch].sock_fd = sock_fd;
+    }
+
     // Now we have our own data pipe fd open!
     if(en_debug) printf("connected after %d attempt(s)\n", i+1);
     pthread_mutex_unlock(&mtx[ch]);
@@ -436,25 +539,70 @@ int pipe_client_flush(int ch)
         return PIPE_ERROR_OTHER;
     }
 
-    read(c[ch].data_fd, buf, bytes);
+    ssize_t r = read(c[ch].data_fd, buf, bytes);
+    if (r < 0) {
+        fprintf(stderr, "ERROR in %s, read failed\n", __FUNCTION__);
+    }
     free(buf);
     return 0;
 }
+
+
+/**
+ * @brief       Receives a file descriptor over a UNIX domain socket.
+ *
+ * @param[in]   socket UNIX domain socket to receive the file descriptor
+ * 
+ * @return      the received file descriptor on success, or -1 on failure.
+ *
+ * Notes:
+ * - Uses `MSG_DONTWAIT` for non-blocking behavior.
+ * - Validates that the received control message is of type `SCM_RIGHTS`.
+ * - Assumes the sender used `sendmsg()` with an ancillary message to pass an FD.
+ */
+static int recv_fd(int socket)
+{
+    struct msghdr msg = {0};
+    char buf[1];
+    struct iovec iov = { .iov_base = buf, .iov_len = 1 };
+
+    char control[CMSG_SPACE(sizeof(int))];
+    msg.msg_control = control;
+    msg.msg_controllen = sizeof(control);
+    msg.msg_iov = &iov;
+    msg.msg_iovlen = 1;
+
+    if (recvmsg(socket, &msg, MSG_DONTWAIT) == -1){
+        printf("didnt get fd\n");
+        return -1;
+    }
+
+    struct cmsghdr *cmsg = CMSG_FIRSTHDR(&msg);
+    if (cmsg == NULL || cmsg->cmsg_level != SOL_SOCKET || cmsg->cmsg_type != SCM_RIGHTS){
+        return -1;
+    }
+
+    return *((int*)CMSG_DATA(cmsg));
+}
+
 
 
 // function for simple helper thread
 static void* _helper_func(void* context)
 {
     int ch = (long)context;
-    int bytes_read;
-    int bytes_to_read;
+    int bytes_read = -1;
+    int bytes_to_read = 0;
     camera_image_metadata_t cam_meta;
     point_cloud_metadata_t point_meta;
 
     // flags indicating which helper mode we are in
-    int is_simple_helper = c[ch].flags & CLIENT_FLAG_EN_SIMPLE_HELPER;
-    int is_camera_helper = c[ch].flags & CLIENT_FLAG_EN_CAMERA_HELPER;
-    int is_point_helper  = c[ch].flags & CLIENT_FLAG_EN_POINT_CLOUD_HELPER;
+    int is_simple_helper   = c[ch].flags & CLIENT_FLAG_EN_SIMPLE_HELPER;
+    int is_camera_helper   = c[ch].flags & CLIENT_FLAG_EN_CAMERA_HELPER;
+    int is_point_helper    = c[ch].flags & CLIENT_FLAG_EN_POINT_CLOUD_HELPER;
+#ifdef EN_ION_BUF
+    int is_ion_buf_helper  = c[ch].flags & CLIENT_FLAG_EN_ION_BUF_HELPER;
+#endif
 
     // catch the SIGUSR1 signal which we use to quit the blocking read
     struct sigaction action;
@@ -475,6 +623,19 @@ static void* _helper_func(void* context)
             return NULL;
         }
     }
+
+#ifdef EN_ION_BUF
+    // ion buf helper needs a read buffer, the other helpers will figure out how
+    // to allocate their buffers based on metadata later
+    if(is_ion_buf_helper && c[ch].buf == 0){
+        c[ch].buf_len = sizeof(mpa_ion_buf_t);
+        c[ch].buf = malloc(c[ch].buf_len);
+        if(c[ch].buf==NULL){
+            perror("ERROR: allocating memory for ion buf helper");
+            return NULL;
+        }
+    }
+#endif
 
     // primary helper loop, manages reading the pipe with different checks and
     // behaviors depending on which helper mode we are in
@@ -503,7 +664,12 @@ static void* _helper_func(void* context)
         }
         else if(is_point_helper){
             bytes_read = _read_helper(ch, (char*)&point_meta, sizeof(point_cloud_metadata_t));
+        } 
+#ifdef EN_ION_BUF
+        else if(is_ion_buf_helper){
+            bytes_read = _read_helper(ch, c[ch].buf, sizeof(mpa_ion_buf_t));
         }
+#endif
 
         // go back to beginning of the loop if the read helper says to do so
         if(bytes_read<=0) continue;
@@ -515,6 +681,33 @@ static void* _helper_func(void* context)
             }
             continue;
         }
+#ifdef EN_ION_BUF
+        // ion buf helper is done here, check the packet, and send callback if requested
+        else if(is_ion_buf_helper){
+            if(c[ch].ion_buf_cb){
+                // use channel's buf as the ion buf type
+                mpa_ion_buf_t* ion_buf = (mpa_ion_buf_t*)c[ch].buf;
+
+                // check that the read packet is valid
+                if(ion_buf->magic_number != MPA_ION_BUFFER_MAGIC_NUMBER){
+                    fprintf(stderr, "invalid metadata, magic number=%d, expected %d\n", ion_buf->magic_number, MPA_ION_BUFFER_MAGIC_NUMBER);
+                    continue;
+                }
+
+                // receive the ion buffer fd from the socket
+                ion_buf->fd = recv_fd(c[ch].sock_fd);
+
+                // check that the fd value is valid before doing callback 
+                if(ion_buf->fd >= 0){
+                    c[ch].ion_buf_cb(ch, ion_buf, c[ch].cb_context_ion_buf);
+                    
+                    // report the buffer as unused in case the user did not in the callback
+                    pipe_client_report_mpa_ion_buf_unused(ch, ion_buf);
+                }
+            }
+            continue;
+        }
+#endif
 
         // camera and point cloud helpers just read in metadata, so check it
         if(is_camera_helper && _check_cam_meta(ch, cam_meta, &bytes_to_read)<0){
@@ -612,6 +805,7 @@ int pipe_client_open(int ch, const char* name_or_location, const char* client_na
     if(flags & CLIENT_FLAG_EN_SIMPLE_HELPER)        n_helpers++;
     if(flags & CLIENT_FLAG_EN_CAMERA_HELPER)        n_helpers++;
     if(flags & CLIENT_FLAG_EN_POINT_CLOUD_HELPER)   n_helpers++;
+    if(flags & CLIENT_FLAG_EN_ION_BUF_HELPER)       n_helpers++;
     if(n_helpers>1){
         if(!old_claim) _safe_unclaim(ch);
         fprintf(stderr, "ERROR in %s, can't enable multiple helpers\n", __FUNCTION__);
@@ -910,6 +1104,23 @@ int pipe_client_set_point_cloud_helper_cb(int ch, client_pc_cb* cb, void* contex
     return 0;
 }
 
+#ifdef EN_ION_BUF
+int pipe_client_set_ion_buf_helper_cb(int ch, client_ion_buf_cb* cb, void* context)
+{
+    // sanity checks
+    if(ch<0 || ch>=N_CH){
+        fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, N_CH-1);
+        return PIPE_ERROR_CHANNEL_OOB;
+    }
+    if (en_debug) printf("setting ion buf helper!!!\n");
+    pthread_mutex_lock(&mtx[ch]);
+    c[ch].cb_context_ion_buf = context;
+    c[ch].ion_buf_cb = cb;
+    pthread_mutex_unlock(&mtx[ch]);
+    return 0;
+}
+#endif
+
 
 int pipe_client_set_helper_thread_priority(int ch, int priority)
 {
@@ -1046,9 +1257,11 @@ int pipe_client_send_control_cmd_bytes(int ch, const void* data, int bytes)
         return PIPE_ERROR_CHANNEL_OOB;
     }
     if(c[ch].data_fd==0){
+        printf("data_fd no connected\n");
         return PIPE_ERROR_NOT_CONNECTED;
     }
     if(c[ch].control_fd==0){
+        printf("control_fd no connected\n");
         return PIPE_ERROR_CTRL_NOT_AVAILABLE;
     }
     // simple write to our open fd
@@ -1115,6 +1328,16 @@ static int _stop_helper_and_remove_pipe(int ch, int in_own_thread)
             }
         }
     }
+
+#ifdef EN_ION_BUF
+    // if client was using socket, shutdown the socket, mark buffer as unused
+    if((c[ch].flags & CLIENT_FLAG_EN_ION_BUF_HELPER) && c[ch].sock_fd != 0){
+        pipe_client_report_mpa_ion_buf_unused(ch, (mpa_ion_buf_t*)c[ch].buf);
+        shutdown(c[ch].sock_fd, SHUT_RDWR);
+        close(c[ch].sock_fd);
+        c[ch].sock_fd = 0;
+    }
+#endif
 
     // close the pipe to let the server know we are stopping the read
     if(c[ch].data_fd){

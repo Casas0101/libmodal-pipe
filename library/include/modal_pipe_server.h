@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright 2022 ModalAI Inc.
+ * Copyright 2025 ModalAI Inc.
  *
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -22,6 +22,11 @@ extern "C" {
 
 #include <modal_pipe_common.h>
 #include <modal_pipe_interfaces.h>
+
+#ifdef EN_ION_BUF
+#include <modal_pipe_buffers.h>
+#endif
+
 #include <modal_pipe_deprecated.h>
 #include <modal_json.h>
 
@@ -34,6 +39,7 @@ extern "C" {
 #define SERVER_FLAG_EN_CONTROL_PIPE     (1<<0)
 #define SERVER_FLAG_EN_DEBUG_PRINTS     (1<<1)
 //#define SERVER_FLAG_EN_INFO_PIPE      (1<<2) // moved to deprecated.h, don't use bit 2 anymore!!!!!
+#define SERVER_FLAG_EN_ION_BUF          (1<<3)
 
 // Possible states for a client
 #define CLIENT_UNINITIALIZED    0   // client doesnt exist yet, no request has been made.
@@ -286,6 +292,24 @@ int pipe_server_write_stereo_frame(int ch, camera_image_metadata_t meta, const v
 int pipe_server_write_point_cloud(int ch, point_cloud_metadata_t meta, const void* data);
 
 
+#ifdef EN_ION_BUF
+/**
+ * @brief      send ion buffer to all clients in one channel
+ *
+ *             This ensures each client gets its own fd to the ion buffer,
+ *             the fd is comminicated to client through UNIX sockets 
+ *
+ *             This also sets the magic number field in the metadata struct
+ *             before sending so the user doesn't have to.
+ *
+ * @param[in]  ch         channel to send to
+ * @param[in]  ion_pool   The pool that the ion buffer is a part of
+ * @param[in]  ion_buf    The ion buffer struct with relevant meta data
+ *
+ * @return     0 on success, -1 on failure
+ */
+int pipe_server_write_ion_buffer(int ch, mpa_ion_buf_pool_t* pool, mpa_ion_buf_t* ion_buf);
+#endif
 
 /**
  * @brief      send a string to a pipe

@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright 2022 ModalAI Inc.
+ * Copyright 2025 ModalAI Inc.
  *
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -27,7 +27,10 @@
 #include <signal.h>     // for pthread_kill
 #include <pthread.h>
 #include <ftw.h>        // for file tree walk
+#include <sys/socket.h> // for socket
+#include <sys/un.h>  // for struct sockaddr_un
 #include <modal_json.h>
+#include <poll.h>
 
 #include <modal_pipe_server.h>
 #include <modal_start_stop.h>
@@ -60,6 +63,8 @@ typedef struct server_channel_t{
     int         control_thread_priority;            ///< 0-99
     int         n_clients;                          ///< number of clients in any state
     char        client_names[N_CLIENT][NAME_LEN];   ///< store name of each client
+    int         server_socks[N_CLIENT];
+    int         client_sock_fd[N_CLIENT];
     int         flags;                              ///< copy of flags passed to server open function
 
     // normal writing and changing pipe size is protected on a per-client basis so
@@ -68,6 +73,11 @@ typedef struct server_channel_t{
     int         data_fd[N_CLIENT];              ///< 2D array of all file descriptors for data pipes
     char        data_path[N_CLIENT][PATH_LEN];  ///< store path of each data pipe to check for duplicates
     int         client_state[N_CLIENT];         ///< keep track as clients connect and disconnect
+
+#ifdef EN_ION_BUF
+    // ion buffer pool reference used in control pipe callback to easily mark an ion buffer as unused
+    mpa_ion_buf_pool_t* ion_pool_ref;
+#endif
 
     // TODO disable clients being able to change this
     int         actual_pipe_size[N_CLIENT];     ///< actual pipe size as reported by the kernel for that client's data pipe
@@ -262,6 +272,21 @@ static void* _control_listener_func(void* context)
     return NULL;
 }
 
+
+#ifdef EN_ION_BUF
+void _ion_buf_control_cb(int ch, char* data, int bytes, __attribute__((unused)) void* context)
+{
+    mpa_ion_buf_t* bufs = (mpa_ion_buf_t*)data;
+    int n_bufs = bytes / sizeof(mpa_ion_buf_t);
+
+    for(int i = 0; i < n_bufs; i++)
+    {
+        mpa_ion_buf_pool_mark_buf_unused(c[ch].ion_pool_ref, bufs[i]);
+    }
+
+    return;
+}
+#endif
 
 
 static cJSON* _make_new_cjson_from_info(pipe_info_t info)
@@ -783,6 +808,83 @@ int pipe_server_add_client(int ch, const char* name)
         return -1;
     }
 
+    // if this server enables ion buffers, then create the necessary sockets
+    if (c[ch].flags & SERVER_FLAG_EN_ION_BUF){
+        int sock_fd = socket(AF_UNIX, SOCK_STREAM, 0);
+        if (sock_fd == -1) {
+            perror("ERROR could not create socket");
+            pthread_mutex_unlock(&c[ch].client_mtx[new_client_id]);
+            pthread_mutex_unlock(&mtx[ch]);
+            return -1;
+        }
+
+        // the socket path is located at the client pipe + ".sock" 
+        char sock_path[PATH_LEN];
+        int len = sprintf(sock_path, "%s%s%s", c[ch].base_dir, newname, ".sock");
+        if(len<0){
+            perror("ERROR in pipe_server_add_client constructing path:");
+            pthread_mutex_unlock(&c[ch].client_mtx[new_client_id]);
+            pthread_mutex_unlock(&mtx[ch]);
+            return -1;
+        }
+
+        struct sockaddr_un addr = {0};
+        addr.sun_family = AF_UNIX;
+        strncpy(addr.sun_path, sock_path, sizeof(addr.sun_path) - 1);
+
+        // bind to the socket
+        unlink(sock_path);
+        if (bind(sock_fd, (struct sockaddr*)&addr, sizeof(addr)) == -1){
+            perror("ERROR could not bind to socket");
+            pthread_mutex_unlock(&c[ch].client_mtx[new_client_id]);
+            pthread_mutex_unlock(&mtx[ch]);
+            return -1;
+        }
+
+        // listen for client connections on this socket
+        if (listen(sock_fd, 1) == -1) {
+            perror("ERROR could not listen on socket");
+            pthread_mutex_unlock(&c[ch].client_mtx[new_client_id]);
+            pthread_mutex_unlock(&mtx[ch]);
+            return -1;
+        }
+
+        // wait for a client connection, with a 1 second timeout
+        int client_fd;
+        struct timeval timeout = {.tv_sec = 1, .tv_usec = 0}; // 1 sec timeout
+        fd_set set;
+        FD_ZERO(&set);
+        FD_SET(sock_fd, &set);
+
+        int select_result = select(sock_fd + 1, &set, NULL, NULL, &timeout);
+        if (select_result > 0) {
+            client_fd = accept(sock_fd, NULL, NULL);
+            if (client_fd == -1) {
+                perror("ERROR: accept() failed");
+                close(sock_fd);
+                pthread_mutex_unlock(&c[ch].client_mtx[new_client_id]);
+                pthread_mutex_unlock(&mtx[ch]);
+                return -1;
+            }
+        } else if (select_result == 0) {
+            printf("ERROR: No client connection within timeout period\n");
+            close(sock_fd);
+            pthread_mutex_unlock(&c[ch].client_mtx[new_client_id]);
+            pthread_mutex_unlock(&mtx[ch]);
+            return -1;
+        } else {
+            perror("ERROR: select() failed");
+            close(sock_fd);
+            pthread_mutex_unlock(&c[ch].client_mtx[new_client_id]);
+            pthread_mutex_unlock(&mtx[ch]);
+            return -1;
+        }
+
+        // client connection established
+        close(sock_fd);
+        c[ch].client_sock_fd[new_client_id] = client_fd;
+    }
+
 
     // save real pipe size for this client
     c[ch].actual_pipe_size[new_client_id] = new_size;
@@ -1119,6 +1221,19 @@ static int _pipe_server_write_to_client_nolock(int ch, int client_id, const void
         close(c[ch].data_fd[client_id]);
         c[ch].data_fd[client_id] = 0;
         remove(c[ch].data_path[client_id]);
+
+        // if ion buffers are enabled, then close and remove the sockets
+        if((c[ch].flags & SERVER_FLAG_EN_ION_BUF) && 
+            c[ch].client_sock_fd[client_id] != 0){
+                shutdown(c[ch].client_sock_fd[client_id], SHUT_RDWR);
+                close(c[ch].client_sock_fd[client_id]);
+                c[ch].client_sock_fd[client_id] = 0;
+
+                char sock_path[PATH_LEN];
+                sprintf(sock_path, "%s%s", c[ch].data_path[client_id], ".sock");
+                unlink(sock_path);
+                remove(sock_path);
+        }
         // call disconnect cb if user has set one
         if(c[ch].disconnect_cb_func!=NULL){
             c[ch].disconnect_cb_func(ch, client_id, c[ch].client_names[client_id], c[ch].disconnect_cb_context);
@@ -1465,6 +1580,99 @@ int pipe_server_write_point_cloud(int ch, point_cloud_metadata_t meta, const voi
 }
 
 
+/**
+ * @brief       Sends a file descriptor over a UNIX domain socket.
+ *
+ * @param[in]   socket the UNIX domain socket to send the file descriptor
+ * @param[in]   fd     the file descriptor
+ * 
+ * @return      0 on success, or -1 on failure.
+ */
+static int send_fd(int socket, int fd)
+{
+    struct msghdr msg = {0};
+    char buf[1] = {0};
+    struct iovec iov = { .iov_base = buf, .iov_len = 1 };
+
+    char control[CMSG_SPACE(sizeof(int))];
+    msg.msg_control = control;
+    msg.msg_controllen = sizeof(control);
+    msg.msg_iov = &iov;
+    msg.msg_iovlen = 1;
+
+    struct cmsghdr *cmsg = CMSG_FIRSTHDR(&msg);
+    cmsg->cmsg_level = SOL_SOCKET;
+    cmsg->cmsg_type = SCM_RIGHTS;
+    cmsg->cmsg_len = CMSG_LEN(sizeof(int));
+
+    *((int *) CMSG_DATA(cmsg)) = fd;
+
+    if (sendmsg(socket, &msg, 0) == -1) {
+        perror("sendmsg");
+        return -1;
+    }
+
+    return 0;
+}
+
+
+#ifdef EN_ION_BUF
+int pipe_server_write_ion_buffer(int ch, mpa_ion_buf_pool_t* ion_pool, mpa_ion_buf_t* ion_buf)
+{
+    // sanity checks
+    if(ch<0 || ch>=PIPE_SERVER_MAX_CHANNELS){
+        fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, PIPE_SERVER_MAX_CHANNELS-1);
+        return -1;
+    }
+    if(ion_buf==NULL){
+        fprintf(stderr, "ERROR in %s, received NULL ion buf pointer\n", __FUNCTION__);
+        return -1;
+    }
+    int fd = ion_buf->fd;
+    if(fd<0){
+        fprintf(stderr, "ERROR in %s, received invalid file descriptor: %d\n", __FUNCTION__, fd);
+        return -1;
+    }
+    if (fcntl(fd, F_GETFD) == -1) {
+        if (errno == EBADF) {
+            fprintf(stderr, "ERROR in %s, %d is not valid (closed or uninitialized)\n", __FUNCTION__, fd);
+        } else {
+            perror("fcntl error, could not verify that fd is open");
+        }
+        return -1;
+    }
+
+    int clients_sent_to = 0;
+
+    // verify that client is still connected before sending msg
+    for(int i=0; i<c[ch].n_clients; i++){
+        if (c[ch].client_sock_fd[i] != 0){// && c[ch].client_state[i] == CLIENT_CONNECTED){
+            struct pollfd pfd;
+            pfd.fd = c[ch].client_sock_fd[i];
+            pfd.events = POLLOUT; // Check writability
+
+            int ret = poll(&pfd, 1, 0); // Non-blocking poll
+            if (ret > 0 && (pfd.revents & POLLHUP)) {
+                // printf("client might have dc'd\n");
+                continue;
+            } else {
+                send_fd(c[ch].client_sock_fd[i], fd);
+                c[ch].ion_pool_ref = ion_pool;
+                clients_sent_to++;
+            }
+        }
+    }
+
+    ion_pool->n_client_references[ion_buf->buffer_id] += clients_sent_to;
+
+    // set the magic number so the user doesn't have to
+    ion_buf->magic_number = MPA_ION_BUFFER_MAGIC_NUMBER;
+
+    return pipe_server_write(ch, (const void*)ion_buf, sizeof(mpa_ion_buf_t));
+}
+#endif
+
+
 int pipe_server_write_string(int ch, const char* string)
 {
     int len = strlen(string);
@@ -1623,6 +1831,18 @@ void pipe_server_close(int ch)
         if(c[ch].data_fd[i] != 0){
             close(c[ch].data_fd[i]);
             c[ch].data_fd[i] = 0;
+        }
+
+        // if ion buffers are enabled, then shutdown and unlink client sockets
+        if((c[ch].flags & SERVER_FLAG_EN_ION_BUF) && 
+            c[ch].client_sock_fd[i] != 0){
+                shutdown(c[ch].client_sock_fd[i], SHUT_RDWR);
+                close(c[ch].client_sock_fd[i]);
+
+                char sock_path[PATH_LEN];
+                sprintf(sock_path, "%s%s", c[ch].client_names[i], ".sock");
+                unlink(sock_path);
+                remove(sock_path);
         }
     }
 
