@@ -31,6 +31,7 @@
 #include <sys/un.h>  // for struct sockaddr_un
 #include <modal_json.h>
 #include <poll.h>
+#include <sys/inotify.h>
 
 #include <modal_pipe_server.h>
 #include <modal_start_stop.h>
@@ -59,6 +60,7 @@ typedef struct server_channel_t{
     int         request_fd;                         ///< one request pipe per channel, store fd here
     int         control_fd;                         ///< one control pipe per channel, store fd here
     pthread_t   request_thread;                     ///< thread ID reading the request pipe
+    pthread_t   monitor_thread;                     ///< thread ID monitoring for disconnected clients
     pthread_t   control_thread;                     ///< thread ID reading the control pipe
     int         control_thread_priority;            ///< 0-99
     int         n_clients;                          ///< number of clients in any state
@@ -116,6 +118,8 @@ static pthread_mutex_t mtx[N_CH];
 // One mutex to protect the claimed field of all channels
 static pthread_mutex_t claim_mtx;
 
+static int _disconnect_client(int ch, int client_id);
+
 static void _safe_unclaim(int ch)
 {
     pthread_mutex_lock(&claim_mtx);
@@ -151,6 +155,7 @@ static void _wipe_channel(int ch)
     c[ch].request_fd = 0;
     c[ch].control_fd = 0;
     c[ch].request_thread = 0;
+    c[ch].monitor_thread = 0;
     c[ch].control_thread = 0;
     c[ch].control_thread_priority = 0;
     c[ch].n_clients = 0;
@@ -212,6 +217,77 @@ static void* _request_listener_func(void* context)
     }
 
     if(en_debug) printf("channel %d request thread closing\n", ch);
+    return NULL;
+}
+
+
+
+static int _disconnect_client_by_name(int ch, char* name)
+{
+    // search for the client
+    for(int i = 0; i < N_CLIENT; ++i){
+
+        // uninitialized slots are fine, shouldn't have a name to check
+        if(c[ch].client_state[i] == CLIENT_UNINITIALIZED) continue;
+        // disconnected slots are fine, the write call may have disconnected them already
+        if(c[ch].client_state[i] == CLIENT_DISCONNECTED) continue;
+
+        // connected clients can be checked by name
+        if(strcmp(c[ch].client_names[i], name) == 0) {
+            pthread_mutex_lock(&c[ch].client_mtx[i]);
+            _disconnect_client(ch, i);
+            pthread_mutex_unlock(&c[ch].client_mtx[i]);
+        }
+    }
+    return 0;
+}
+
+// thread to monitor if clients disconnect. Failed writes to these clients
+// will also trigger a disconnect but this works to prevent orphaned clients
+// when no data is currently being written to the pipe.
+static void* disconnect_monitor_thread_func(void* context)
+{
+    int ch = (long)context;
+
+    int fd = inotify_init1(0);
+    if (fd < 0) {
+        perror("inotify_init1");
+        exit(EXIT_FAILURE);
+    }
+
+    // Watch the file for close events
+    int wd = inotify_add_watch(fd, c[ch].base_dir, IN_CLOSE_NOWRITE);
+    if (wd < 0) {
+        perror("inotify_add_watch");
+        close(fd);
+        return NULL;
+    }
+
+    char buf[4096] __attribute__ ((aligned(__alignof__(struct inotify_event))));
+
+    while (c[ch].running) {
+        int length = read(fd, buf, sizeof(buf));
+        if(length <= 0 && errno != EAGAIN) {
+            // thread has likely got SIGUSR1 and is time to quit
+            break;
+        }
+
+        if(length % sizeof(struct inotify_event)){
+            fprintf(stderr, "ERROR expected inotify read length as multiple of sizeof(struct inotify_event)\n");
+            continue;
+        }
+
+        struct inotify_event* events = (struct inotify_event *)buf;
+        int n = length/sizeof(struct inotify_event);
+        for(int i=0; i<n; i++){
+            if(!events[i].len) continue;
+            if(events[i].mask & IN_ISDIR) continue;
+            _disconnect_client_by_name(ch, events[i].name);
+        }
+    }
+
+    inotify_rm_watch(fd, wd);
+    close(fd);
     return NULL;
 }
 
@@ -545,28 +621,12 @@ int pipe_server_create(int ch, pipe_info_t info, int flags)
         }
     }
 
-    // INFO PIPE IS DEPRECATED NOW, now it's a json
-    // // make the info pipe if enabled
-    // if(flags & SERVER_FLAG_EN_INFO_PIPE){
-    //     // construct the string
-    //     strcpy(c[ch].info_path,dir);
-    //     strcat(c[ch].info_path,"info");
-    //     // make pipe
-    //     if(mkfifo(c[ch].info_path, 0666)){
-    //         // if it already exists then don't worry
-    //         if(errno!=EEXIST){
-    //             perror("Error in pipe_server_create calling mkfifo");
-    //             _wipe_channel(ch);
-    //             pthread_mutex_unlock(&mtx[ch]);
-    //             if(!old_claim) _safe_unclaim(ch);
-    //             return -1;
-    //         }
-    //     }
-    // }
 
-    // flag everything as initialized and start the request thread
+
+    // flag everything as initialized and start the request thread and monitor thread
     c[ch].info = info;
     c[ch].running = 1;
+    pipe_pthread_create(&c[ch].monitor_thread, disconnect_monitor_thread_func, (void*)(long)ch, 0);
     pipe_pthread_create(&c[ch].request_thread, _request_listener_func, (void*)(long)ch, 0);
 
     // optionally start the control thread
@@ -1157,6 +1217,47 @@ int pipe_server_set_disconnect_cb(int ch, server_disconnect_cb* cb, void* contex
 }
 
 
+static int _disconnect_client(int ch, int client_id)
+{
+    // you can print this in the disconnect callback if you want to keep
+    // this message but don't want to enable verbose debug mode.
+    // see modal-hello-server for an example
+    if(en_debug){
+        fprintf(stderr,"Client %s (id %d) disconnected from channel %d\n", \
+                                c[ch].client_names[client_id], client_id, ch);
+    }
+    // flag as disconnected
+    c[ch].client_state[client_id] = CLIENT_DISCONNECTED;
+    // delete the pipe indicating to other clients they can request this name
+    close(c[ch].data_fd[client_id]);
+    c[ch].data_fd[client_id] = 0;
+    remove(c[ch].data_path[client_id]);
+
+    // if ion buffers are enabled, then close and remove the sockets
+    if((c[ch].flags & SERVER_FLAG_EN_ION_BUF) &&
+        c[ch].client_sock_fd[client_id] != 0){
+            shutdown(c[ch].client_sock_fd[client_id], SHUT_RDWR);
+            close(c[ch].client_sock_fd[client_id]);
+            c[ch].client_sock_fd[client_id] = 0;
+
+            char sock_path[PATH_LEN];
+            sprintf(sock_path, "%s%s", c[ch].data_path[client_id], ".sock");
+            unlink(sock_path);
+            remove(sock_path);
+    }
+    // call disconnect cb if user has set one
+    if(c[ch].disconnect_cb_func!=NULL){
+        c[ch].disconnect_cb_func(ch, client_id, c[ch].client_names[client_id], c[ch].disconnect_cb_context);
+    }
+
+    // This client will need new headers if it's recieving encoded video, and this cariable is unused if not so just set it
+    c[ch].accepting_p_frames[client_id] = 0;
+
+    // now the client is flagged as disconnected but we keep their name in
+    // memory as a previously registered client, then we know if they reconnect
+    return 0;
+}
+
 
 // This has no protection for pipe overflow, needs to be wrapped by something that
 // does and also locks the mutex!!!! not a public function, internal only!
@@ -1208,42 +1309,7 @@ static int _pipe_server_write_to_client_nolock(int ch, int client_id, const void
     // since initialization since the client may just still be opening the pipe for read
     int last_state = c[ch].client_state[client_id];
     if(last_state == CLIENT_CONNECTED || last_state == CLIENT_INITIALIZED){
-        // you can print this in the disconnect callback if you want to keep
-        // this message but don't want to enable verbose debug mode.
-        // see modal-hello-server for an example
-        if(en_debug){
-            fprintf(stderr,"Client %s (id %d) disconnected from channel %d\n", \
-                                    c[ch].client_names[client_id], client_id, ch);
-        }
-        // flag as disconnected
-        c[ch].client_state[client_id] = CLIENT_DISCONNECTED;
-        // delete the pipe indicating to other clients they can request this name
-        close(c[ch].data_fd[client_id]);
-        c[ch].data_fd[client_id] = 0;
-        remove(c[ch].data_path[client_id]);
-
-        // if ion buffers are enabled, then close and remove the sockets
-        if((c[ch].flags & SERVER_FLAG_EN_ION_BUF) && 
-            c[ch].client_sock_fd[client_id] != 0){
-                shutdown(c[ch].client_sock_fd[client_id], SHUT_RDWR);
-                close(c[ch].client_sock_fd[client_id]);
-                c[ch].client_sock_fd[client_id] = 0;
-
-                char sock_path[PATH_LEN];
-                sprintf(sock_path, "%s%s", c[ch].data_path[client_id], ".sock");
-                unlink(sock_path);
-                remove(sock_path);
-        }
-        // call disconnect cb if user has set one
-        if(c[ch].disconnect_cb_func!=NULL){
-            c[ch].disconnect_cb_func(ch, client_id, c[ch].client_names[client_id], c[ch].disconnect_cb_context);
-        }
-
-        // This client will need new headers if it's recieving encoded video, and this cariable is unused if not so just set it
-        c[ch].accepting_p_frames[client_id] = 0;
-
-        // now the client is flagged as disconnected but we keep their name in
-        // memory as a previously registered client, then we know if they reconnect
+        _disconnect_client(ch, client_id);
     }
     return -1;
 }
@@ -1791,16 +1857,20 @@ void pipe_server_close(int ch)
 
     // send signal to request thread, this is just to make the blocking read quit
     pthread_kill(c[ch].request_thread, SIGUSR1);
+    pthread_kill(c[ch].monitor_thread, SIGUSR1);
 
     // do a timed join, 1 second timeout
     struct timespec thread_timeout;
     clock_gettime(CLOCK_REALTIME, &thread_timeout);
     thread_timeout.tv_sec += 1;
     errno = pthread_timedjoin_np(c[ch].request_thread, NULL, &thread_timeout);
+    clock_gettime(CLOCK_REALTIME, &thread_timeout);
+    thread_timeout.tv_sec += 1;
+    errno = pthread_timedjoin_np(c[ch].monitor_thread, NULL, &thread_timeout);
 
 
     if(errno==ETIMEDOUT){
-        fprintf(stderr, "WARNING, %s timed out joining request thread\n", __FUNCTION__);
+        fprintf(stderr, "WARNING, %s timed out joining request or monitor threads\n", __FUNCTION__);
     }
 
     // cleanup request thread stuff
