@@ -101,12 +101,6 @@ extern "C" {
  *             Enables extra debug info to be printed for debugging of the pipe
  *             interface.
  *
- *             SERVER_FLAG_EN_INFO_PIPE
- *
- *             Enables an extra "info" pipe where client can read static
- *             information. Set this information string with
- *             pipe_server_set_info_string().
- *
  * @param[in]  ch     channel to init
  * @param[in]  info   information describing the pipe
  * @param[in]  flags  extra feature flags

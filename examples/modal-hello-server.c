@@ -22,13 +22,20 @@
 #include <stdlib.h>
 #include <string.h>
 
+
+#include <unistd.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <errno.h>
+
+
 #include <modal_start_stop.h>
 #include <modal_pipe_server.h>
 
 #define SERVER_NAME	"modal-hello-server"
-#define HELLO_PIPE_NAME	"hello"
-#define HELLO_PIPE_LOCATION (MODAL_PIPE_DEFAULT_BASE_DIR HELLO_PIPE_NAME "/")
-#define CH			0 // arbitrarily use channel 0 for our one pipe
+#define PIPE_NAME	"hello"
+#define PIPE_LOCATION (MODAL_PIPE_DEFAULT_BASE_DIR PIPE_NAME "/")
+#define SERVER_CH			0 // arbitrarily use channel 0 for our one pipe
 
 // vars
 static int en_debug;
@@ -56,20 +63,21 @@ echo -n test > /run/mpa/hello/control\n\
 }
 
 
+// handles data being send back from client to server (us)
 static void control_pipe_handler(int ch, char* string, int bytes, __attribute__((unused)) void* context)
 {
 	printf("received command on channel %d bytes: %d string: \"%s\"\n", ch, bytes, string);
 	return;
 }
 
-
+// print when a new client connects
 static void connect_handler(int ch, int client_id, char* client_name, __attribute__((unused)) void* context)
 {
 	printf("client \"%s\" connected to channel %d  with client id %d\n", client_name, ch, client_id);
 	return;
 }
 
-
+// print when a client disconnects
 static void disconnect_handler(int ch, int client_id, char* name, __attribute__((unused)) void* context)
 {
 	printf("client \"%s\" with id %d has disconnected from channel %d\n", name, client_id, ch);
@@ -132,6 +140,7 @@ int main(int argc, char* argv[])
 	// check for options
 	if(_parse_opts(argc, argv)) return -1;
 
+
 ////////////////////////////////////////////////////////////////////////////////
 // gracefully handle an existing instance of the process and associated PID file
 ////////////////////////////////////////////////////////////////////////////////
@@ -149,6 +158,13 @@ int main(int argc, char* argv[])
 		return -1;
 	}
 
+	// make PID file to indicate the project is running
+	// due to the check made on the call to rc_kill_existing_process() above
+	// we can be fairly confident there is no PID file already and we can
+	// make our own safely.
+	make_pid_file(SERVER_NAME);
+
+
 ////////////////////////////////////////////////////////////////////////////////
 // set up the pipe
 ////////////////////////////////////////////////////////////////////////////////
@@ -158,57 +174,58 @@ int main(int argc, char* argv[])
 	if(en_debug) flags|=SERVER_FLAG_EN_DEBUG_PRINTS;
 
 	// configure optional callbacks
-	pipe_server_set_control_cb(CH, &control_pipe_handler, NULL);
-	pipe_server_set_connect_cb(CH, &connect_handler, NULL);
-	pipe_server_set_disconnect_cb(CH, &disconnect_handler, NULL);
+	pipe_server_set_control_cb(SERVER_CH, &control_pipe_handler, NULL);
+	pipe_server_set_connect_cb(SERVER_CH, &connect_handler, NULL);
+	pipe_server_set_disconnect_cb(SERVER_CH, &disconnect_handler, NULL);
 
 	// create the pipe
 	pipe_info_t info = { \
-		.name        = HELLO_PIPE_NAME,\
-		.location    = HELLO_PIPE_LOCATION ,\
+		.name        = PIPE_NAME,\
+		.location    = PIPE_LOCATION ,\
 		.type        = "text",\
 		.server_name = SERVER_NAME,\
 		.size_bytes  = MODAL_PIPE_DEFAULT_PIPE_SIZE};
 
-	if(pipe_server_create(CH, info, flags)) return -1;
+	if(pipe_server_create(SERVER_CH, info, flags)){
+		remove_pid_file(SERVER_NAME);
+		return -1;
+	}
 
-	// add in an optional field to the info JSON file
-	cJSON* info_json = pipe_server_get_info_json_ptr(CH);
+	// add in an optional field to the info JSON file after creating the pipe
+	cJSON* info_json = pipe_server_get_info_json_ptr(SERVER_CH);
 	cJSON_AddStringToObject(info_json, "description", "Test pipe sends hello text messages");
-	pipe_server_update_info(CH);
+	pipe_server_update_info(SERVER_CH);
 
-	// make PID file to indicate your project is running
-	// due to the check made on the call to rc_kill_existing_process() above
-	// we can be fairly confident there is no PID file already and we can
-	// make our own safely.
-	make_pid_file(SERVER_NAME);
 
 ////////////////////////////////////////////////////////////////////////////////
-// all threads started, wait for signal handler to stop it
+// all threads started, go into main loop and wait for signal handler to stop it
 ////////////////////////////////////////////////////////////////////////////////
 
-	main_running=1; // this is an extern variable in start_stop.c
-	char str[32];
-	char len;
-	int i = 0;
+	int i = 0; // counter for string to send to clients
 
 	printf("Init complete, entering main loop\n");
+	main_running = 1; // this is an extern variable in start_stop.c
+
 	while(main_running){
-
 		// make new string to send
-		len = sprintf(str,"hello%d", i);
-		i++;
+		char str[32];
+		char len = snprintf(str,sizeof(str),"hello%d", i);
 
-		// send to first channel
-		if(en_debug){
-			int n = pipe_server_get_num_clients(0);
-			printf("sending \"%s\" to %d connected clients\n", str, n);
-		}
-		pipe_server_write(0, str, len+1);
+		// reset counter if we went too long
+		i++;
+		if(len >= sizeof(str)) i=0;
+
+		// not needed to check number of clients, but often useful
+		int n = pipe_server_get_num_clients(SERVER_CH);
+
+		// publish!
+		printf("sending \"%s\" to %d connected clients\n", str, n);
+		pipe_server_write(SERVER_CH, str, len+1);
 
 		// rough publish rate
 		usleep(1000000/frequency_hz);
 	}
+
 
 ////////////////////////////////////////////////////////////////////////////////
 // Stop all the threads and do cleanup HERE
