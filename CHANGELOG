@@ -1,3 +1,5 @@
+2.13.2
+    * servers now detect when clients disconnect without having received data or when they crash
 2.13.1
     * move to cross4
 2.13.0

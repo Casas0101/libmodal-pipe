@@ -24,13 +24,13 @@
 
 // this is the directory used by the voxl-hello-server for named pipes
 #define PIPE_NAME	"hello"
+#define CLIENT_CH	0
 
 // you may need a larger buffer for your application!
 #define PIPE_READ_BUF_SIZE	1024
 #define CLIENT_NAME	"modal-hello-client"
 
 static int en_debug;
-static int en_auto_reconnect = 0;	// set with --auto-reconnect arg
 
 
 static void _print_usage(void)
@@ -40,13 +40,11 @@ This is a test of libmodal_pipe. It connects to the pipe dir /run/mpa/hello/\n\
 created by modal-hello-server.\n\
 \n\
 Run this in debug mode to enable debug prints in the libmodal_pipe client code.\n\
-You can also try the auto-reconnect mode which is useful for some projects but\n\
-not all. This is a good example of using the simple helper feature.\n\
+This is a good example of using the simple helper feature.\n\
 \n\
 See the voxl-inspect-* examples in the voxl-mpa-tools repository for examples on\n\
 reading other sorts of MPA data such as camera and IMU data\n\
 \n\
--a, --auto-reconnect        enable auto-reconnect mode\n\
 -d, --debug                 print debug info\n\
 -h, --help                  print this help message\n\
 \n");
@@ -100,23 +98,19 @@ static int _parse_opts(int argc, char* argv[])
 {
 	static struct option long_options[] =
 	{
-		{"auto-reconnect",	no_argument,		0,	'a'},
 		{"debug",			no_argument,		0,	'd'},
 		{"help",			no_argument,		0,	'h'},
 		{0, 0, 0, 0}
 	};
 	while(1){
 		int option_index = 0;
-		int c = getopt_long(argc, argv, "adh", long_options, &option_index);
+		int c = getopt_long(argc, argv, "dh", long_options, &option_index);
 		if(c == -1) break; // Detect the end of the options.
 		switch(c){
 		case 0:
 			// for long args without short equivalent that just set a flag
 			// nothing left to do so just break.
 			if (long_options[option_index].flag != 0) break;
-			break;
-		case 'a':
-			en_auto_reconnect = 1;
 			break;
 		case 'd':
 			en_debug = 1;
@@ -150,45 +144,27 @@ int main(int argc, char* argv[])
 	int flags 						= CLIENT_FLAG_EN_SIMPLE_HELPER;
 	if(en_debug)			flags  |= CLIENT_FLAG_EN_DEBUG_PRINTS;
 
-	// enable auto reconnect flag if requested
-	if(!en_auto_reconnect){
-		flags  |= CLIENT_FLAG_DISABLE_AUTO_RECONNECT;
-	}
-	else{
-		// in auto-reconnect mode, tell the user we are waiting
-		printf("waiting for server\n");
-	}
+	printf("waiting for modal-hello-server\n");
 
 	// assign callabcks for data, connection, and disconnect. the "NULL" arg
 	// here can be an optional void* context pointer passed back to the callbacks
-	pipe_client_set_simple_helper_cb(0, _simple_cb, NULL);
-	pipe_client_set_connect_cb(0, _connect_cb, NULL);
-	pipe_client_set_disconnect_cb(0, _disconnect_cb, NULL);
+	pipe_client_set_simple_helper_cb(	CLIENT_CH,	_simple_cb,		NULL);
+	pipe_client_set_connect_cb(			CLIENT_CH,	_connect_cb,	NULL);
+	pipe_client_set_disconnect_cb(		CLIENT_CH,	_disconnect_cb,	NULL);
 
-
-	while(main_running){
-
-
-		static int i=0;
-		printf("i==%d\n", i++);
 	// init connection to server. In auto-reconnect mode this will "succeed"
 	// even if the server is offline, but it will connect later on automatically
-	ret = pipe_client_open(i, PIPE_NAME, CLIENT_NAME, flags, PIPE_READ_BUF_SIZE);
+	ret = pipe_client_open(CLIENT_CH, PIPE_NAME, CLIENT_NAME, flags, PIPE_READ_BUF_SIZE);
 
 	// check for success
 	if(ret){
 		fprintf(stderr, "ERROR opening channel:\n");
 		pipe_print_error(ret);
-		if(ret==PIPE_ERROR_SERVER_NOT_AVAILABLE){
-			fprintf(stderr, "make sure to start modal-hello-server first!\n");
-		}
 		return -1;
 	}
 
 	// keep going until signal handler sets the main_running flag to 0
-
-		usleep(500000);
-	}
+	while(main_running) usleep(500000);
 
 	// all done, signal pipe read threads to stop
 	printf("closing\n");

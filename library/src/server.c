@@ -194,6 +194,7 @@ static void* _request_listener_func(void* context)
     sigaction(SIGUSR1, &sigusr_action, 0);
 
     while(c[ch].running){
+        errno = 0;
         bytes_read = read(c[ch].request_fd, buf, sizeof(buf));
         if(bytes_read>0){
             // successful read, make a new data pipe
@@ -221,7 +222,9 @@ static void* _request_listener_func(void* context)
 }
 
 
-
+// This is only called by the disconnect monitor thread. If inotify tells us
+// that a client has disconnected and closed its pipe either intentionally
+// or by crashing,
 static int _disconnect_client_by_name(int ch, char* name)
 {
     // search for the client
@@ -249,45 +252,58 @@ static void* disconnect_monitor_thread_func(void* context)
 {
     int ch = (long)context;
 
-    int fd = inotify_init1(0);
-    if (fd < 0) {
-        perror("inotify_init1");
+    // blocking inotify handle
+    int fd = inotify_init();
+    if(fd < 0){
+        perror("inotify_init");
         exit(EXIT_FAILURE);
     }
 
-    // Watch the file for close events
+    // Watch the file for close events.Clients open pipes read-only so we only
+    // need to watch for close events on files not open for writing
     int wd = inotify_add_watch(fd, c[ch].base_dir, IN_CLOSE_NOWRITE);
-    if (wd < 0) {
+    if(wd < 0){
         perror("inotify_add_watch");
         close(fd);
         return NULL;
     }
 
+    // if a client has a lot of pipes open we are going to get a slew of inotify
+    // events all in one read so allocate a decent buffer to capture them all.
     char buf[4096] __attribute__ ((aligned(__alignof__(struct inotify_event))));
 
-    while (c[ch].running) {
+    // keep servicing the inotify fd  until we quit. Blocking read() call will
+    // return on SIGUSR1 when our process quits
+    while (c[ch].running){
+        // sit here on blocking read most of the time
+        errno = 0;
         int length = read(fd, buf, sizeof(buf));
-        if(length <= 0 && errno != EAGAIN) {
-            // thread has likely got SIGUSR1 and is time to quit
-            break;
-        }
 
+        // thread has likely got SIGUSR1 and is time to quit
+        if(length <= 0 && errno != EAGAIN) break;
+
+        // haven't seen this happen but seems like a safe check
         if(length % sizeof(struct inotify_event)){
             fprintf(stderr, "ERROR expected inotify read length as multiple of sizeof(struct inotify_event)\n");
             continue;
         }
 
-        struct inotify_event* events = (struct inotify_event *)buf;
+        struct inotify_event* events = (struct inotify_event*)buf;
         int n = length/sizeof(struct inotify_event);
         for(int i=0; i<n; i++){
             if(!events[i].len) continue;
             if(events[i].mask & IN_ISDIR) continue;
+            if(en_debug){
+                printf("disconnecting client %s due to file closure\n", events[i].name);
+            }
             _disconnect_client_by_name(ch, events[i].name);
         }
     }
 
     inotify_rm_watch(fd, wd);
     close(fd);
+    if(en_debug) printf("channel %d disconnect monitor thread closing\n", ch);
+
     return NULL;
 }
 
@@ -321,6 +337,7 @@ static void* _control_listener_func(void* context)
             break;
         }
 
+        errno = 0;
         bytes_read = read(c[ch].control_fd, buf, buflen);
         buf[bytes_read] = 0;
 
@@ -331,7 +348,7 @@ static void* _control_listener_func(void* context)
 
         if(bytes_read<=0){
             if(en_debug){
-                printf("read returned %d, errno: %d, server likely disconnected\n", bytes_read, errno);
+                printf("control pipe read returned %d\n", bytes_read);
                 perror("errno=");
             }
             if(errno==EINTR) break; // caught the interrupt signal (ctrl-c), exit loop
@@ -557,6 +574,7 @@ int pipe_server_create(int ch, pipe_info_t info, int flags)
     }
 
     // make the request pipe
+    errno = 0;
     if(mkfifo(c[ch].request_path, 0666)){
         if(errno!=EEXIST){
             perror("Error in pipe_server_create calling mkfifo");
@@ -583,6 +601,7 @@ int pipe_server_create(int ch, pipe_info_t info, int flags)
         strcpy(c[ch].control_path,dir);
         strcat(c[ch].control_path,"control");
         // make pipe
+        errno = 0;
         if(mkfifo(c[ch].control_path, 0666)){
             // if it already exists then don't worry
             if(errno!=EEXIST){
@@ -777,6 +796,7 @@ int pipe_server_add_client(int ch, const char* name)
 
     // make the new pipe in the file system
     if(en_debug) printf("making new fifo %s\n", full_path);
+    errno = 0;
     if(mkfifo(full_path, 0666)){
         if(errno!=EEXIST){
             perror("ERROR in pipe_server_add_client calling mkfifo:");
@@ -1275,6 +1295,7 @@ static int _pipe_server_write_to_client_nolock(int ch, int client_id, const void
     }
 
     // try a write!
+    errno = 0;
     int result = write(c[ch].data_fd[client_id], data, bytes);
 
     // optional debug prints
@@ -1309,6 +1330,9 @@ static int _pipe_server_write_to_client_nolock(int ch, int client_id, const void
     // since initialization since the client may just still be opening the pipe for read
     int last_state = c[ch].client_state[client_id];
     if(last_state == CLIENT_CONNECTED || last_state == CLIENT_INITIALIZED){
+        if(en_debug){
+            printf("disconnecting client %s due to bad write\n", c[ch].client_names[client_id]);
+        }
         _disconnect_client(ch, client_id);
     }
     return -1;
@@ -1699,6 +1723,8 @@ int pipe_server_write_ion_buffer(int ch, mpa_ion_buf_pool_t* ion_pool, mpa_ion_b
         fprintf(stderr, "ERROR in %s, received invalid file descriptor: %d\n", __FUNCTION__, fd);
         return -1;
     }
+
+    errno = 0;
     if (fcntl(fd, F_GETFD) == -1) {
         if (errno == EBADF) {
             fprintf(stderr, "ERROR in %s, %d is not valid (closed or uninitialized)\n", __FUNCTION__, fd);
@@ -1863,14 +1889,16 @@ void pipe_server_close(int ch)
     struct timespec thread_timeout;
     clock_gettime(CLOCK_REALTIME, &thread_timeout);
     thread_timeout.tv_sec += 1;
-    errno = pthread_timedjoin_np(c[ch].request_thread, NULL, &thread_timeout);
+    int ret = pthread_timedjoin_np(c[ch].request_thread, NULL, &thread_timeout);
+    if(ret==ETIMEDOUT){
+        fprintf(stderr, "WARNING, %s timed out joining request thread\n", __FUNCTION__);
+    }
+
     clock_gettime(CLOCK_REALTIME, &thread_timeout);
     thread_timeout.tv_sec += 1;
-    errno = pthread_timedjoin_np(c[ch].monitor_thread, NULL, &thread_timeout);
-
-
-    if(errno==ETIMEDOUT){
-        fprintf(stderr, "WARNING, %s timed out joining request or monitor threads\n", __FUNCTION__);
+    ret = pthread_timedjoin_np(c[ch].monitor_thread, NULL, &thread_timeout);
+    if(ret==ETIMEDOUT){
+        fprintf(stderr, "WARNING, %s timed out joining disconnect monitor thread\n", __FUNCTION__);
     }
 
     // cleanup request thread stuff
@@ -1885,9 +1913,8 @@ void pipe_server_close(int ch)
         // do a timed join, 1 second timeout
         clock_gettime(CLOCK_REALTIME, &thread_timeout);
         thread_timeout.tv_sec += 1;
-        errno = pthread_timedjoin_np(c[ch].control_thread, NULL, &thread_timeout);
-
-        if(errno==ETIMEDOUT){
+        ret = pthread_timedjoin_np(c[ch].control_thread, NULL, &thread_timeout);
+        if(ret==ETIMEDOUT){
             fprintf(stderr, "WARNING, %s timed out joining request thread\n", __FUNCTION__);
         }
 
