@@ -1,3 +1,5 @@
+2.13.2
+    * Reset accepting p frames flag for all clients on encoded streams when receiving a new stream header
 2.13.1
     * move to cross4
 2.13.0

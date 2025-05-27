@@ -1,5 +1,5 @@
 Package: libmodal-pipe
-Version: 2.13.1
+Version: 2.13.2
 Section: base
 Priority: optional
 Architecture: arm64

@@ -1464,6 +1464,9 @@ int pipe_server_write_camera_frame(int ch, camera_image_metadata_t meta, const v
             c[ch].encode_header = realloc(c[ch].encode_header, meta.size_bytes);
             memcpy(c[ch].encode_header, data, meta.size_bytes);
             c[ch].encode_header_meta = meta;
+            for(int i=0; i<c[ch].n_clients; i++){
+                c[ch].accepting_p_frames[i] = 0;
+            }
         }
 
         // p frames can only be written to clients that already have a header and I frame
