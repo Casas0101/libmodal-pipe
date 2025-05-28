@@ -703,7 +703,6 @@ int pipe_server_update_info(int ch)
         fprintf(stderr, "ERROR in %s, channel %d not initialized yet\n", __FUNCTION__, ch);
         return -1;
     }
-    printf("UPDATING INFO\n");
     if(json_write_to_file(c[ch].info_path, c[ch].info_json)){
         fprintf(stderr,"ERROR in %s, failed to write info json file\n", __FUNCTION__);
         return -1;
