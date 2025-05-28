@@ -101,10 +101,9 @@ case "$1" in
 		cd ../
 		mkdir -p build64
 		cd build64
-		# ion buffer stuff disabled on qrb5165-2 until it can be tested
 		cmake -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN_QRB5165_2_64} \
 				-DPLATFORM=QRB5165_2\
-				-DEN_ION_BUF=OFF \
+				-DEN_ION_BUF=ON \
 				-DBUILD_PYMPA=ON \
 				-DENABLE_MAVLINK_SUPPORT=ON \
 				-DBUILD_EXAMPLES=ON ../
