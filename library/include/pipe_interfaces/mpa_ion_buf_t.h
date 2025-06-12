@@ -57,10 +57,10 @@ extern "C"
               reserved4(0) {}
 #endif
 
-    } __attribute__((packed)) mpa_ion_buf_t;
-#endif
+} __attribute__((packed)) mpa_ion_buf_t;
+
 #ifdef __cplusplus
 }
 #endif
 
-#endif
+#endif // MPA_ION_BUF_T_H
