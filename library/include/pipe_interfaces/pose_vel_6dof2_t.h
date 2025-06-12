@@ -24,17 +24,40 @@ extern "C"
 #define POSE_VEL_6DOF2_MAGIC_NUMBER (0x564F584C)
 
     /**
+     * Enum defining the different frame relationships
+     */
+    typedef enum frame_type_e
+    {
+        BODY_TO_WORLD = 0,   ///< Body frame with respect to global frame
+        VIO_TO_WORLD = 1,    ///< VIO frame with respect to global frame
+        CAMERA_TO_WORLD = 2, ///< Camera frame with respect to global frame
+        IMU_TO_WORLD = 3,    ///< IMU frame with respect to global frame
+        VIO_TO_IMU = 4,      ///< VIO frame with respect to IMU frame
+        VIO_TO_CAM = 5,      ///< VIO frame with respect to camera frame
+        VIO_TO_BODY = 6,     ///< VIO frame with respect to body frame
+        CAMERA_TO_BODY = 7,  ///< Camera frame with respect to body frame
+        CAMERA_TO_IMU = 8,   ///< Camera frame with respect to IMU frame
+        /**
+         * Custom frame relationship, this is used when the frame relationship
+         * is not one of the predefined ones above. The user should define
+         * what this means in their application.
+         */
+        CUSTOM = 9 ///< User-defined frame relationship
+    } frame_type_t;
+
+    /**
      * Position and velocity in 6DOF, this is basically a stripped down VIO packet.
      *
      * This is how voxl-vision-px4 publishes the position and velocity of the drone
      * body in both local and fixed frame.
      *
-     * Packet is 84 bytes long.
+     * Packet is 88 bytes long.
      */
     typedef struct pose_vel_6dof2_t
     {
         uint32_t magic_number;         ///< Unique 32-bit number used to signal the beginning of a packet while parsing a data stream.
         int64_t timestamp_ns;          ///< Timestamp in clock_monotonic system time of the provided pose.
+        uint32_t frame_type;           ///< Frame type of the pose, see frame_type_t enum for details.
         float T_child_wrt_parent[3];   ///< Translation of the body with respect to parent frame in meters.
         float R_child_to_parent[3][3]; ///< Rotation matrix from body to parent frame.
         float v_child_wrt_parent[3];   ///< Velocity of the body with respect to the parent frame.
