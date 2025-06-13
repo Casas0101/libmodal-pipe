@@ -16,55 +16,70 @@
 
 #include <stdio.h>
 #include <string.h>
+
+
 #ifdef ENABLE_MAVLINK_SUPPORT // mavlink is optional, most clients won't use it
 // include mavlink BEFORE interfaces so we get the mavlink helper included
 #include <c_library_v2/common/mavlink.h>
 #endif // ENABLE_MAVLINK_SUPPORT
+
 #include <modal_pipe_interfaces.h>
 #include <modal_pipe_deprecated.h>
 
-
-tag_detection_t* pipe_validate_tag_detection_t(char* data, int bytes, int* n_packets)
-{
-    // cast raw data from buffer to an vio_data_t array so we can read data
-    // without memcpy. Also write out packets read as 0 until we validate data.
-    tag_detection_t* new_ptr = (tag_detection_t*) data;
-    *n_packets = 0;
-
-    // basic sanity checks
-    if(bytes<0){
-        fprintf(stderr, "ERROR validating tag detection received through pipe: number of bytes = %d\n", bytes);
-        return NULL;
-    }
-    if(data==NULL){
-        fprintf(stderr, "ERROR validating tag detection received through pipe: got NULL data pointer\n");
-        return NULL;
-    }
-    if(bytes%sizeof(tag_detection_t)){
-        fprintf(stderr, "ERROR validating tag detection received through pipe: read partial packet\n");
-        fprintf(stderr, "read %d bytes, but it should be a multiple of %zu\n", bytes, sizeof(tag_detection_t));
-        return NULL;
-    }
-
-    // calculate number of packets locally until we validate each packet
-    int n_packets_tmp = bytes/sizeof(tag_detection_t);
-
-    // check if any packets failed the magic number check
-    int i, n_failed = 0;
-    for(i=0;i<n_packets_tmp;i++){
-        if(new_ptr[i].magic_number != TAG_DETECTION_MAGIC_NUMBER) n_failed++;
-    }
-    if(n_failed>0){
-        fprintf(stderr, "ERROR validating tag detection received through pipe: %d of %d packets failed\n", n_failed, n_packets_tmp);
-        return NULL;
-    }
-
-    // if we get here, all good. Write out the number of packets read and return
-    // the new cast pointer. It's the same pointer the user provided but cast to
-    // the right type for simplicity and easy of use.
-    *n_packets = n_packets_tmp;
-    return new_ptr;
+// most of these validators are about the same, clean this up with a macro
+#define DEFINE_PIPE_VALIDATOR(FUNC_NAME, TYPE, MAGIC_CONST)                  \
+TYPE* FUNC_NAME(char* data, int bytes, int* n_packets)                              \
+{                                                                                   \
+    TYPE* new_ptr = (TYPE*) data;                                                   \
+    *n_packets = 0;                                                                 \
+                                                                                    \
+    if (bytes < 0) {                                                                 \
+        fprintf(stderr, "ERROR validating %s data: number of bytes = %d\n", #TYPE, bytes); \
+        return NULL;                                                                \
+    }                                                                               \
+    if (data == NULL) {                                                             \
+        fprintf(stderr, "ERROR validating %s data: got NULL data pointer\n", #TYPE); \
+        return NULL;                                                                \
+    }                                                                               \
+    if (bytes % sizeof(TYPE)) {                                                     \
+        fprintf(stderr, "ERROR validating %s data: read partial packet\n", #TYPE);  \
+        fprintf(stderr, "read %d bytes, but it should be a multiple of %zu\n",      \
+                bytes, sizeof(TYPE));                                               \
+        return NULL;                                                                \
+    }                                                                               \
+                                                                                    \
+    int n_packets_tmp = bytes / sizeof(TYPE);                                       \
+    int i, n_failed = 0;                                                            \
+    for (i = 0; i < n_packets_tmp; i++) {                                           \
+        if (new_ptr[i].magic_number != MAGIC_CONST) n_failed++;                    \
+    }                                                                               \
+    if (n_failed > 0) {                                                             \
+        fprintf(stderr, "ERROR validating %s data: %d of %d packets failed\n",      \
+                #TYPE, n_failed, n_packets_tmp);                                    \
+        return NULL;                                                                \
+    }                                                                               \
+                                                                                    \
+    *n_packets = n_packets_tmp;                                                     \
+    return new_ptr;                                                                 \
 }
+
+
+
+
+DEFINE_PIPE_VALIDATOR(pipe_validate_tag_detection_t, tag_detection_t, TAG_DETECTION_MAGIC_NUMBER)
+DEFINE_PIPE_VALIDATOR(pipe_validate_tof2_data_t, tof2_data_t, TOF2_MAGIC_NUMBER)
+
+// DEPRECATED
+DEFINE_PIPE_VALIDATOR(pipe_validate_tof_data_t, tof_data_t, TOF_MAGIC_NUMBER)
+
+
+DEFINE_PIPE_VALIDATOR(pipe_validate_imu_data_t, imu_data_t, IMU_MAGIC_NUMBER)
+DEFINE_PIPE_VALIDATOR(pipe_validate_pose_4dof_t, pose_4dof_t, POSE_4DOF_MAGIC_NUMBER)
+DEFINE_PIPE_VALIDATOR(pipe_validate_pose_vel_6dof_t, pose_vel_6dof_t, POSE_VEL_6DOF_MAGIC_NUMBER)
+DEFINE_PIPE_VALIDATOR(pipe_validate_pose_vel_6dof2_t, pose_vel_6dof2_t, POSE_VEL_6DOF2_MAGIC_NUMBER)
+DEFINE_PIPE_VALIDATOR(pipe_validate_vio_data_t, vio_data_t, VIO_MAGIC_NUMBER)
+DEFINE_PIPE_VALIDATOR(pipe_validate_vfc_data_t, vfc_data_t, VFC_MAGIC_NUMBER)
+
 
 
 const char* pipe_tag_location_type_to_string(int i)
@@ -128,143 +143,6 @@ const char* pipe_image_format_to_string(int i)
 }
 
 
-// NOTE this replaces the deprecated pipe_validate_tof_data_t() function
-tof2_data_t* pipe_validate_tof2_data_t(char* data, int bytes, int* n_packets)
-{
-    // cast raw data from buffer to an tof2_data_t array so we can read data
-    // without memcpy. Also write out packets read as 0 until we validate data.
-    tof2_data_t* new_ptr = (tof2_data_t*) data;
-    *n_packets = 0;
-
-    // basic sanity checks
-    if(bytes<0){
-        fprintf(stderr, "ERROR validating TOF2 data received through pipe: number of bytes = %d\n", bytes);
-        return NULL;
-    }
-    if(data==NULL){
-        fprintf(stderr, "ERROR validating TOF2 data received through pipe: got NULL data pointer\n");
-        return NULL;
-    }
-    if(bytes%sizeof(tof2_data_t)){
-        fprintf(stderr, "ERROR validating TOF2 data received through pipe: read partial packet\n");
-        fprintf(stderr, "read %d bytes, but it should be a multiple of %zu\n", bytes, sizeof(tof2_data_t));
-        fprintf(stderr, "make sure you are using a recent voxl-camera-server that publishes a tof2_data_t type\n");
-        fprintf(stderr, "it's likely you are using an old voxl-camera-server\n");
-        return NULL;
-    }
-
-    // calculate number of packets locally until we validate each packet
-    int n_packets_tmp = bytes/sizeof(tof2_data_t);
-
-    // check if any packets failed the magic number check
-    int i, n_failed = 0;
-    for(i=0;i<n_packets_tmp;i++){
-        if(new_ptr[i].magic_number != TOF2_MAGIC_NUMBER) n_failed++;
-    }
-    if(n_failed>0){
-        fprintf(stderr, "ERROR validating TOF data received through pipe: %d of %d packets failed\n", n_failed, n_packets_tmp);
-        fprintf(stderr, "make sure you are using a recent voxl-camera-server that publishes a tof2_data_t type\n");
-        fprintf(stderr, "it's likely you are using an old voxl-camera-server\n");
-        return NULL;
-    }
-
-    // if we get here, all good. Write out the number of packets read and return
-    // the new cast pointer. It's the same pointer the user provided but cast to
-    // the right type for simplicity and easy of use.
-    *n_packets = n_packets_tmp;
-    return new_ptr;
-}
-
-
-// DEPRECATED PLEASE USE tof2_data_t instead!!!
-tof_data_t* pipe_validate_tof_data_t(char* data, int bytes, int* n_packets)
-{
-    // cast raw data from buffer to an tof_data_t array so we can read data
-    // without memcpy. Also write out packets read as 0 until we validate data.
-    tof_data_t* new_ptr = (tof_data_t*) data;
-    *n_packets = 0;
-
-    // basic sanity checks
-    if(bytes<0){
-        fprintf(stderr, "ERROR validating TOF data received through pipe: number of bytes = %d\n", bytes);
-        return NULL;
-    }
-    if(data==NULL){
-        fprintf(stderr, "ERROR validating TOF data received through pipe: got NULL data pointer\n");
-        return NULL;
-    }
-    if(bytes%sizeof(tof_data_t)){
-        fprintf(stderr, "ERROR validating TOF data received through pipe: read partial packet\n");
-        fprintf(stderr, "read %d bytes, but it should be a multiple of %zu\n", bytes, sizeof(tof_data_t));
-        fprintf(stderr, "voxl-camera-server migrated to the tof2_data_t type, you likely need to update\n");
-        fprintf(stderr, "this client to use the new tof2_data_t type\n");
-        return NULL;
-    }
-
-    // calculate number of packets locally until we validate each packet
-    int n_packets_tmp = bytes/sizeof(tof_data_t);
-
-    // check if any packets failed the magic number check
-    int i, n_failed = 0;
-    for(i=0;i<n_packets_tmp;i++){
-        if(new_ptr[i].magic_number != TOF_MAGIC_NUMBER) n_failed++;
-    }
-    if(n_failed>0){
-        fprintf(stderr, "ERROR validating TOF data received through pipe: %d of %d packets failed\n", n_failed, n_packets_tmp);
-        fprintf(stderr, "voxl-camera-server migrated to the tof2_data_t type, you likely need to update\n");
-        fprintf(stderr, "this client to use the new tof2_data_t type\n");
-        return NULL;
-    }
-
-    // if we get here, all good. Write out the number of packets read and return
-    // the new cast pointer. It's the same pointer the user provided but cast to
-    // the right type for simplicity and easy of use.
-    *n_packets = n_packets_tmp;
-    return new_ptr;
-}
-
-
-imu_data_t* pipe_validate_imu_data_t(char* data, int bytes, int* n_packets)
-{
-    // cast raw data from buffer to an imu_data_t array so we can read data
-    // without memcpy. Also write out packets read as 0 until we validate data.
-    imu_data_t* new_ptr = (imu_data_t*) data;
-    *n_packets = 0;
-
-    // basic sanity checks
-    if(bytes<0){
-        fprintf(stderr, "ERROR validating IMU data received through pipe: number of bytes = %d\n", bytes);
-        return NULL;
-    }
-    if(data==NULL){
-        fprintf(stderr, "ERROR validating IMU data received through pipe: got NULL data pointer\n");
-        return NULL;
-    }
-    if(bytes%sizeof(imu_data_t)){
-        fprintf(stderr, "ERROR validating IMU data received through pipe: read partial packet\n");
-        fprintf(stderr, "read %d bytes, but it should be a multiple of %zu\n", bytes, sizeof(imu_data_t));
-        return NULL;
-    }
-
-    // calculate number of packets locally until we validate each packet
-    int n_packets_tmp = bytes/sizeof(imu_data_t);
-
-    // check if any packets failed the magic number check
-    int i, n_failed = 0;
-    for(i=0;i<n_packets_tmp;i++){
-        if(new_ptr[i].magic_number != IMU_MAGIC_NUMBER) n_failed++;
-    }
-    if(n_failed>0){
-        fprintf(stderr, "ERROR validating IMU data received through pipe: %d of %d packets failed\n", n_failed, n_packets_tmp);
-        return NULL;
-    }
-
-    // if we get here, all good. Write out the number of packets read and return
-    // the new cast pointer. It's the same pointer the user provided but cast to
-    // the right type for simplicity and easy of use.
-    *n_packets = n_packets_tmp;
-    return new_ptr;
-}
 
 const char* pipe_point_cloud_format_to_string(int i)
 {
@@ -363,133 +241,7 @@ mavlink_message_t* pipe_validate_mavlink_message_t(char* data, int bytes, int* n
 }
 #endif // ENABLE_MAVLINK_SUPPORT
 
-pose_4dof_t* pipe_validate_pose_4dof_t(char* data, int bytes, int* n_packets)
-{
-    // cast raw data from buffer to an vio_data_t array so we can read data
-    // without memcpy. Also write out packets read as 0 until we validate data.
-    pose_4dof_t* new_ptr = (pose_4dof_t*) data;
-    *n_packets = 0;
 
-    // basic sanity checks
-    if(bytes<0){
-        fprintf(stderr, "ERROR validating pose_4dof data received through pipe: number of bytes = %d\n", bytes);
-        return NULL;
-    }
-    if(data==NULL){
-        fprintf(stderr, "ERROR validating pose_4dof data received through pipe: got NULL data pointer\n");
-        return NULL;
-    }
-    if(bytes%sizeof(pose_4dof_t)){
-        fprintf(stderr, "ERROR validating pose_4dof data received through pipe: read partial packet\n");
-        fprintf(stderr, "read %d bytes, but it should be a multiple of %zu\n", bytes, sizeof(pose_4dof_t));
-        return NULL;
-    }
-
-    // calculate number of packets locally until we validate each packet
-    int n_packets_tmp = bytes/sizeof(pose_4dof_t);
-
-    // check if any packets failed the magic number check
-    int i, n_failed = 0;
-    for(i=0;i<n_packets_tmp;i++){
-        if(new_ptr[i].magic_number != POSE_4DOF_MAGIC_NUMBER) n_failed++;
-    }
-    if(n_failed>0){
-        fprintf(stderr, "ERROR validating pose_4dof data received through pipe: %d of %d packets failed\n", n_failed, n_packets_tmp);
-        return NULL;
-    }
-
-    // if we get here, all good. Write out the number of packets read and return
-    // the new cast pointer. It's the same pointer the user provided but cast to
-    // the right type for simplicity and easy of use.
-    *n_packets = n_packets_tmp;
-    return new_ptr;
-}
-
-
-pose_vel_6dof_t* pipe_validate_pose_vel_6dof_t(char* data, int bytes, int* n_packets)
-{
-    // cast raw data from buffer to an vio_data_t array so we can read data
-    // without memcpy. Also write out packets read as 0 until we validate data.
-    pose_vel_6dof_t* new_ptr = (pose_vel_6dof_t*) data;
-    *n_packets = 0;
-
-    // basic sanity checks
-    if(bytes<0){
-        fprintf(stderr, "ERROR validating pose_vel_6dof_t data received through pipe: number of bytes = %d\n", bytes);
-        return NULL;
-    }
-    if(data==NULL){
-        fprintf(stderr, "ERROR validating pose_vel_6dof_t data received through pipe: got NULL data pointer\n");
-        return NULL;
-    }
-    if(bytes%sizeof(pose_vel_6dof_t)){
-        fprintf(stderr, "ERROR validating pose_vel_6dof_t data received through pipe: read partial packet\n");
-        fprintf(stderr, "read %d bytes, but it should be a multiple of %zu\n", bytes, sizeof(pose_vel_6dof_t));
-        return NULL;
-    }
-
-    // calculate number of packets locally until we validate each packet
-    int n_packets_tmp = bytes/sizeof(pose_vel_6dof_t);
-
-    // check if any packets failed the magic number check
-    int i, n_failed = 0;
-    for(i=0;i<n_packets_tmp;i++){
-        if(new_ptr[i].magic_number != POSE_VEL_6DOF_MAGIC_NUMBER) n_failed++;
-    }
-    if(n_failed>0){
-        fprintf(stderr, "ERROR validating pose_vel_6dof_t data received through pipe: %d of %d packets failed\n", n_failed, n_packets_tmp);
-        return NULL;
-    }
-
-    // if we get here, all good. Write out the number of packets read and return
-    // the new cast pointer. It's the same pointer the user provided but cast to
-    // the right type for simplicity and easy of use.
-    *n_packets = n_packets_tmp;
-    return new_ptr;
-}
-
-
-vio_data_t* pipe_validate_vio_data_t(char* data, int bytes, int* n_packets)
-{
-    // cast raw data from buffer to an vio_data_t array so we can read data
-    // without memcpy. Also write out packets read as 0 until we validate data.
-    vio_data_t* new_ptr = (vio_data_t*) data;
-    *n_packets = 0;
-
-    // basic sanity checks
-    if(bytes<0){
-        fprintf(stderr, "ERROR validating VIO data received through pipe: number of bytes = %d\n", bytes);
-        return NULL;
-    }
-    if(data==NULL){
-        fprintf(stderr, "ERROR validating VIO data received through pipe: got NULL data pointer\n");
-        return NULL;
-    }
-    if(bytes%sizeof(vio_data_t)){
-        fprintf(stderr, "ERROR validating VIO data received through pipe: read partial packet\n");
-        fprintf(stderr, "read %d bytes, but it should be a multiple of %zu\n", bytes, sizeof(vio_data_t));
-        return NULL;
-    }
-
-    // calculate number of packets locally until we validate each packet
-    int n_packets_tmp = bytes/sizeof(vio_data_t);
-
-    // check if any packets failed the magic number check
-    int i, n_failed = 0;
-    for(i=0;i<n_packets_tmp;i++){
-        if(new_ptr[i].magic_number != VIO_MAGIC_NUMBER) n_failed++;
-    }
-    if(n_failed>0){
-        fprintf(stderr, "ERROR validating VIO data received through pipe: %d of %d packets failed\n", n_failed, n_packets_tmp);
-        return NULL;
-    }
-
-    // if we get here, all good. Write out the number of packets read and return
-    // the new cast pointer. It's the same pointer the user provided but cast to
-    // the right type for simplicity and easy of use.
-    *n_packets = n_packets_tmp;
-    return new_ptr;
-}
 
 
 ext_vio_data_t* pipe_validate_ext_vio_data_t(char* data, int bytes, int* n_packets){
@@ -601,47 +353,6 @@ int pipe_construct_vio_error_string(uint32_t e, char* str, size_t buf_len)
 }
 
 
-vfc_data_t* pipe_validate_vfc_data_t(char* data, int bytes, int* n_packets)
-{
-    // cast raw data from buffer to an vfc_data_t array so we can read data
-    // without memcpy. Also write out packets read as 0 until we validate data.
-    vfc_data_t* new_ptr = (vfc_data_t*) data;
-    *n_packets = 0;
-
-    // basic sanity checks
-    if(bytes<0){
-        fprintf(stderr, "ERROR validating VFC data received through pipe: number of bytes = %d\n", bytes);
-        return NULL;
-    }
-    if(data==NULL){
-        fprintf(stderr, "ERROR validating VFC data received through pipe: got NULL data pointer\n");
-        return NULL;
-    }
-    if(bytes%sizeof(vfc_data_t)){
-        fprintf(stderr, "ERROR validating VFC data received through pipe: read partial packet\n");
-        fprintf(stderr, "read %d bytes, but it should be a multiple of %zu\n", bytes, sizeof(vfc_data_t));
-        return NULL;
-    }
-
-    // calculate number of packets locally until we validate each packet
-    int n_packets_tmp = bytes/sizeof(vfc_data_t);
-
-    // check if any packets failed the magic number check
-    int i, n_failed = 0;
-    for(i=0;i<n_packets_tmp;i++){
-        if(new_ptr[i].magic_number != VFC_MAGIC_NUMBER) n_failed++;
-    }
-    if(n_failed>0){
-        fprintf(stderr, "ERROR validating VFC data received through pipe: %d of %d packets failed\n", n_failed, n_packets_tmp);
-        return NULL;
-    }
-
-    // if we get here, all good. Write out the number of packets read and return
-    // the new cast pointer. It's the same pointer the user provided but cast to
-    // the right type for simplicity and easy of use.
-    *n_packets = n_packets_tmp;
-    return new_ptr;
-}
 
 
 // DEPRECATED

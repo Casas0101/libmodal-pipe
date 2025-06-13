@@ -79,7 +79,7 @@ extern "C"
      *             cast to an tof_data_t* struct for convenience. If there was an
      *             error then NULL is returned and n_packets is set to 0
      */
-    __attribute__((deprecated("\nPlease use tof2_data_t instead instead!!")))
+    __attribute__((deprecated("\nPlease use tof2_data_t instead!!")))
     tof_data_t *
     pipe_validate_tof_data_t(char *data, int bytes, int *n_packets);
 

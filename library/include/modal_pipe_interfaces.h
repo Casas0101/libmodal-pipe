@@ -32,8 +32,9 @@ extern "C" {
 #include "pipe_interfaces/mavlink_message_t.h"
 #include "pipe_interfaces/pose_4dof_t.h"
 #include "pipe_interfaces/pose_vel_6dof_t.h"
-#include "pipe_interfaces/vio_data_t.h"      
-#include "pipe_interfaces/vfc_data_t.h"      
+#include "pipe_interfaces/pose_vel_6dof2_t.h"
+#include "pipe_interfaces/vio_data_t.h"
+#include "pipe_interfaces/vfc_data_t.h"
 #include "pipe_interfaces/baro_data_t.h"
 
 #ifdef __cplusplus
