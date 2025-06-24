@@ -55,14 +55,21 @@ target_include_directories(${LIBNAME} PUBLIC include )
 target_include_directories(${LIBNAME} PUBLIC .) # for mavlink folder
 
 # make the include directory public for install
-file(GLOB LIB_HEADERS include/*.h)
+file(GLOB_RECURSE LIB_HEADERS include/*.h)
+
 set_target_properties(${LIBNAME} PROPERTIES PUBLIC_HEADER "${LIB_HEADERS}")
 
 # make sure everything is installed where we want
 # LIB_INSTALL_DIR comes from the parent cmake file
+
+
+
+
 install(
 	TARGETS			${LIBNAME}
 	LIBRARY			DESTINATION ${LIB_INSTALL_DIR}
 	RUNTIME			DESTINATION /usr/bin
-	PUBLIC_HEADER	DESTINATION /usr/include
+	#PUBLIC_HEADER	DESTINATION /usr/include
 )
+
+install(DIRECTORY include/ DESTINATION /usr/include)

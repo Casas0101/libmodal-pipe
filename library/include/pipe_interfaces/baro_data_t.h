@@ -50,7 +50,7 @@ typedef struct baro_data_t
  */
 #define BARO_RECOMMENDED_PIPE_SIZE (64 * 1024)
 
-
+baro_data_t *pipe_validate_baro_data_t(char *data, int bytes, int *n_packets);
 
 #ifdef __cplusplus
 }
