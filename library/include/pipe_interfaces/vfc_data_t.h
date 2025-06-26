@@ -33,6 +33,7 @@ extern "C"
         bool flow_ok;
         bool position_ok;
         float backtrack_seconds;
+        bool backtrack_active;
     } __attribute__((packed)) vfc_data_t;
 
 /**
