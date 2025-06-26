@@ -1,3 +1,5 @@
+2.13.4
+    * Add new backtrack active field to vfc type
 2.13.3
     * Seperate interface files, add barometer
 2.13.2
