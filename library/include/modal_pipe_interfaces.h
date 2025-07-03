@@ -36,6 +36,7 @@ extern "C" {
 #include "pipe_interfaces/vio_data_t.h"
 #include "pipe_interfaces/vfc_data_t.h"
 #include "pipe_interfaces/baro_data_t.h"
+#include "pipe_interfaces/rc_channels_t.h"
 
 #ifdef __cplusplus
 }
