@@ -5,9 +5,10 @@ TOOLCHAIN_QRB5165_1_32="/opt/cross_toolchain/qrb5165_ubun1_18.04_arm32.toolchain
 TOOLCHAIN_QRB5165_1_64="/opt/cross_toolchain/qrb5165_ubun1_18.04_aarch64.toolchain.cmake"
 TOOLCHAIN_QRB5165_2_32="/opt/cross_toolchain/qrb5165_ubun2_20.04_arm32.toolchain.cmake"
 TOOLCHAIN_QRB5165_2_64="/opt/cross_toolchain/qrb5165_ubun2_20.04_aarch64.toolchain.cmake"
+TOOLCHAIN_QCS6490_64="/opt/cross_toolchain/qcs6490_ubun_24.04_aarch64.toolchain.cmake"
 
 ## this list is just for tab-completion
-AVAILABLE_PLATFORMS="qrb5165 qrb5165-2 native arm32-only arm64-only"
+AVAILABLE_PLATFORMS="qrb5165 qrb5165-2 qcs6490 native arm32-only arm64-only"
 
 
 print_usage(){
@@ -21,6 +22,9 @@ print_usage(){
 	echo ""
 	echo "  ./build.sh qrb5165-2"
 	echo "        Build 64-bit binaries for qrb5165 2.X system images"
+	echo ""
+	echo "  ./build.sh qcs6490"
+	echo "        Build 64-bit binaries for qcs640 system images"
 	echo ""
 	echo "  ./build.sh native"
 	echo "        Build with the native gcc/g++ compilers for testing code"
@@ -88,23 +92,25 @@ case "$1" in
 		;;
 
 	qrb5165-2)
-		check_docker "4.0"
-		mkdir -p build32
-		cd build32
-		cmake -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN_QRB5165_2_32} \
-				-DPLATFORM=QRB5165_2 \
-				-DEN_ION_BUF=OFF \
-				-DBUILD_PYMPA=OFF \
-				-DENABLE_MAVLINK_SUPPORT=ON \
-				-DBUILD_EXAMPLES=OFF ../
-		make -j$(nproc)
-		cd ../
-		mkdir -p build64
-		cd build64
+		mkdir -p build
+		cd build
 		cmake -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN_QRB5165_2_64} \
 				-DPLATFORM=QRB5165_2\
 				-DEN_ION_BUF=ON \
 				-DBUILD_PYMPA=ON \
+				-DENABLE_MAVLINK_SUPPORT=ON \
+				-DBUILD_EXAMPLES=ON ../
+		make -j$(nproc)
+		cd ../
+		;;
+
+	qcs6490)
+		check_docker "4.2"
+		mkdir -p build
+		cd build
+		cmake -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN_QCS6490_64} \
+				-DEN_ION_BUF=OFF \
+				-DBUILD_PYMPA=OFF \
 				-DENABLE_MAVLINK_SUPPORT=ON \
 				-DBUILD_EXAMPLES=ON ../
 		make -j$(nproc)
@@ -121,8 +127,8 @@ case "$1" in
 				-DEN_ION_BUF=OFF \
 				-DBUILD_PYMPA=OFF \
 				-DENABLE_MAVLINK_SUPPORT=ON \
-				-DBUILD_EXAMPLES=OFF ../
-		make -j$(nproc)
+				-DBUILD_EXAMPLES=ON ../
+		make
 		cd ../
 		;;
 
@@ -134,10 +140,10 @@ case "$1" in
 		cmake -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN_QRB5165_1_64} \
 				-DPLATFORM=QRB5165\
 				-DEN_ION_BUF=ON \
-				-DBUILD_PYMPA=ON \
+				-DBUILD_PYMPA=OFF \
 				-DENABLE_MAVLINK_SUPPORT=ON \
 				-DBUILD_EXAMPLES=ON ../
-		make -j$(nproc)
+		make
 		cd ../
 		;;
 

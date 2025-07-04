@@ -23,12 +23,11 @@ extern "C" {
 
 // Include all separated interface headers
 #include <pipe_interfaces/camera_image_metadata_t.h>
-#include "pipe_interfaces/mpa_ion_buf_t.h"
+
 #include "pipe_interfaces/tof_data_t.h"
 #include "pipe_interfaces/tof2_data_t.h"
 #include "pipe_interfaces/imu_data_t.h"
 #include "pipe_interfaces/point_cloud_metadata_t.h"
-#include "pipe_interfaces/mavlink_message_t.h"
 #include "pipe_interfaces/tag_detection_t.h"
 #include "pipe_interfaces/pose_4dof_t.h"
 #include "pipe_interfaces/pose_vel_6dof_t.h"
@@ -36,6 +35,14 @@ extern "C" {
 #include "pipe_interfaces/vio_data_t.h"
 #include "pipe_interfaces/vfc_data_t.h"
 #include "pipe_interfaces/baro_data_t.h"
+
+#ifdef ENABLE_MAVLINK_SUPPORT
+#include "pipe_interfaces/mavlink_message_t.h"
+#endif
+
+#ifdef EN_ION_BUF
+#include "pipe_interfaces/mpa_ion_buf_t.h"
+#endif
 
 #ifdef __cplusplus
 }
