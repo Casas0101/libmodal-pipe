@@ -187,7 +187,7 @@ int pipe_point_cloud_meta_to_size_bytes(point_cloud_metadata_t meta)
 }
 
 
-#ifdef ENABLE_MAVLINK_SUPPORT // mavlink support is optional
+#ifdef EN_MAVLINK_SUPPORT // mavlink support is optional
 mavlink_message_t* pipe_validate_mavlink_message_t(char* data, int bytes, int* n_packets)
 {
     // cast raw data from buffer to an vio_data_t array so we can read data
