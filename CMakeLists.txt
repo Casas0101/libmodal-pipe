@@ -36,7 +36,7 @@ endif()
 # optionally build with mavlink support
 set(ENABLE_MAVLINK_SUPPORT OFF CACHE BOOL "Whether to build with mavlink support or not")
 if(ENABLE_MAVLINK_SUPPORT)
-	add_definitions(-DENABLE_MAVLINK_SUPPORT)
+	add_definitions(-DEN_MAVLINK_SUPPORT)
 	message(STATUS "INFO: building with mavlink support")
 else()
 	message(STATUS "INFO: building without mavlink support")

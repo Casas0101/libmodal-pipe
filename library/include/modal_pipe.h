@@ -20,15 +20,16 @@
 #ifndef MODAL_PIPE_H
 #define MODAL_PIPE_H
 
-#ifdef EN_ION_BUF
-#include <modal_pipe_buffers.h>
-#endif
 #include <modal_pipe_client.h>
 #include <modal_pipe_common.h>
 #include <modal_pipe_interfaces.h>
 #include <modal_pipe_server.h>
 #include <modal_pipe_sink.h>
 #include <modal_start_stop.h>
+
+#ifdef EN_ION_BUF
+#include <modal_pipe_buffers.h>
+#endif
 
 #endif // MODAL_PIPE_H
 

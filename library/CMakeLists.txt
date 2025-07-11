@@ -59,10 +59,9 @@ file(GLOB_RECURSE LIB_HEADERS include/*.h)
 
 set_target_properties(${LIBNAME} PROPERTIES PUBLIC_HEADER "${LIB_HEADERS}")
 
+
 # make sure everything is installed where we want
 # LIB_INSTALL_DIR comes from the parent cmake file
-
-
 
 
 install(
