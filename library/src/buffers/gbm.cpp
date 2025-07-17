@@ -27,11 +27,13 @@
 #include <modal_pipe_buffers.h>
 #include <modal_pipe_server.h>
 
+#include "../buffers.h"
+
 
 int g_dev_fd;
 static struct gbm_device* g_gbm_dev;
 
-static int init_buffer_allocator(void)
+int init_buffer_allocator(void)
 {
     g_dev_fd = open("/dev/dri/card0", O_RDWR);
     if (g_dev_fd < 0) {
@@ -52,7 +54,7 @@ static int init_buffer_allocator(void)
     return 0;
 }
 
-static int shutdown_buffer_allocator(void)
+int shutdown_buffer_allocator(void)
 {
     if (g_gbm_dev != NULL){
         gbm_device_destroy(g_gbm_dev);
@@ -210,7 +212,7 @@ static void* getUVStartFromFmt(uint8_t* block_start, uint32_t aligned_width, uin
 }
 
 
-static int allocate_one_buffer(mpa_ion_buf_t* buf, int width, int height, uint32_t hal3_format, uint32_t gralloc_flags)
+int allocate_one_buffer(mpa_ion_buf_t* buf, int width, int height, uint32_t hal3_format, uint32_t gralloc_flags)
 {
     uint32_t gbm_flags  = gralloc_flags_to_gbm(gralloc_flags);
     uint32_t gbm_format = hal3_format_to_gbm(hal3_format);
@@ -304,7 +306,7 @@ static int allocate_one_buffer(mpa_ion_buf_t* buf, int width, int height, uint32
     return 0;
 }
 
-static int delete_one_buffer(mpa_ion_buf_t* buf)
+int delete_one_buffer(mpa_ion_buf_t* buf)
 {
     munmap(buf->vaddress, buf->size);
     gbm_bo_destroy(buf->bo);

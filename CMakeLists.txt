@@ -22,8 +22,12 @@ set(CMAKE_CXX_FLAGS "-std=gnu++11 -O3 -Werror -Wall -Wextra -Wuninitialized \
 set(CMAKE_C_FLAGS   "-Wl,--unresolved-symbols=ignore-in-shared-libs ${CMAKE_C_FLAGS}")
 set(CMAKE_CXX_FLAGS "-Wl,--unresolved-symbols=ignore-in-shared-libs ${CMAKE_CXX_FLAGS}")
 
-if(PLATFORM STREQUAL QCS6490)
+# ordering matters in this check since QRB5165 is a substring of QRB5165_2
+if(PLATFORM STREQUAL QRB5165_2 OR PLATFORM STREQUAL QRB5165)
+	add_definitions(-DUSE_GBM_ALLOCATOR)
+elseif(PLATFORM STREQUAL QCS6490)
 	add_definitions(-DLE_CAMERA)
+	add_definitions(-DUSE_DMA_ALLOCATOR)
 	link_directories(${TARGET_SYSROOT}/usr/lib/qcm6490)
 endif()
 
