@@ -6,7 +6,13 @@ extern "C"
 {
 #endif
 
-#include "hardware/camera3.h"
+#ifdef PLATFORM_QCS6490
+#include <cutils/native_handle.h>
+#include <hardware/camera_hardware.h>
+typedef const native_handle_t* buffer_handle_t; // TODO this should be in native header
+#endif
+
+// #include "hardware/camera3.h" // buffer_handle_t
 
 ////////////////////////////////////////////////////////////////////////////////
 // ION BUF
@@ -30,7 +36,9 @@ typedef struct mpa_ion_buf_t
     uint32_t stride;
     uint32_t slice;
     uint32_t format;
+#ifndef PLATFORM_QCS6490
     struct gbm_bo *bo;
+#endif
     buffer_handle_t handle;
     uint32_t reserved1;
     uint32_t reserved2;

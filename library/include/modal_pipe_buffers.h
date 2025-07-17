@@ -30,15 +30,15 @@ extern "C" {
 
 #include <stdint.h>
 
-#include <gbm.h>
+// #include <gbm.h>
 #include <gbm_priv.h>
 #include <fcntl.h>
-#include <linux/ion.h>
-#include <linux/msm_ion.h>
+// #include <linux/ion.h>
+// #include <linux/msm_ion.h>
 // #include <camera/CameraMetadata.h>
-#include <hardware/gralloc.h>
+// #include <hardware/gralloc.h>
 
-#include "hardware/camera3.h"
+// #include "hardware/camera3.h"
 // #include <libhardware/gralloc_priv.h>
 #include <sys/mman.h>
 

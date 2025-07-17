@@ -5,8 +5,26 @@ file(GLOB all_src_files src/*.c src/*.cpp)
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^arm")
 	list(REMOVE_ITEM all_src_files "${CMAKE_CURRENT_SOURCE_DIR}/src/pympa.cpp")
 endif()
-add_library(${LIBNAME} SHARED ${all_src_files})
 
+# only need json and pthread unless ION support is enabled in which case we need
+# to link to libgbm too which we do on 64-bit qrb5165 libs but not 32-bit
+set(LIBS_TO_LINK
+	pthread
+	modal_json
+)
+
+if(EN_ION_BUF)
+    if(PLATFORM STREQUAL QCS6490)
+		list(APPEND all_src_files src/buffers/dma.cpp)
+        list(APPEND LIBS_TO_LINK camxexternalformatutils)
+    elseif(PLATFORM STREQUAL QRB5165 OR PLATFORM STREQUAL QRB5165_2)
+		list(APPEND LIBS_TO_LINK gbm)
+		list(APPEND all_src_files src/buffers/gbm.cpp)
+    endif()
+endif()
+
+add_library(${LIBNAME} SHARED ${all_src_files})
+target_link_libraries(${LIBNAME} LINK_PUBLIC ${LIBS_TO_LINK})
 
 # optional python bindings
 set(BUILD_PYMPA ON CACHE BOOL "Whether to build pympa python bindings or not")
@@ -36,20 +54,6 @@ if(BUILD_PYMPA)
 else()
 	message("INFO: Skipping Building Python Bindings")
 endif()
-
-# only need json and pthread unless ION support is enabled in which case we need
-# to link to libgbm too which we do on 64-bit qrb5165 libs but not 32-bit
-set(LIBS_TO_LINK
-	pthread
-	modal_json
-)
-
-if(EN_ION_BUF)
-	list(APPEND LIBS_TO_LINK gbm)
-endif()
-
-target_link_libraries(${LIBNAME} LINK_PUBLIC ${LIBS_TO_LINK})
-
 
 target_include_directories(${LIBNAME} PUBLIC include )
 target_include_directories(${LIBNAME} PUBLIC .) # for mavlink folder
