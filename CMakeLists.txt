@@ -23,7 +23,6 @@ set(CMAKE_C_FLAGS   "-Wl,--unresolved-symbols=ignore-in-shared-libs ${CMAKE_C_FL
 set(CMAKE_CXX_FLAGS "-Wl,--unresolved-symbols=ignore-in-shared-libs ${CMAKE_CXX_FLAGS}")
 
 if(PLATFORM STREQUAL QCS6490)
-	add_definitions(-DLE_CAMERA)
 	link_directories(${TARGET_SYSROOT}/usr/lib/qcm6490)
 endif()
 

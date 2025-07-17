@@ -11,7 +11,7 @@
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
  * Lesser General Public License for more details.
  ******************************************************************************/
-
+#define LE_CAMERA
 #include <cerrno>
 #include <cstdint>
 #include <fcntl.h>
