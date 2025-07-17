@@ -13,43 +13,54 @@
  ******************************************************************************/
 
 #include <cerrno>
-#include <stdio.h>      // for fprintf
-#include <stdlib.h>     // for fprintf
 #include <cstdint>
-#include <unistd.h>
-#include <sys/socket.h>
-
 #include <assert.h>
-#include <utility>
+#include <stdlib.h>
+#include <sys/ioctl.h>
 #include <unordered_map>
-
-#include <modal_pipe_buffers.h>
-#include <modal_pipe_server.h>
-
-#include <linux/dma-buf.h>
 #include <linux/dma-heap.h>
 
-#include <sys/ioctl.h>
-#include <native_handle.h>
-#include <hardware/camera3.h> // buffer_handle_t
-#include <hardware/camera_hardware.h> // hw_device_t
+#include <hardware/camera3.h>
 #include <hardware/linuxembeddedgralloc.h>
 #include <camx/camxformatutilexternal.h>
 
-#include "buffers.h"
+#include "../buffers.h"
+
+
+static int g_dev_fd;
+
+
+static void* _get_uv_start_from_fmt(uint8_t* block_start, uint32_t aligned_width, uint32_t aligned_height,
+        uint32_t fmt) {
+    switch(fmt) {
+        case HAL_PIXEL_FORMAT_YCBCR_420_888:
+            return static_cast<void*>(block_start + (aligned_width * aligned_height));
+
+        case HAL_PIXEL_FORMAT_BLOB:
+        case HAL_PIXEL_FORMAT_RAW10:
+        case HAL_PIXEL_FORMAT_RAW12:
+            return nullptr;
+
+        default:
+            printf("Got unsupported format in %s, returning nullptr\n", __FUNCTION__);
+            return nullptr;
+    }
+}
+
 
 static const std::unordered_map<uint32_t, CamxPixelFormat> hal_to_camx_pix_fmt = {
     {HAL_PIXEL_FORMAT_YCBCR_420_888, CamxPixelFormat::CAMERA_PIXEL_FORMAT_MULTIPLANAR_FLEX}
 };
 
-static uint32_t _convert_hal_to_camx_pixel_format(uint32_t hal_format) {
+
+static CamxPixelFormat _convert_hal_to_camx_pixel_format(uint32_t hal_format) {
     auto it = hal_to_camx_pix_fmt.find(hal_format);
     if (it != hal_to_camx_pix_fmt.end()) {
-        return static_cast<uint32_t>(it->second);
+        return it->second;
     }
     
     printf("Received unrecognized hal3 format in %s\n", __func__);
-    return 0;
+    return static_cast<CamxPixelFormat>(0);
 }
 
 
@@ -81,7 +92,7 @@ int allocate_one_buffer(mpa_ion_buf_t* buf, int width, int height, uint32_t hal3
     int res;
 
     CamxPixelFormat cam_format = _convert_hal_to_camx_pixel_format(hal3_format);
-    printf("Mapped CamxPixelFormat: 0x%08X\n", cam_format);
+    // printf("Mapped CamxPixelFormat: 0x%08X\n", cam_format);
     res = CamxFormatUtil_GetBufferSize(cam_format, width, height, &size);
     if (res != 0) {
         printf("%s: failed to get size for DMA buffer: %d\n", __func__, res);
@@ -113,7 +124,7 @@ int allocate_one_buffer(mpa_ion_buf_t* buf, int width, int height, uint32_t hal3
       printf("%s: failed to get scan line for format: %d\n", __func__, res);
       return -EINVAL;
     }
-    printf("Scanline (lines): %d\n", scanline);
+    // printf("Scanline (lines): %d\n", scanline);
 
     struct dma_heap_allocation_data alloc_data;
     alloc_data.fd = 0;
@@ -135,7 +146,7 @@ int allocate_one_buffer(mpa_ion_buf_t* buf, int width, int height, uint32_t hal3
     }
 
     buf->vaddress = buf_addr;
-    buf->uvHead   = getUVStartFromFmt((uint8_t*) buf_addr, stride, scanline, hal3_format);
+    buf->uvHead   = _get_uv_start_from_fmt((uint8_t*) buf_addr, stride, scanline, hal3_format);
     buf->size     = size;
     buf->width    = width;
     buf->height   = height;

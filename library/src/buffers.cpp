@@ -13,6 +13,8 @@
  ******************************************************************************/
 #ifdef EN_ION_BUF
 
+#include "buffers.h"
+
 static bool g_allocator_initialized = false;
 
 static int64_t _time_monotonic_ns(void)

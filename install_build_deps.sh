@@ -16,7 +16,7 @@ voxl-mavlink"
 
 ## this list is just for tab-completion
 ## it's not an exhaustive list of platforms available.
-AVAILABLE_PLATFORMS="qrb5165 qrb5165-2"
+AVAILABLE_PLATFORMS="qrb5165 qrb5165-2 qcs6490"
 
 
 print_usage(){
