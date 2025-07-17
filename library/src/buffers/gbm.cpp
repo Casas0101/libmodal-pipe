@@ -12,10 +12,13 @@
  * Lesser General Public License for more details.
  ******************************************************************************/
 
+#include <gbm.h>
+#include <gbm_priv.h>
+#include <fcntl.h>
+#include <sys/mman.h>
 #include <stdio.h>      // for fprintf
 #include <stdlib.h>     // for fprintf
 #include <sys/socket.h>
-
 #include <assert.h>
 #include <utility>
 #include <unordered_map>

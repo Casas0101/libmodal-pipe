@@ -14,8 +14,10 @@
 
 #include <cerrno>
 #include <cstdint>
+#include <fcntl.h>
 #include <assert.h>
 #include <stdlib.h>
+#include <sys/mman.h>
 #include <sys/ioctl.h>
 #include <unordered_map>
 #include <linux/dma-heap.h>
