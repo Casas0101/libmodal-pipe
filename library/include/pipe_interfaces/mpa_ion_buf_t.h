@@ -7,10 +7,10 @@ extern "C"
 #endif
 
 #ifdef PLATFORM_QCS6490
-#include <cutils/native_handle.h>
+#include <errno.h>  // For native handle
+#include <stdlib.h> // For native handle
+#include <native_handle.h>
 #include <hardware/camera_hardware.h>
-
-typedef const native_handle_t* buffer_handle_t;
 #else
 #include "hardware/camera3.h"
 #endif
