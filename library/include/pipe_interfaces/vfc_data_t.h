@@ -34,6 +34,8 @@ extern "C"
         bool position_ok;
         float backtrack_seconds;
         bool backtrack_active;
+        int8_t desired_submode;
+        int8_t actual_submode;
     } __attribute__((packed)) vfc_data_t;
 
 /**
