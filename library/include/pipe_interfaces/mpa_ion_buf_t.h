@@ -6,7 +6,14 @@ extern "C"
 {
 #endif
 
+#ifdef PLATFORM_QCS6490
+#include <errno.h>  // For native handle
+#include <stdlib.h> // For native handle
+#include <native_handle.h>
+#include <hardware/camera_hardware.h>
+#else
 #include "hardware/camera3.h"
+#endif
 
 ////////////////////////////////////////////////////////////////////////////////
 // ION BUF

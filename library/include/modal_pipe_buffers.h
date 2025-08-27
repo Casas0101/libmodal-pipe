@@ -24,23 +24,10 @@
 extern "C" {
 #endif
 
+#include <stdint.h>
+#include <pthread.h>
 #include <modal_pipe_common.h>
 #include <modal_pipe_interfaces.h>
-#include <pthread.h>
-
-#include <stdint.h>
-
-#include <gbm.h>
-#include <gbm_priv.h>
-#include <fcntl.h>
-#include <linux/ion.h>
-#include <linux/msm_ion.h>
-// #include <camera/CameraMetadata.h>
-#include <hardware/gralloc.h>
-
-#include "hardware/camera3.h"
-// #include <libhardware/gralloc_priv.h>
-#include <sys/mman.h>
 
 
 #define GRALLOC_USAGE_PRIVATE_UNCACHED (UINT32_C(1) << 29)

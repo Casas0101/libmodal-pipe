@@ -109,7 +109,7 @@ case "$1" in
 		mkdir -p build
 		cd build
 		cmake -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN_QCS6490_64} \
-				-DEN_ION_BUF=OFF \
+				-DEN_ION_BUF=ON \
 				-DBUILD_PYMPA=OFF \
 				-DENABLE_MAVLINK_SUPPORT=ON \
 				-DBUILD_EXAMPLES=ON ../
@@ -164,6 +164,7 @@ case "$1" in
 		exit 1
 		;;
 esac
+
 
 
 

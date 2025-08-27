@@ -22,6 +22,9 @@ set(CMAKE_CXX_FLAGS "-std=gnu++11 -O3 -Werror -Wall -Wextra -Wuninitialized \
 set(CMAKE_C_FLAGS   "-Wl,--unresolved-symbols=ignore-in-shared-libs ${CMAKE_C_FLAGS}")
 set(CMAKE_CXX_FLAGS "-Wl,--unresolved-symbols=ignore-in-shared-libs ${CMAKE_CXX_FLAGS}")
 
+if(PLATFORM STREQUAL QCS6490)
+	link_directories(${TARGET_SYSROOT}/usr/lib/qcm6490)
+endif()
 
 
 set(EN_ION_BUF OFF CACHE BOOL "Whether to build with ion buf support or not")
