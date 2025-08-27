@@ -36,7 +36,8 @@ extern "C" {
 #define CLIENT_FLAG_EN_DEBUG_PRINTS         (1<<3) // turn on debug prints
 #define CLIENT_FLAG_DISABLE_AUTO_RECONNECT  (1<<5) // disable auto-reconnect
 #define CLIENT_FLAG_START_PAUSED            (1<<6) // claim and configure a pipe channel, but don't open it right away
-#define CLIENT_FLAG_EN_ION_BUF_HELPER       (1<<7)
+#define CLIENT_FLAG_EN_ION_BUF_HELPER       (1<<7) 
+#define CLIENT_FLAG_MANUAL_ION_BUF_RELEASE  (1<<8) // client will mark buf as unused
 
 /**
  * @brief      Connect to a pipe server and optionally start a background helper

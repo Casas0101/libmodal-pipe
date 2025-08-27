@@ -602,6 +602,7 @@ static void* _helper_func(void* context)
     int is_point_helper    = c[ch].flags & CLIENT_FLAG_EN_POINT_CLOUD_HELPER;
 #ifdef EN_ION_BUF
     int is_ion_buf_helper  = c[ch].flags & CLIENT_FLAG_EN_ION_BUF_HELPER;
+    int manual_ion_release = c[ch].flags & CLIENT_FLAG_MANUAL_ION_BUF_RELEASE;
 #endif
 
     // catch the SIGUSR1 signal which we use to quit the blocking read
@@ -696,13 +697,15 @@ static void* _helper_func(void* context)
 
                 // receive the ion buffer fd from the socket
                 ion_buf->fd = recv_fd(c[ch].sock_fd);
+                ion_buf->bo = NULL; // set this to null as it becomes invalid over the pipe
 
                 // check that the fd value is valid before doing callback 
                 if(ion_buf->fd >= 0){
                     c[ch].ion_buf_cb(ch, ion_buf, c[ch].cb_context_ion_buf);
                     
                     // report the buffer as unused in case the user did not in the callback
-                    pipe_client_report_mpa_ion_buf_unused(ch, ion_buf);
+                    if (!manual_ion_release)
+                        pipe_client_report_mpa_ion_buf_unused(ch, ion_buf);
                 }
             }
             continue;

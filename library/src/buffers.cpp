@@ -47,11 +47,11 @@ static int init_gbm_allocator(void)
         }
     }
     assert(gbm_fd >= 0);
-    printf("Opened GBM fd\n");
+    // printf("Opened GBM fd\n");
 
     gbm_dev = gbm_create_device(gbm_fd);
     assert(gbm_dev != NULL);
-    printf("Created GBM device\n");
+    // printf("Created GBM device\n");
 
     return 0;
 }
@@ -308,6 +308,8 @@ static int allocate_one_buffer(mpa_ion_buf_t* buf, int width, int height, uint32
     buf->slice    = aligned_h;
     buf->bo       = bo;
     buf->fd       = fd;
+    buf->format = gbm_bo_get_format(bo);
+    buf->consumerFlags = gbm_flags;
 
     // construct a native_handle_t from our bo
     private_handle_t* priv_handle = new private_handle_t(fd, size, gralloc_flags);
