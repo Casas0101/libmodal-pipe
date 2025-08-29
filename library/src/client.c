@@ -1235,9 +1235,11 @@ int pipe_client_send_control_cmd(int ch, const void* cmd)
         return PIPE_ERROR_CHANNEL_OOB;
     }
     if(c[ch].data_fd==0){
+        printf("Error trying to send control command to pipe ch%d %s, not connected\n", ch, c[ch].pipe_dir);
         return PIPE_ERROR_NOT_CONNECTED;
     }
     if(c[ch].control_fd==0){
+        printf("Error trying to send control command to pipe ch%d %s, no control pipe\n", ch, c[ch].pipe_dir);
         return PIPE_ERROR_CTRL_NOT_AVAILABLE;
     }
     pthread_mutex_lock(&mtx[ch]);
@@ -1260,11 +1262,11 @@ int pipe_client_send_control_cmd_bytes(int ch, const void* data, int bytes)
         return PIPE_ERROR_CHANNEL_OOB;
     }
     if(c[ch].data_fd==0){
-        printf("data_fd no connected\n");
+        printf("Error trying to send control command to pipe ch%d %s, not connected\n", ch, c[ch].pipe_dir);
         return PIPE_ERROR_NOT_CONNECTED;
     }
     if(c[ch].control_fd==0){
-        printf("control_fd no connected\n");
+        printf("Error trying to send control command to pipe ch%d %s, no control pipe\n", ch, c[ch].pipe_dir);
         return PIPE_ERROR_CTRL_NOT_AVAILABLE;
     }
     // simple write to our open fd
