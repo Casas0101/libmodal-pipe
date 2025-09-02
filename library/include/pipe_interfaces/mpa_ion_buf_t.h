@@ -9,8 +9,25 @@ extern "C"
 #ifdef PLATFORM_QCS6490
 #include <errno.h>  // For native handle
 #include <stdlib.h> // For native handle
-#include <native_handle.h>
+// #include <native_handle.h>
 #include <hardware/camera_hardware.h>
+
+// TODO: This is a temporary workaround until we're able to correctly fix the native_handle
+// header issue. For now just include the definitions that we need locally
+#ifdef __cplusplus
+#include <native_handle.h>
+#else
+typedef struct native_handle
+{
+    int version;        /* sizeof(native_handle_t) */
+    int numFds;         /* number of file-descriptors at &data[0] */
+    int numInts;        /* number of ints at &data[numFds] */
+    int data[0];        /* numFds + numInts ints */
+} native_handle_t;
+
+typedef const native_handle_t* buffer_handle_t;
+#endif
+
 #else
 #include "hardware/camera3.h"
 #endif
