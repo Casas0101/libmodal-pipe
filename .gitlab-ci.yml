@@ -17,65 +17,24 @@ include:
 
 # --- Semgrep → DefectDojo (paste at end) ---
 semgrep_dojo_report:
+  image: semgrep/semgrep:1.135.0
   stage: .post
   rules: [ { when: always } ]
   allow_failure: true
   variables:
     DOJO_PRODUCT: "libmodal-pipe"
     DOJO_PRODUCT_TYPE: "Core_Libs"
-    GIT_SUBMODULE_STRATEGY: recursive
-    SEMGREP_VERSION: "1.135.0"
     SEMGREP_TIMEOUT: "600"
     DEBIAN_FRONTEND: noninteractive
 
   before_script:
     - export PATH="$HOME/.local/bin:$PATH"
-    - |
-      set -e
-
-      # --- Ensure curl/ca-certs and (optionally) pip are present (distro-aware) ---
-      if command -v apt-get >/dev/null 2>&1; then
-        apt-get update -y
-        apt-get install -y curl ca-certificates python3-pip || apt-get install -y curl ca-certificates
-      elif command -v apk >/dev/null 2>&1; then
-        apk add --no-cache curl ca-certificates python3 py3-pip || apk add --no-cache curl ca-certificates
-        update-ca-certificates || true
-      elif command -v dnf >/dev/null 2>&1; then
-        dnf install -y curl ca-certificates python3-pip || dnf install -y curl ca-certificates
-      elif command -v yum >/dev/null 2>&1; then
-        yum install -y curl ca-certificates python3-pip || yum install -y curl ca-certificates
-      fi
-
-      # --- Install Semgrep ---
-      # Use pip if Python >= 3.8, else use standalone binary installer
-      if python3 -c 'import sys; exit(0 if sys.version_info >= (3,8) else 1)'; then
-        echo ">>> Installing Semgrep via pip…"
-        python3 -m pip install --user --upgrade pip setuptools wheel || true
-        python3 -m pip install --user "semgrep==${SEMGREP_VERSION}" || true
-        if ! command -v semgrep >/dev/null 2>&1; then
-          # If PATH doesn't see user bin, add it
-          export PATH="$HOME/.local/bin:$PATH"
-        fi
-      fi
-
-      if ! command -v semgrep >/dev/null 2>&1; then
-        echo ">>> Installing Semgrep standalone (older Python detected)…"
-        # Install standalone to local dir regardless of distro/python
-        mkdir -p .semgrep-bin
-        # Try the pinned version; if unavailable for this OS, fall back to latest
-        if ! (curl -sL https://semgrep.dev/install.sh | sh -s -- -b "$PWD/.semgrep-bin" "v${SEMGREP_VERSION}"); then
-          curl -sL https://semgrep.dev/install.sh | sh -s -- -b "$PWD/.semgrep-bin"
-        fi
-        export PATH="$PWD/.semgrep-bin:$PATH"
-      fi
-
-      semgrep --version || true
+    # curl/jq are usually present in this image; keep a tiny fallback:
+    - if ! command -v curl >/dev/null 2>&1; then apk add --no-cache curl ca-certificates; fi
 
   script:
+    - set -euo pipefail
     - |
-      set -euo pipefail
-
-      # Semgrep scan (current repo + submodules)
       semgrep scan \
         --config p/auto --config p/secrets --config p/docker \
         --exclude .git --exclude .venv --exclude venv \
@@ -83,21 +42,16 @@ semgrep_dojo_report:
         --timeout "${SEMGREP_TIMEOUT}" --metrics=off \
         --json --output report.json --time --verbose \
         "$CI_PROJECT_DIR" || true
-
       [ -s report.json ] || echo "{}" > report.json
 
-      # Support File-type tokens too
       DOJO_TOKEN="${DEFECT_DOJO_API_TOKEN:-}"
-      if [ -n "$DOJO_TOKEN" ] && [ -f "$DOJO_TOKEN" ]; then
-        DOJO_TOKEN="$(cat "$DOJO_TOKEN")"
-      fi
+      if [ -n "$DOJO_TOKEN" ] && [ -f "$DOJO_TOKEN" ]; then DOJO_TOKEN="$(cat "$DOJO_TOKEN")"; fi
 
-      # Upload to DefectDojo if vars are present
       if [ -n "${DEFECT_DOJO_URL:-}" ] && [ -n "$DOJO_TOKEN" ] \
          && [ -n "${DOJO_PRODUCT:-}" ] && [ -n "${DOJO_PRODUCT_TYPE:-}" ]; then
         DOJO_ENGAGEMENT_COMPUTED="Branch: ${CI_COMMIT_REF_NAME}"
 
-        RESPONSE=$(curl -sS -w "\n%{http_code}" -X POST "$DEFECT_DOJO_URL/api/v2/reimport-scan/" \
+        RESPONSE=$(curl -fsS -w "\n%{http_code}" -X POST "$DEFECT_DOJO_URL/api/v2/reimport-scan/" \
           -H "Authorization: Token $DOJO_TOKEN" \
           -F "scan_type=Semgrep JSON Report" \
           -F "file=@report.json" \
@@ -115,8 +69,7 @@ semgrep_dojo_report:
         echo "Dojo reimport HTTP $CODE"
 
         if [ "$CODE" -ge 400 ]; then
-          echo "Falling back to initial import…"
-          curl -sS -X POST "$DEFECT_DOJO_URL/api/v2/import-scan/" \
+          curl -fsS -X POST "$DEFECT_DOJO_URL/api/v2/import-scan/" \
             -H "Authorization: Token $DOJO_TOKEN" \
             -F "scan_type=Semgrep JSON Report" \
             -F "file=@report.json" \
