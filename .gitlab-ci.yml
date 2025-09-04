@@ -25,54 +25,45 @@ semgrep_dojo_report:
     DOJO_PRODUCT: "libmodal-pipe"
     DOJO_PRODUCT_TYPE: "Core_Libs"
     SEMGREP_TIMEOUT: "600"
-    # Optional: set to "1" to scan files not tracked by git
+    # Set to "1" to also scan files ignored by gitignore/untracked
     SEMGREP_NO_GIT_IGNORE: "0"
     DEBIAN_FRONTEND: noninteractive
+
   before_script:
     - export PATH="$HOME/.local/bin:$PATH"
     - if ! command -v curl >/dev/null 2>&1; then apk add --no-cache curl ca-certificates; fi
-    # Optional: a default .semgrepignore to keep noise down (Semgrep honors it)
-    # https://semgrep.dev/docs/cli-reference
+    # Optional baseline .semgrepignore (no heredoc—safe in YAML)
     - |
       if [ ! -f .semgrepignore ]; then
-        cat > .semgrepignore <<'EOF'
-        # common noise
-        **/node_modules/**
-        **/vendor/**
-        **/build/** 
-        **/dist/**
-        **/.venv/**
-        **/venv/**
-        **/.git/**
-        EOF
+        printf '%s\n' \
+        '# common noise' \
+        '**/node_modules/**' \
+        '**/vendor/**' \
+        '**/build/**' \
+        '**/dist/**' \
+        '**/.venv/**' \
+        '**/venv/**' \
+        '**/.git/**' > .semgrepignore
       fi
+
   script:
     - set -euo pipefail
     - |
-      # Build config list:
-      # - r/all = all public community rules across many languages
-      # - p/secrets and p/docker add focused packs
+      # Rule packs: r/all covers bash, python, c/cpp, dockerfile, yaml/json, etc.
       CONFIGS=( "r/all" "p/secrets" "p/docker" )
 
-      # Build CLI args from CONFIGS
       ARGS=()
       for c in "${CONFIGS[@]}"; do ARGS+=( --config "$c" ); done
+      if [ "${SEMGREP_NO_GIT_IGNORE}" = "1" ]; then ARGS+=( --no-git-ignore ); fi
 
-      # Optional: include more languages later by adding configs to CONFIGS
+      echo ">>> Running Semgrep with: ${CONFIGS[*]}"
+      semgrep --version || true
 
-      # Target filtering: Semgrep defaults to git-tracked files;
-      # flip SEMGREP_NO_GIT_IGNORE=1 to scan everything in the tree.
-      if [ "${SEMGREP_NO_GIT_IGNORE}" = "1" ]; then
-        ARGS+=( --no-git-ignore )
-      fi
-
-      # Run the scan
       semgrep scan \
         "${ARGS[@]}" \
         --exclude .git --exclude .venv --exclude venv \
         --exclude node_modules --exclude vendor --exclude build --exclude dist --exclude third_party \
-        --timeout "${SEMGREP_TIMEOUT}" \
-        --metrics=off \
+        --timeout "${SEMGREP_TIMEOUT}" --metrics=off \
         --json --output report.json --time --verbose \
         "$CI_PROJECT_DIR" || true
 
