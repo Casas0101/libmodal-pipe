@@ -15,3 +15,87 @@ include:
     file: '/pipeline-configs/cross-v4-qrb5165-2.yml'
   - project: 'voxl-public/voxl-sdk/ci-tools'
     file: '/pipeline-configs/cross-v4-qcs6490.yml'
+
+
+# --- Semgrep → DefectDojo (paste at end) ---
+semgrep_dojo_one_step:
+  stage: .post               # runs after all normal stages
+  rules: [ { when: always } ]# run even if earlier jobs failed
+  allow_failure: true        # don't block pipeline
+
+  variables:
+    DOJO_PRODUCT: "libmodal-pipe"           # change per repo
+    DOJO_PRODUCT_TYPE: "Core_Libs"  # or "Hardware", etc.
+    GIT_SUBMODULE_STRATEGY: recursive
+    SEMGREP_VERSION: "1.135.0"
+    SEMGREP_TIMEOUT: "600"
+
+  before_script:
+    - export PATH="$HOME/.local/bin:$PATH"
+    - |
+      set -e
+      python3 -m pip install --user --upgrade pip setuptools wheel --break-system-packages 2>/dev/null || true
+      python3 -m pip install --user "semgrep==${SEMGREP_VERSION}" --break-system-packages || true
+      if ! command -v semgrep >/dev/null 2>&1; then
+        python3 -m venv .semgrep-venv && . .semgrep-venv/bin/activate
+        python -m pip install --upgrade pip setuptools wheel
+        python -m pip install "semgrep==${SEMGREP_VERSION}"
+        export PATH="$PWD/.semgrep-venv/bin:$PATH"
+      fi
+
+  script:
+    - |
+      set -euo pipefail
+
+      # Scan current repo (+ submodules via GIT_SUBMODULE_STRATEGY)
+      semgrep scan \
+        --config p/auto --config p/secrets --config p/docker \
+        --exclude .git --exclude .venv --exclude venv \
+        --exclude node_modules --exclude vendor --exclude build --exclude dist --exclude third_party \
+        --timeout "${SEMGREP_TIMEOUT}" --metrics=off \
+        --json --output report.json --time --verbose \
+        "$CI_PROJECT_DIR" || true
+
+      [ -s report.json ] || echo "{}" > report.json
+
+      # Upload to DefectDojo only if variables are present
+      if [ -n "${DEFECT_DOJO_URL:-}" ] && [ -n "${DEFECT_DOJO_API_TOKEN:-}" ] \
+         && [ -n "${DOJO_PRODUCT:-}" ] && [ -n "${DOJO_PRODUCT_TYPE:-}" ]; then
+        DOJO_ENGAGEMENT_COMPUTED="Branch: ${CI_COMMIT_REF_NAME}"
+        RESPONSE=$(curl -sS -w "\n%{http_code}" -X POST "$DEFECT_DOJO_URL/api/v2/reimport-scan/" \
+          -H "Authorization: Token $DEFECT_DOJO_API_TOKEN" \
+          -F "scan_type=Semgrep JSON Report" \
+          -F "file=@report.json" \
+          -F "product_name=$DOJO_PRODUCT" \
+          -F "product_type_name=$DOJO_PRODUCT_TYPE" \
+          -F "engagement_name=$DOJO_ENGAGEMENT_COMPUTED" \
+          -F "engagement_type=CI/CD" \
+          -F "commit_hash=$CI_COMMIT_SHA" \
+          -F "branch_tag=$CI_COMMIT_REF_NAME" \
+          -F "build_id=$CI_PIPELINE_ID" \
+          -F "auto_create_context=true" \
+          -F "deduplication_on_engagement=true" \
+          -F "close_old_findings=false")
+        CODE="$(printf '%s' "$RESPONSE" | tail -n1)"
+        echo "Dojo reimport HTTP $CODE"
+        if [ "$CODE" -ge 400 ]; then
+          echo "Falling back to initial import…"
+          curl -sS -X POST "$DEFECT_DOJO_URL/api/v2/import-scan/" \
+            -H "Authorization: Token $DEFECT_DOJO_API_TOKEN" \
+            -F "scan_type=Semgrep JSON Report" \
+            -F "file=@report.json" \
+            -F "product_name=$DOJO_PRODUCT" \
+            -F "product_type_name=$DOJO_PRODUCT_TYPE" \
+            -F "engagement_name=$DOJO_ENGAGEMENT_COMPUTED" \
+            -F "engagement_type=CI/CD" \
+            -F "commit_hash=$CI_COMMIT_SHA" \
+            -F "branch_tag=$CI_COMMIT_REF_NAME" \
+            -F "build_id=$CI_PIPELINE_ID" \
+            -F "active=true" -F "verified=false" \
+            -F "auto_create_context=true" \
+            -F "deduplication_on_engagement=true" \
+            -F "close_old_findings=false" || true
+        fi
+      else
+        echo "[INFO] Dojo vars not set; skipping upload."
+      fi
