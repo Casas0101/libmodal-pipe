@@ -23,6 +23,7 @@ extern "C" {
 
 #include <sched.h>
 #include <pthread.h>
+#include <stdint.h>
 
 // This is set to 0 by the signal handler, you should set it to 1 when you are
 // done initializing then so your main() while loop can check this for shutdown.
@@ -252,6 +253,25 @@ cpu_set_t cpu_set_big_cores(void);
 cpu_set_t cpu_set_gold_core(void);
 cpu_set_t cpu_set_big_cores_and_gold_core(void);
 cpu_set_t cpu_set_all_cores(void);
+
+
+////////////////////////////////////////////////////////////////////////////////
+// not strictly for starting and stopping, but common functions that live in
+// main loops all over MPA
+////////////////////////////////////////////////////////////////////////////////
+
+
+int64_t mpa_time_monotonic_ns(void);
+
+
+int64_t mpa_time_realtime_ns(void);
+
+
+void mpa_nanosleep(uint64_t ns);
+
+
+int mpa_loop_sleep(double rate_hz, int64_t* next_time, int en_warning);
+
 
 #ifdef __cplusplus
 }
