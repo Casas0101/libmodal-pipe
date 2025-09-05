@@ -24,18 +24,19 @@ extern "C" {
 // Include all separated interface headers
 #include <pipe_interfaces/camera_image_metadata_t.h>
 
-#include "pipe_interfaces/tof_data_t.h"
-#include "pipe_interfaces/tof2_data_t.h"
-#include "pipe_interfaces/imu_data_t.h"
-#include "pipe_interfaces/point_cloud_metadata_t.h"
-#include "pipe_interfaces/tag_detection_t.h"
-#include "pipe_interfaces/pose_4dof_t.h"
-#include "pipe_interfaces/pose_vel_6dof_t.h"
-#include "pipe_interfaces/pose_vel_6dof2_t.h"
-#include "pipe_interfaces/vio_data_t.h"
-#include "pipe_interfaces/vfc_data_t.h"
-#include "pipe_interfaces/baro_data_t.h"
-#include "pipe_interfaces/rc_channels_t.h"
+#include <pipe_interfaces/tof_data_t.h>
+#include <pipe_interfaces/tof2_data_t.h>
+#include <pipe_interfaces/imu_data_t.h>
+#include <pipe_interfaces/point_cloud_metadata_t.h>
+#include <pipe_interfaces/tag_detection_t.h>
+#include <pipe_interfaces/pose_4dof_t.h>
+#include <pipe_interfaces/pose_vel_6dof_t.h>
+#include <pipe_interfaces/pose_vel_6dof2_t.h>
+#include <pipe_interfaces/vio_data_t.h>
+#include <pipe_interfaces/vfc_data_t.h>
+#include <pipe_interfaces/baro_data_t.h>
+#include <pipe_interfaces/rc_channels_t.h>
+#include <pipe_interfaces/cpu_stats2_t.h>
 
 #if defined MAVLINK_H || defined EN_MAVLINK_SUPPORT
 #include "pipe_interfaces/mavlink_message_t.h"
