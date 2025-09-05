@@ -230,8 +230,8 @@ typedef struct cpu_stats2_t{
     float    gpu_load;          ///< current gpu load (%)
     float    gpu_load_10s;      ///< gpu load for past 10 seconds (%)
     float    mem_t;             ///< Memory Temperature
-    uint32_t mem_total_mb;      ///< total memory in MB
-    uint32_t mem_use_mb;        ///< memory used by processes in MB, not including cache
+    uint32_t mem_total_kb;      ///< total memory in KB
+    uint32_t mem_use_kb;        ///< memory used by processes in KB, not including cache
     uint32_t flags;             ///< flags
     uint32_t uptime_s;          ///< system uptime in seconds
     time_t   clock_time;        ///< seconds since epoch, set by time() in time.h
