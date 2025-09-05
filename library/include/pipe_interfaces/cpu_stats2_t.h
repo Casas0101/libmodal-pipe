@@ -61,26 +61,32 @@ COMMAND_SET_PITMODE_AUTO)
 #define CPU_MON_MAX_CPU         8 // packet allows up to 8 cores
 
 // thresholds to trigger overheat and overload flags
-#define CPU_STATS_CPU_OVERLOAD_THRESHOLD    80.0f   // %80 total cpu use to trigger CPU Overload flag
-#define CPU_STATS_CPU_OVERHEAT_THRESHOLD    90.0f   // 90C max cpu temp to trigger CPU Overheat flag
+#define CPU_STATS_CPU_OVERLOAD_THRESHOLD      80.0f   // %80 total cpu use to trigger CPU Overload flag
+#define CPU_STATS_CPU_OVERHEAT_THRESHOLD      85.0f   // DEPRECATED DO NOT USE
+#define CPU_STATS_CPU_OVERHEAT_WARN_THRESHOLD 85.0f   // 85C max cpu temp to trigger CPU Overheat Warning flag
+#define CPU_STATS_CPU_OVERHEAT_CRIT_THRESHOLD 95.0f   // 95C max cpu temp to trigger CPU Overheat Crtical flag
 
 // flags that can be set in cpu_stats_t
-#define CPU_STATS_FLAG_CPU_MODE_AUTO    (1<<0)  // indicates CPU clock scaling is in Auto mode
-#define CPU_STATS_FLAG_CPU_MODE_PERF    (1<<1)  // indicates CPU clock scaling is in performance mode
-#define CPU_STATS_FLAG_GPU_MODE_AUTO    (1<<2)  // indicates GPU clock scaling is in Auto mode
-#define CPU_STATS_FLAG_GPU_MODE_PERF    (1<<3)  // indicates GPU clock scaling is in performance mode
-#define CPU_STATS_FLAG_CPU_OVERLOAD     (1<<4)  // indicates the total CPU usage is over %80 use
-#define CPU_STATS_FLAG_CPU_OVERHEAT     (1<<5)  // indicates the max CPU core temp is over 90C
-#define CPU_STATS_FLAG_CPU_MODE_POWERSAVE       (1<<6)  // indicates CPU clock scaling is in powersave mode
-#define CPU_STATS_FLAG_CPU_MODE_CONSERVATIVE    (1<<7)  // indicates CPU clock scaling is in conservative mode
-#define CPU_STATS_FLAG_STANDBY_ACTIVE   (1<<8)  // indicates standby mode is active
-#define CPU_STATS_FLAG_PITMODE_ACTIVE   (1<<8)  // indicates pitmode is active
-#define CPU_STATS_FLAG_CPU_MODE_COOL    (1<<9)  // indicates CPU clock scaling is in cool mode
-#define CPU_STATS_FLAG_PITMODE_AUTOMATIC    (1<<10) // indicates pitmode is toggling automatically
+#define CPU_STATS_FLAG_CPU_MODE_AUTO     (1<<0)  // indicates CPU clock scaling is in Auto mode
+#define CPU_STATS_FLAG_CPU_MODE_PERF     (1<<1)  // indicates CPU clock scaling is in performance mode
+#define CPU_STATS_FLAG_GPU_MODE_AUTO     (1<<2)  // indicates GPU clock scaling is in Auto mode
+#define CPU_STATS_FLAG_GPU_MODE_PERF     (1<<3)  // indicates GPU clock scaling is in performance mode
+#define CPU_STATS_FLAG_CPU_OVERLOAD      (1<<4)  // indicates the total CPU usage is over %80 use
+#define CPU_STATS_FLAG_CPU_OVERHEAT      (1<<5)  // DEPRECATED
+#define CPU_STATS_FLAG_CPU_OVERHEAT_WARN (1<<5)  // CPU temperature warning, not critical
+#define CPU_STATS_FLAG_CPU_MODE_POWERSAVE    (1<<6)  // indicates CPU clock scaling is in powersave mode
+#define CPU_STATS_FLAG_CPU_MODE_CONSERVATIVE (1<<7)  // indicates CPU clock scaling is in conservative mode
+#define CPU_STATS_FLAG_STANDBY_ACTIVE    (1<<8)  // DEPRECATED
+#define CPU_STATS_FLAG_PITMODE_ACTIVE    (1<<8)  // indicates pitmode is active
+#define CPU_STATS_FLAG_CPU_MODE_COOL     (1<<9)  // indicates CPU clock scaling is in cool mode
+#define CPU_STATS_FLAG_PITMODE_AUTOMATIC (1<<10) // indicates pitmode is toggling automatically
+#define CPU_STATS_FLAG_CPU_OVERHEAT_CRIT (1<<11) // indicates critical overheating
+#define CPU_STATS_FLAG_MEM_LEAK_DETECTED (1<<12) // indicates potential memory leak detected
+
 
 ////////////////////////////////////////////////////////////////////////////////
-// THIS OLD STRUCT IS DEPRECATED
-// PLEASE USE cpu_stats2_t INSTEAD
+// This is the old cpu_stats_t struct. Nothing wrong with it, and it will
+// continue to be published. Use cpu_stats2_t for more info.
 ////////////////////////////////////////////////////////////////////////////////
 typedef struct cpu_stats_t{
     uint32_t magic_number;      ///< unique 32-bit number used to signal the beginning of a packet
@@ -145,7 +151,6 @@ typedef struct cpu_stats_t{
  *             error then NULL is returned and n_packets is set to 0
  */
 #include <stdio.h>
-__attribute__((deprecated("cpu_stats_t is deprecated, please use cpu_stats2_t instead")))
 static inline cpu_stats_t* modal_cpu_validate_pipe_data(char* data, int bytes, int* n_packets)
 {
     cpu_stats_t* new_ptr = (cpu_stats_t*) data;
@@ -237,11 +242,10 @@ typedef struct cpu_stats2_t{
     time_t   clock_time;        ///< seconds since epoch, set by time() in time.h
     mpa_process_info_t top_cpu[CPU_STATS2_N_PROCS]; ///< top consumers of cpu cycles
     mpa_process_info_t top_mem[CPU_STATS2_N_PROCS]; ///< top consumers of memory
-    uint8_t  num_cpu;           ///< number of CPU cores
-    uint8_t  reserved1;         ///< spare reserved bytes for future expansion
-    uint8_t  reserved2;         ///< spare reserved bytes for future expansion
-    uint8_t  reserved3;         ///< spare reserved bytes for future expansion
-    uint32_t reserved4;         ///< spare reserved bytes for future expansion
+    float    mem_rate_mbps;     ///< rate that memory is being allocated in MB per second
+    uint32_t reserved1;         ///< spare reserved bytes for future expansion
+    uint32_t reserved2;         ///< spare reserved bytes for future expansion
+    uint32_t reserved3;         ///< spare reserved bytes for future expansion
 }__attribute__((packed)) cpu_stats2_t;
 
 
