@@ -64,30 +64,30 @@ extern "C"
  */
 #define IMU_RECOMMENDED_PIPE_SIZE (128 * 1024)
 
-    /**
-     * @brief      Use this to simultaneously validate that the data from a pipe
-     *             contains valid imu data, find the number of valid packets
-     *             contained in a single read from the pipe, and cast the raw data
-     *             buffer as an imu_data_t* for easy access.
-     *
-     *             This does NOT copy any data and the user does not need to
-     *             allocate an imu_data_t array separate from the pipe read buffer.
-     *             The data can be read straight out of the pipe read buffer, much
-     *             like reading data directly out of a mavlink_message_t message.
-     *
-     *             However, this does mean the user should finish processing this
-     *             data before returning the pipe data callback which triggers a new
-     *             read() from the pipe.
-     *
-     * @param[in]  data       pointer to pipe read data buffer
-     * @param[in]  bytes      number of bytes read into that buffer
-     * @param[out] n_packets  number of valid imu_data_t packets received
-     *
-     * @return     Returns the same data pointer provided by the first argument, but
-     *             cast to an imu_data_t* struct for convenience. If there was an
-     *             error then NULL is returned and n_packets is set to 0
-     */
-    imu_data_t *pipe_validate_imu_data_t(char *data, int bytes, int *n_packets);
+/**
+ * @brief      Use this to simultaneously validate that the data from a pipe
+ *             contains valid imu data, find the number of valid packets
+ *             contained in a single read from the pipe, and cast the raw data
+ *             buffer as an imu_data_t* for easy access.
+ *
+ *             This does NOT copy any data and the user does not need to
+ *             allocate an imu_data_t array separate from the pipe read buffer.
+ *             The data can be read straight out of the pipe read buffer, much
+ *             like reading data directly out of a mavlink_message_t message.
+ *
+ *             However, this does mean the user should finish processing this
+ *             data before returning the pipe data callback which triggers a new
+ *             read() from the pipe.
+ *
+ * @param[in]  data       pointer to pipe read data buffer
+ * @param[in]  bytes      number of bytes read into that buffer
+ * @param[out] n_packets  number of valid imu_data_t packets received
+ *
+ * @return     Returns the same data pointer provided by the first argument, but
+ *             cast to an imu_data_t* struct for convenience. If there was an
+ *             error then NULL is returned and n_packets is set to 0
+ */
+imu_data_t* pipe_validate_imu_data_t(char *data, int bytes, int *n_packets);
 
 #ifdef __cplusplus
 }

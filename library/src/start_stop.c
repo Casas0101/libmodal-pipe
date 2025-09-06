@@ -657,3 +657,66 @@ cpu_set_t cpu_set_all_cores(void)
 
     return set;
 }
+
+
+
+int64_t mpa_time_monotonic_ns(void)
+{
+    struct timespec ts;
+    if(clock_gettime(CLOCK_MONOTONIC, &ts)){
+        fprintf(stderr,"ERROR calling clock_gettime\n");
+        return -1;
+    }
+    return (int64_t)ts.tv_sec*1000000000 + (int64_t)ts.tv_nsec;
+}
+
+
+int64_t mpa_time_realtime_ns(void)
+{
+    struct timespec ts;
+    if(clock_gettime(CLOCK_REALTIME, &ts)){
+        fprintf(stderr,"ERROR calling clock_gettime\n");
+        return -1;
+    }
+    return (int64_t)ts.tv_sec*1000000000 + (int64_t)ts.tv_nsec;
+}
+
+
+void mpa_nanosleep(uint64_t ns)
+{
+    struct timespec req,rem;
+    req.tv_sec = ns/1000000000;
+    req.tv_nsec = ns%1000000000;
+    // loop untill nanosleep sets an error or finishes successfully
+    errno=0; // reset errno to avoid false detection
+    while(nanosleep(&req, &rem) && errno==EINTR){
+        req.tv_sec = rem.tv_sec;
+        req.tv_nsec = rem.tv_nsec;
+    }
+    return;
+}
+
+
+int mpa_loop_sleep(double rate_hz, int64_t* next_time, int en_warning)
+{
+    int64_t current_time = mpa_time_monotonic_ns();
+
+    // first run through, set up our time memory
+    if(*next_time<=0) *next_time = current_time;
+
+    // try to maintain output data rate
+    *next_time += (1000000000.0/rate_hz);
+
+    // uh oh, we fell behind
+    if(*next_time<=current_time){
+        if(en_warning){
+            fprintf(stderr, "WARNING mpa_loop_sleep fell behind\n");
+        }
+        return -1;
+    }
+
+    // normal operation
+    mpa_nanosleep(*next_time-current_time);
+    return 0;
+}
+
