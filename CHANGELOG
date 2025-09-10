@@ -1,6 +1,7 @@
 2.14.0
     * new timing and sleep functions
     * new cpu_stats2_t type
+    * new tool: voxl-inspect-pipe-info
 2.13.4
     * Add new backtrack active field to vfc type
     * fix optional support of mavlink

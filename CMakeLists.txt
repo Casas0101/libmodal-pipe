@@ -22,6 +22,9 @@ set(CMAKE_CXX_FLAGS "-std=gnu++11 -O3 -Werror -Wall -Wextra -Wuninitialized \
 set(CMAKE_C_FLAGS   "-Wl,--unresolved-symbols=ignore-in-shared-libs ${CMAKE_C_FLAGS}")
 set(CMAKE_CXX_FLAGS "-Wl,--unresolved-symbols=ignore-in-shared-libs ${CMAKE_CXX_FLAGS}")
 
+
+## TODO REMOVE THIS ONCE CROSS 4.5 is released!! This directory is now in the
+## voxl-cross 4.5 toolchain file!!!
 if(PLATFORM STREQUAL QCS6490)
 	link_directories(${TARGET_SYSROOT}/usr/lib/qcm6490)
 endif()
@@ -52,9 +55,10 @@ add_subdirectory(library)
 # optionally build example binaries
 set(BUILD_EXAMPLES ON CACHE BOOL "Whether to build examples or not")
 if(BUILD_EXAMPLES)
-	message(STATUS "INFO: Building examples")
+	message(STATUS "INFO: Building examples and tools")
 	add_subdirectory(examples)
+	add_subdirectory(tools)
 else()
-	message(STATUS "INFO: Skipping examples")
+	message(STATUS "INFO: Skipping examples and tools")
 endif()
 

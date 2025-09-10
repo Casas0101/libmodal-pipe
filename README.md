@@ -1,10 +1,10 @@
 # libmodal-pipe
 
-This is a library to support named-pipe communication between a local server and multiple local clients.
+This is a library to support named-pipe communication between a data publisher (server) and multiple consumers (clients).
 
 To test and demonstrate its function, this includes an example "modal-hello-server" and "modal-hello-client" that can be tried for fun. The server simple sends "hello" to the client once a second. This can be used to test the pipe behavior of multiple clients starting and stopping.
 
-## Build dependencies
+## Build Dependencies
 
 - libmodal-json
 - voxl-mavlink
@@ -12,7 +12,7 @@ To test and demonstrate its function, this includes an example "modal-hello-serv
 
 ## Build Environment
 
-This project builds in the voxl-cross 4.X docker image
+This project builds in the voxl-cross >=4.4 docker image
 
 Follow the instructions here to build and install the voxl-cross docker image:
 https://gitlab.com/voxl-public/voxl-docker
@@ -24,7 +24,7 @@ https://gitlab.com/voxl-public/voxl-docker
 
 ```bash
 ~/git/libmodal-pipe$ voxl-docker -i voxl-cross
-voxl-cross(4.3):~$
+voxl-cross(4.4):~$
 ```
 
 2) Install dependencies inside the docker. You must specify both the hardware platform and binary repo section to pull from. CI will use the `dev` binary repo for `dev` branch jobs, otherwise it will select the correct target SDK-release based on tags. When building yourself, you must decide what your intended target is, usually `dev`
@@ -34,9 +34,9 @@ You must also specify if you are building for a 1.X VOXL 2 system image (Ubtuntu
 
 
 ```bash
-voxl-cross(4.3):~$ ./install_build_deps.sh qrb5165 dev
+voxl-cross(4.4):~$ ./install_build_deps.sh qrb5165 dev
 OR
-voxl-cross(4.3):~$ ./install_build_deps.sh qrb5165-2 dev
+voxl-cross(4.4):~$ ./install_build_deps.sh qrb5165-2 dev
 ```
 
 
@@ -44,16 +44,16 @@ voxl-cross(4.3):~$ ./install_build_deps.sh qrb5165-2 dev
 
 
 ```bash
-voxl-cross(4.3):~$ ./build.sh qrb5165
+voxl-cross(4.4):~$ ./build.sh qrb5165
 OR
-voxl-cross(4.3):~$ ./build.sh qrb5165-2
+voxl-cross(4.4):~$ ./build.sh qrb5165-2
 ```
 
 
 4) Make a deb package while still inside the docker.
 
 ```bash
-voxl-cross(4.3):~$ ./make_package.sh
+voxl-cross(4.4):~$ ./make_package.sh
 ```
 
 This will make a new .deb package file in your working directory. The name and version number came from the package control file. If you are updating the package version, edit it there.
