@@ -69,7 +69,7 @@ semgrep_dojo_report:
     - 'python3 --version || true'
     - |
       cat > sarif_patch.py <<'PY'
-      import json, os, sys
+      import json, os
 
       sarif_path = "report.sarif.json"
       repo_root = os.environ.get("CI_PROJECT_DIR", "")
@@ -79,10 +79,8 @@ semgrep_dojo_report:
               return uri
           if uri.startswith("file://"):
               uri = uri[len("file://"):]
-          # Normalize to relative to repo_root if possible
           if repo_root and uri.startswith(repo_root + "/"):
               return uri[len(repo_root)+1:]
-          # Strip leading slash to keep it repo-relative
           return uri.lstrip("/")
 
       def add_snippet(phys_loc: dict, repo_root: str):
@@ -90,23 +88,18 @@ semgrep_dojo_report:
           uri = art.get("uri")
           if not uri:
               return
-          # Build on-disk path
           file_path = os.path.join(repo_root, uri) if not os.path.isabs(uri) else uri
           region = phys_loc.get("region") or {}
           start = int(region.get("startLine") or 1)
           end = int(region.get("endLine") or start)
-          # Expand context ±3 lines
           try:
               with open(file_path, "r", encoding="utf-8", errors="replace") as f:
                   lines = f.readlines()
-              n = len(lines)
               s = max(1, start - 3) - 1
-              e = min(n, end + 3)
-              snippet = "".join(lines[s:e])
-              region.setdefault("snippet", {})["text"] = snippet
+              e = min(len(lines), end + 3)
+              region.setdefault("snippet", {})["text"] = "".join(lines[s:e])
               phys_loc["region"] = region
           except Exception:
-              # Best-effort; ignore if files aren't present
               pass
 
       with open(sarif_path, "r", encoding="utf-8") as f:
@@ -117,14 +110,10 @@ semgrep_dojo_report:
               for loc in (res.get("locations") or []):
                   phys = loc.get("physicalLocation") or {}
                   art = phys.get("artifactLocation") or {}
-                  uri = art.get("uri")
-                  # Make path relative
-                  new_uri = rel_uri(uri)
-                  art["uri"] = new_uri
+                  art["uri"] = rel_uri(art.get("uri"))
                   phys["artifactLocation"] = art
-                  loc["physicalLocation"] = phys
-                  # Add snippet if possible
                   add_snippet(phys, repo_root)
+                  loc["physicalLocation"] = phys
 
       with open(sarif_path, "w", encoding="utf-8") as f:
           json.dump(data, f)
@@ -139,7 +128,7 @@ semgrep_dojo_report:
       if [ -n "${DEFECT_DOJO_URL:-}" ] && [ -n "$DOJO_TOKEN" ] \
          && [ -n "${DOJO_PRODUCT:-}" ] && [ -n "${DOJO_PRODUCT_TYPE:-}" ]; then
         DOJO_ENGAGEMENT_NAME="Branch: ${CI_COMMIT_REF_NAME}"
-        SCAN_DATE="$(date -u +%FT%TZ)"
+        SCAN_DATE="$(date -u +%F)"   # YYYY-MM-DD (required by Dojo)
 
         # Re-import into the SARIF test by title; if not found, create it
         HTTP_CODE=$(curl -sS -o dojo_resp.json -w "%{http_code}" -X POST "$DEFECT_DOJO_URL/api/v2/reimport-scan/" \
