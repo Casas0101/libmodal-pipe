@@ -15,7 +15,7 @@ include:
   - project: 'voxl-public/voxl-sdk/ci-tools'
     file: '/pipeline-configs/cross-v4-qcs6490.yml'
 
-# --- Semgrep → DefectDojo (paste at end) ---
+# --- Semgrep → DefectDojo (SARIF with snippets) ---
 semgrep_dojo_report:
   image: semgrep/semgrep:1.135.0
   stage: .post
@@ -25,51 +25,40 @@ semgrep_dojo_report:
     DOJO_PRODUCT: "libmodal-pipe"
     DOJO_PRODUCT_TYPE: "Core_Libs"
     SEMGREP_TIMEOUT: "600"
-    # Set to "1" to also scan files ignored by gitignore/untracked
     SEMGREP_NO_GIT_IGNORE: "0"
     DEBIAN_FRONTEND: noninteractive
 
   before_script:
     - export PATH="$HOME/.local/bin:$PATH"
     - if ! command -v curl >/dev/null 2>&1; then apk add --no-cache curl ca-certificates; fi
-    # Optional baseline .semgrepignore (no heredoc—safe in YAML)
     - |
       if [ ! -f .semgrepignore ]; then
-        printf '%s\n' \
-        '# common noise' \
-        '**/node_modules/**' \
-        '**/vendor/**' \
-        '**/build/**' \
-        '**/dist/**' \
-        '**/.venv/**' \
-        '**/venv/**' \
-        '**/.git/**' > .semgrepignore
+        printf '%s\n' '**/node_modules/**' '**/vendor/**' '**/build/**' '**/dist/**' '**/.venv/**' '**/venv/**' '**/.git/**' > .semgrepignore
       fi
 
   script:
     - set -euo pipefail
     - |
-      # Rule packs: r/all covers bash, python, c/cpp, dockerfile, yaml/json, etc.
       CONFIGS=( "r/all" "p/secrets" "p/docker" )
-
       ARGS=()
       for c in "${CONFIGS[@]}"; do ARGS+=( --config "$c" ); done
-      if [ "${SEMGREP_NO_GIT_IGNORE}" = "1" ]; then ARGS+=( --no-git-ignore ); fi
+      [ "${SEMGREP_NO_GIT_IGNORE}" = "1" ] && ARGS+=( --no-git-ignore )
 
-      echo ">>> Running Semgrep with: ${CONFIGS[*]}"
+      echo ">>> Running Semgrep (SARIF) with: ${CONFIGS[*]}"
       semgrep --version || true
 
+      # Produce SARIF with dataflow traces; DefectDojo will ingest the snippet regions from SARIF
       semgrep scan \
         "${ARGS[@]}" \
         --exclude .git --exclude .venv --exclude venv \
         --exclude node_modules --exclude vendor --exclude build --exclude dist --exclude third_party \
         --timeout "${SEMGREP_TIMEOUT}" --metrics=off \
-        --json --output report.json --time --verbose \
-        "$CI_PROJECT_DIR" || true
+        --sarif --output report.sarif.json \
+        --dataflow-traces || true
 
-      [ -s report.json ] || echo "{}" > report.json
+      [ -s report.sarif.json ] || echo '{"version":"2.1.0","runs":[]}' > report.sarif.json
 
-      # --- Upload to DefectDojo ---
+      # --- Upload to DefectDojo as SARIF ---
       DOJO_TOKEN="${DEFECT_DOJO_API_TOKEN:-}"
       if [ -n "$DOJO_TOKEN" ] && [ -f "$DOJO_TOKEN" ]; then DOJO_TOKEN="$(cat "$DOJO_TOKEN")"; fi
 
@@ -79,8 +68,8 @@ semgrep_dojo_report:
 
         RESPONSE=$(curl -fsS -w "\n%{http_code}" -X POST "$DEFECT_DOJO_URL/api/v2/reimport-scan/" \
           -H "Authorization: Token $DOJO_TOKEN" \
-          -F "scan_type=Semgrep JSON Report" \
-          -F "file=@report.json" \
+          -F "scan_type=SARIF" \
+          -F "file=@report.sarif.json" \
           -F "product_name=$DOJO_PRODUCT" \
           -F "product_type_name=$DOJO_PRODUCT_TYPE" \
           -F "engagement_name=$DOJO_ENGAGEMENT_COMPUTED" \
@@ -97,8 +86,8 @@ semgrep_dojo_report:
         if [ "$CODE" -ge 400 ]; then
           curl -fsS -X POST "$DEFECT_DOJO_URL/api/v2/import-scan/" \
             -H "Authorization: Token $DOJO_TOKEN" \
-            -F "scan_type=Semgrep JSON Report" \
-            -F "file=@report.json" \
+            -F "scan_type=SARIF" \
+            -F "file=@report.sarif.json" \
             -F "product_name=$DOJO_PRODUCT" \
             -F "product_type_name=$DOJO_PRODUCT_TYPE" \
             -F "engagement_name=$DOJO_ENGAGEMENT_COMPUTED" \
