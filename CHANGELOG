@@ -1,3 +1,5 @@
+2.14.2
+    * Fix for ion buffer shutdown
 2.14.1
     * new tool: voxl-inspect-pipe-info
 2.14.0
