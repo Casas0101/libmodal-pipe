@@ -65,8 +65,7 @@ typedef struct server_channel_t{
     int         control_thread_priority;            ///< 0-99
     int         n_clients;                          ///< number of clients in any state
     char        client_names[N_CLIENT][NAME_LEN];   ///< store name of each client
-    int         server_socks[N_CLIENT];
-    int         client_sock_fd[N_CLIENT];
+    int         client_sock_fd[N_CLIENT];           ///< client socket used by server to send fds
     int         flags;                              ///< copy of flags passed to server open function
 
     // normal writing and changing pipe size is protected on a per-client basis so
@@ -375,6 +374,10 @@ void _ion_buf_control_cb(int ch, char* data, int bytes, __attribute__((unused)) 
     for(int i = 0; i < n_bufs; i++)
     {
         mpa_ion_buf_pool_mark_buf_unused(c[ch].ion_pool_ref, bufs[i]);
+        if (en_debug) {
+            int bufs_in_use = c[ch].ion_pool_ref->n_bufs - mpa_ion_buf_pool_get_num_unused(c[ch].ion_pool_ref);
+            printf("ch: %d marking ion buf %d as unused, in_use: %d\n", ch, bufs[i].buffer_id, bufs_in_use);
+        }
     }
 
     return;
@@ -1716,7 +1719,7 @@ int pipe_server_write_ion_buffer(int ch, mpa_ion_buf_pool_t* ion_pool, mpa_ion_b
         fprintf(stderr, "ERROR in %s, channel should be between 0 & %d\n", __FUNCTION__, PIPE_SERVER_MAX_CHANNELS-1);
         return -1;
     }
-    if(ion_buf==NULL){
+    if(!ion_buf){
         fprintf(stderr, "ERROR in %s, received NULL ion buf pointer\n", __FUNCTION__);
         return -1;
     }
@@ -1736,33 +1739,78 @@ int pipe_server_write_ion_buffer(int ch, mpa_ion_buf_pool_t* ion_pool, mpa_ion_b
         return -1;
     }
 
-    int clients_sent_to = 0;
-
-    // verify that client is still connected before sending msg
-    for(int i=0; i<c[ch].n_clients; i++){
-        if (c[ch].client_sock_fd[i] != 0){// && c[ch].client_state[i] == CLIENT_CONNECTED){
-            struct pollfd pfd;
-            pfd.fd = c[ch].client_sock_fd[i];
-            pfd.events = POLLOUT; // Check writability
-
-            int ret = poll(&pfd, 1, 0); // Non-blocking poll
-            if (ret > 0 && (pfd.revents & POLLHUP)) {
-                // printf("client might have dc'd\n");
-                continue;
-            } else {
-                send_fd(c[ch].client_sock_fd[i], fd);
-                c[ch].ion_pool_ref = ion_pool;
-                clients_sent_to++;
-            }
-        }
-    }
-
-    ion_pool->n_client_references[ion_buf->buffer_id] += clients_sent_to;
-
-    // set the magic number so the user doesn't have to
     ion_buf->magic_number = MPA_ION_BUFFER_MAGIC_NUMBER;
 
-    return pipe_server_write(ch, (const void*)ion_buf, sizeof(mpa_ion_buf_t));
+    int clients_sent_to = 0;
+    if(en_debug){
+        printf("server preparing to send ion buffer id %d (fd %d) to clients, n_clients: %d, time: %ld\n",
+               ion_buf->buffer_id, fd, c[ch].n_clients, _time_monotonic_ns());
+    }
+
+    for(int i=0; i<c[ch].n_clients; i++){
+        pthread_mutex_lock(&c[ch].client_mtx[i]);
+
+        if((c[ch].client_state[i] == CLIENT_DISCONNECTED) || (c[ch].data_fd[i]<=0)){
+            pthread_mutex_unlock(&c[ch].client_mtx[i]);
+            continue;
+        }
+
+        int sock = c[ch].client_sock_fd[i];
+        int flag_as_disconnected = (sock < 0) ? 1 : 0;
+
+        if(!flag_as_disconnected){        
+            struct pollfd pfd;
+            pfd.fd = sock;
+            pfd.events = POLLOUT; // Check writability
+            int ret = poll(&pfd, 1, 0); // Non-blocking poll
+            bool ok_to_write = (ret > 0) &&
+                               (pfd.revents & POLLOUT) &&
+                               !(pfd.revents & (POLLERR | POLLHUP | POLLNVAL));
+            if(!ok_to_write){
+                if(en_debug){
+                    fprintf(stderr, "client %d (ch %d) socket not writable, client likey dc'd\n", i, ch);
+                }
+                flag_as_disconnected = 1;
+            }
+        }
+        
+        if(!flag_as_disconnected && send_fd(sock, fd) < 0) {
+            if(en_debug){
+                fprintf(stderr, "send_fd failed for client %d (ch %d), client likey dc'd\n", i, ch);
+            }
+            flag_as_disconnected = 1;
+        }
+
+        if(flag_as_disconnected){
+            _disconnect_client(ch, i);
+            pthread_mutex_unlock(&c[ch].client_mtx[i]);
+            continue;
+        }
+
+        pthread_mutex_unlock(&c[ch].client_mtx[i]);
+
+        c[ch].ion_pool_ref = ion_pool;
+        int wr = pipe_server_write_to_client(ch, i, (const void*)ion_buf, sizeof(mpa_ion_buf_t));
+        if(wr<0){
+            if(en_debug){
+                fprintf(stderr, "WARN: wrote FD but header write failed to client %d (ch %d)\n", i, ch);
+            }
+            continue;
+        }
+
+        clients_sent_to++;
+    }
+    
+    if(en_debug){
+        printf("server sending ion buffer id %d to %d clients, n_clients: %d\n",
+               ion_buf->buffer_id, clients_sent_to, c[ch].n_clients);
+    }
+
+    if(clients_sent_to > 0){
+        ion_pool->n_client_references[ion_buf->buffer_id] += clients_sent_to;
+    } 
+
+    return 0;
 }
 #endif
 

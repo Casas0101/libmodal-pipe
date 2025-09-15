@@ -26,6 +26,7 @@
 #include <pthread.h>
 #include <signal.h> // for pthread_kill
 #include <limits.h> // for PATH_MAX
+#include <poll.h>
 
 #include <modal_pipe_client.h>
 #include <modal_start_stop.h>
@@ -44,6 +45,10 @@
 typedef struct client_channel_t{
     int                 running;            ///< flag to indicate if helper thread should shut down
     int                 claimed;            ///< flag to indicate that the channel has been claimed, even if it is not yet running
+    int                 closing;            ///< flag: channel is shutting down, no new callbacks
+    int                 cb_inflight;        ///< count of callbacks currently executing
+    pthread_mutex_t     cb_mutex;           ///< protects cb_inflight
+    pthread_cond_t      cb_cond;            ///< signal when cb_inflight == 0
     int                 data_fd;            ///< this is the file descriptor to read data from
     int                 control_fd;         ///< one control pipe per channel, store fd here
     int                 sock_fd;          ///< this is the file descriptor to read socket data from
@@ -80,6 +85,8 @@ static client_channel_t c[N_CH];
 #define en_debug (c[ch].flags & CLIENT_FLAG_EN_DEBUG_PRINTS)
 // each channel gets a mutex to protect during init or cleanup
 static pthread_mutex_t mtx[N_CH];
+// each channel gets a mutex to write back to the control pipe
+static pthread_mutex_t ctrl_mtx[N_CH];
 // One mutex to protect the claimed field of all channels
 static pthread_mutex_t claim_mtx;
 
@@ -94,9 +101,7 @@ static void _clean_channel(int ch)
     if((c[ch].flags & CLIENT_FLAG_EN_ION_BUF_HELPER) && c[ch].sock_fd != 0){
         // sanity cleanup to inform server that the buffer is unused 
         // if the function wasn't called or its exec was interrupted  
-#ifdef EN_ION_BUF
-        pipe_client_report_mpa_ion_buf_unused(ch, (mpa_ion_buf_t*)c[ch].buf);
-#endif
+
         // close the socket
         shutdown(c[ch].sock_fd, SHUT_RDWR);
         close(c[ch].sock_fd);
@@ -132,6 +137,11 @@ static void _clean_channel(int ch)
     c[ch].helper_thread_id = 0;
     c[ch].helper_enabled = 0;
 
+    c[ch].closing = 0;
+    c[ch].cb_inflight = 0;
+    pthread_mutex_init(&c[ch].cb_mutex, NULL);
+    pthread_cond_init(&c[ch].cb_cond, NULL);
+
     // All that's left are callbacks which we should leave alone so the user
     // only needs to set them once without them getting wiped.
     return;
@@ -154,6 +164,7 @@ int pipe_client_report_mpa_ion_buf_unused(int ch, mpa_ion_buf_t* buf)
     // it should be -1 if inactive
     if(buf->fd >= 0)
     {
+        if (en_debug) printf("ch: %d reporting ion buf %d as unused\n", ch, buf->buffer_id);
         // send the ion buffer info back through the control pipe
         ret = pipe_client_send_control_cmd_bytes(ch, buf, sizeof(mpa_ion_buf_t));
 
@@ -214,6 +225,7 @@ static int _read_helper(int ch, char* buf, int bytes_to_read)
 
     // quickly check if running changed while we were reading
     if(!c[ch].running){
+        if (bytes_read > 0) return bytes_read;
         if(en_debug){
             printf("helper thread for channel %d stopping by request\n", ch);
         }
@@ -685,9 +697,13 @@ static void* _helper_func(void* context)
 #ifdef EN_ION_BUF
         // ion buf helper is done here, check the packet, and send callback if requested
         else if(is_ion_buf_helper){
-            if(c[ch].ion_buf_cb){
-                // use channel's buf as the ion buf type
-                mpa_ion_buf_t* ion_buf = (mpa_ion_buf_t*)c[ch].buf;
+            // use channel's buf as the ion buf type
+            mpa_ion_buf_t* ion_buf = (mpa_ion_buf_t*)c[ch].buf;
+
+            if(!c[ch].closing && c[ch].ion_buf_cb){
+                pthread_mutex_lock(&c[ch].cb_mutex);
+                c[ch].cb_inflight++;
+                pthread_mutex_unlock(&c[ch].cb_mutex);
 
                 // check that the read packet is valid
                 if(ion_buf->magic_number != MPA_ION_BUFFER_MAGIC_NUMBER){
@@ -702,10 +718,33 @@ static void* _helper_func(void* context)
                 // check that the fd value is valid before doing callback 
                 if(ion_buf->fd >= 0){
                     c[ch].ion_buf_cb(ch, ion_buf, c[ch].cb_context_ion_buf);
+                }
                     
-                    // report the buffer as unused in case the user did not in the callback
-                    if (!manual_ion_release)
-                        pipe_client_report_mpa_ion_buf_unused(ch, ion_buf);
+                // report the buffer as unused in case the user did not in the callback
+                if (!manual_ion_release)
+                    pipe_client_report_mpa_ion_buf_unused(ch, ion_buf);
+
+                pthread_mutex_lock(&c[ch].cb_mutex);
+                c[ch].cb_inflight--;
+                if (c[ch].cb_inflight == 0) {
+                    pthread_cond_signal(&c[ch].cb_cond);
+                }
+                pthread_mutex_unlock(&c[ch].cb_mutex);
+            }
+            else {
+
+                if(en_debug) printf("channel %d is closing, releasing ion buffer\n", ch);
+                // We already read the ion header from the data pipe (c[ch].buf).
+                // Try to receive the fd and immediately release it to the server
+                // so no buffers remain “held” by a closing client.
+                if(ion_buf->magic_number == MPA_ION_BUFFER_MAGIC_NUMBER){
+                    int fd = recv_fd(c[ch].sock_fd);
+                    if (fd >= 0) {
+                        ion_buf->fd = fd;
+                        ion_buf->bo = NULL;
+                    }
+                    // Force release regardless of MANUAL flag during shutdown
+                    (void)pipe_client_report_mpa_ion_buf_unused(ch, ion_buf);
                 }
             }
             continue;
@@ -858,6 +897,8 @@ int pipe_client_open(int ch, const char* name_or_location, const char* client_na
     strcpy(c[ch].pipe_dir, dir);
     strcpy(c[ch].name, client_name);
     c[ch].flags = flags;
+    c[ch].closing = 0;
+    c[ch].cb_inflight = 0;
 
     // construct request path for later use
     strcpy(c[ch].req_path,dir);
@@ -1242,14 +1283,14 @@ int pipe_client_send_control_cmd(int ch, const void* cmd)
         printf("Error trying to send control command to pipe ch%d %s, no control pipe\n", ch, c[ch].pipe_dir);
         return PIPE_ERROR_CTRL_NOT_AVAILABLE;
     }
-    pthread_mutex_lock(&mtx[ch]);
+    pthread_mutex_lock(&ctrl_mtx[ch]);
     int len = strlen(cmd)+1;
     if(write(c[ch].control_fd, cmd, len)!=len){
         perror("ERROR writing to control pipe");
-        pthread_mutex_unlock(&mtx[ch]);
+        pthread_mutex_unlock(&ctrl_mtx[ch]);
         return -1;
     }
-    pthread_mutex_unlock(&mtx[ch]);
+    pthread_mutex_unlock(&ctrl_mtx[ch]);
     return 0;
 }
 
@@ -1270,13 +1311,13 @@ int pipe_client_send_control_cmd_bytes(int ch, const void* data, int bytes)
         return PIPE_ERROR_CTRL_NOT_AVAILABLE;
     }
     // simple write to our open fd
-    pthread_mutex_lock(&mtx[ch]);
+    pthread_mutex_lock(&ctrl_mtx[ch]);
     if(write(c[ch].control_fd, data, bytes)!=bytes){
         perror("ERROR writing to control pipe");
-        pthread_mutex_unlock(&mtx[ch]);
+        pthread_mutex_unlock(&ctrl_mtx[ch]);
         return -1;
     }
-    pthread_mutex_unlock(&mtx[ch]);
+    pthread_mutex_unlock(&ctrl_mtx[ch]);
     return 0;
 }
 
@@ -1288,6 +1329,14 @@ static int _stop_helper_and_remove_pipe(int ch, int in_own_thread)
 
     // signal to stop running and disable callback
     c[ch].running = 0;
+
+    // wake any pending socket ops before join
+    #ifdef EN_ION_BUF
+    if((c[ch].flags & CLIENT_FLAG_EN_ION_BUF_HELPER) && c[ch].sock_fd != 0){
+        shutdown(c[ch].sock_fd, SHUT_RD);
+        if(en_debug) printf("ch: %d, shutdown socket %ld ns\n", ch, _time_monotonic_ns());
+    }
+    #endif
 
     // if helper thread is running, quit it
     if(c[ch].helper_enabled){
@@ -1320,10 +1369,10 @@ static int _stop_helper_and_remove_pipe(int ch, int in_own_thread)
             #ifdef __ANDROID__
                 errno = pthread_join(c[ch].helper_thread_id, NULL);
             #else
-                // do a timed join, 1 second timeout
+                // do a timed join, 3 second timeout
                 struct timespec thread_timeout;
                 clock_gettime(CLOCK_REALTIME, &thread_timeout);
-                thread_timeout.tv_sec += 1;
+                thread_timeout.tv_sec += 3;
                 errno = pthread_timedjoin_np(c[ch].helper_thread_id, NULL, &thread_timeout);
             #endif
                 c[ch].helper_ready = 0;
@@ -1333,22 +1382,25 @@ static int _stop_helper_and_remove_pipe(int ch, int in_own_thread)
             }
         }
     }
-
-#ifdef EN_ION_BUF
-    // if client was using socket, shutdown the socket, mark buffer as unused
-    if((c[ch].flags & CLIENT_FLAG_EN_ION_BUF_HELPER) && c[ch].sock_fd != 0){
-        pipe_client_report_mpa_ion_buf_unused(ch, (mpa_ion_buf_t*)c[ch].buf);
-        shutdown(c[ch].sock_fd, SHUT_RDWR);
-        close(c[ch].sock_fd);
-        c[ch].sock_fd = 0;
-    }
-#endif
-
+    
     // close the pipe to let the server know we are stopping the read
     if(c[ch].data_fd){
         close(c[ch].data_fd);
         c[ch].data_fd = 0;
     }
+
+    if(c[ch].control_fd){
+        close(c[ch].control_fd);
+        c[ch].control_fd = 0;
+    }
+
+#ifdef EN_ION_BUF
+    // if client was using socket, shutdown the socket, mark buffer as unused
+    if((c[ch].flags & CLIENT_FLAG_EN_ION_BUF_HELPER) && c[ch].sock_fd != 0){
+        close(c[ch].sock_fd);
+        c[ch].sock_fd = 0;
+    }
+#endif
 
     // remove the data pipe from the file system. This indicates to any other
     // clients that the data pipe name is now free to use
@@ -1399,11 +1451,35 @@ void pipe_client_close(int ch)
     // nothing to do if not running
     if(c[ch].running==0) return;
 
+    c[ch].flags |= CLIENT_FLAG_DISABLE_AUTO_RECONNECT;
+
+    #ifdef EN_ION_BUF
+    shutdown(c[ch].sock_fd, SHUT_WR);
+    if(en_debug) {   
+        printf("ch: %d, shutdown socket %ld ms\n", ch, _time_monotonic_ns());
+    }
+    #endif
+
     // slightly different behavior if closing from within our own helper thread
     pthread_t this_helper = c[ch].helper_thread_id;
     int in_own_thread = pthread_equal(pthread_self(), this_helper);
     if(en_debug && in_own_thread){
         fprintf(stderr, "calling close from within the helper thread\n");
+    }
+
+    c[ch].closing = 1;
+    
+    if (!in_own_thread) {
+        pthread_mutex_lock(&c[ch].cb_mutex);
+        struct timespec ts; clock_gettime(CLOCK_REALTIME, &ts); 
+        ts.tv_sec += 3;
+        while (c[ch].cb_inflight > 0) {
+            if (pthread_cond_timedwait(&c[ch].cb_cond, &c[ch].cb_mutex, &ts) == ETIMEDOUT) {
+                fprintf(stderr, "WARNING: timeout waiting for callbacks to finish on ch %d\n", ch);
+                break;
+            }
+        }
+        pthread_mutex_unlock(&c[ch].cb_mutex);
     }
 
     // lock the channel mutex, stop helper, and remove the pipe
