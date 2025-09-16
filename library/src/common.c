@@ -15,7 +15,7 @@
 
 
 #include <stdio.h>      // for fprintf
-#include <fcntl.h>  	// for O_WRONLY & O_NONBLOCK
+#include <fcntl.h>      // for O_WRONLY & O_NONBLOCK
 #include <string.h>
 #include <modal_json.h>
 #include <errno.h>
@@ -293,27 +293,77 @@ int pipe_kill_server_process(const char* name_or_location, float timeout_s)
     return -1;
 }
 
-int write_fault_code(fault_t *fault) {
 
-    int fd;
-	fd = open(FAULT_PATH, O_WRONLY|O_NONBLOCK);
-	if(fd<0){
-		perror("couldn't open fault pipe:");
-		fprintf(stderr, "make sure voxl-fault-manager service is running\n");
-		return -1;
-	}
+int pipe_send_control_cmd(const char* pipe_name, const void* control_cmd)
+{
+    // construct path to the info file
+    char path[MODAL_PIPE_MAX_PATH_LEN];
+    if(pipe_expand_location_string(pipe_name, path)){
+        fprintf(stderr, "ERROR in %s\n", __FUNCTION__);
+        return -1;
+    }
+    strcat(path,"control");
+
+    int fd = open(path, O_WRONLY|O_NONBLOCK);
+    if(fd<0) return -1;
+
+    int len = strlen(control_cmd)+1;
+    if(write(fd, control_cmd, len)!=len){
+        perror("ERROR writing to control pipe");
+        close(fd);
+        return -1;
+    }
+    close(fd);
+    return 0;
+}
+
+
+
+int pipe_send_control_cmd_bytes(const char* pipe_name, const void* data, int bytes)
+{
+    // construct path to the info file
+    char path[MODAL_PIPE_MAX_PATH_LEN];
+    if(pipe_expand_location_string(pipe_name, path)){
+        fprintf(stderr, "ERROR in %s\n", __FUNCTION__);
+        return -1;
+    }
+    strcat(path,"control");
+
+    int fd = open(path, O_WRONLY|O_NONBLOCK);
+    if(fd<0) return -1;
+
+    if(write(fd, data, bytes)!=bytes){
+        perror("ERROR writing to control pipe");
+        close(fd);
+        return -1;
+    }
+    close(fd);
+    return 0;
+}
+
+
+
+
+int write_fault_code(fault_t *fault)
+{
+    int fd = open(FAULT_PATH, O_WRONLY|O_NONBLOCK);
+    if(fd<0){
+        perror("couldn't open fault pipe:");
+        fprintf(stderr, "make sure voxl-fault-manager service is running\n");
+        return -1;
+    }
 
     // write the raw struct and check for error
-	int bytes = write(fd, fault, sizeof(fault_t));
-	if(bytes < (int)sizeof(fault_t)){
-		perror("error writing to pipe:");
-		close(fd);
-		return -1;
-	}
+    int bytes = write(fd, fault, sizeof(fault_t));
+    if(bytes < (int)sizeof(fault_t)){
+        perror("error writing to pipe:");
+        close(fd);
+        return -1;
+    }
 
     // close and quit
-	printf("closing %s\n", FAULT_PATH);
-	close(fd);
-	return 0;
+    printf("closing %s\n", FAULT_PATH);
+    close(fd);
+    return 0;
 
 }
