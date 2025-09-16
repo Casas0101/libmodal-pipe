@@ -22,39 +22,52 @@ include:
 security_semgrep_and_cc_warnings_to_dojo:
   image: semgrep/semgrep:1.135.0
   stage: .post
+
+  # These builds may or may not exist depending on rules/tags.
+  # Mark each need as optional so this job doesn't block the pipeline creation.
   needs:
     - job: build_cross_v4_qrb5165-2_dev
       artifacts: true
+      optional: true
     - job: build_cross_v4_qrb5165-2_tag
       artifacts: true
+      optional: true
     - job: build_cross_v4_qrb5165-2_master
       artifacts: true
-    # Add other build jobs that publish logs as artifacts:
+      optional: true
+    # Add others the same way, all optional:
     # - job: build_cross_v4_qrb5165-1_dev
     #   artifacts: true
+    #   optional: true
     # - job: build_cross_v4_qcs6490_dev
     #   artifacts: true
+    #   optional: true
+
   rules:
     - if: '$CI_COMMIT_BRANCH == "dev"'
       when: always
     - if: '$CI_COMMIT_TAG'
       when: never
     - when: never
+
   allow_failure: true
 
   variables:
-    # ---- DefectDojo ----
     DOJO_PRODUCT: "libmodal-pipe"
     DOJO_PRODUCT_TYPE: "Core_Libs"
-    DOJO_TEST_TITLE: "Semgrep Scan" # fixed title
+    DOJO_TEST_TITLE: "Semgrep Scan"
 
-    # ---- Semgrep ----
     SEMGREP_TIMEOUT: "600"
     SEMGREP_NO_GIT_IGNORE: "0"
     DEBIAN_FRONTEND: noninteractive
 
-    # ---- Where to look for compiler warning logs in upstream artifacts ----
+    # Expanded to catch logs inside downloaded artifacts subfolders too.
     WARN_LOG_GLOBS: |
+      artifacts/**/build.log
+      artifacts/**/compile-*.log
+      artifacts/**/*.gcc-warnings.log
+      artifacts/**/*.clang-warnings.log
+      artifacts/**/make-*.log
       **/build.log
       **/compile-*.log
       **/*.gcc-warnings.log
@@ -114,7 +127,7 @@ security_semgrep_and_cc_warnings_to_dojo:
       PY
     - python3 normalize_semgrep_sarif.py || true
 
-    # 2) Gather compiler warning logs
+    # 2) Gather compiler warning logs (works even if only some needs provided artifacts)
     - mkdir -p cc_warn_logs
     - >
       bash -lc '
