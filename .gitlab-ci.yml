@@ -16,11 +16,26 @@ include:
     file: '/pipeline-configs/cross-v4-qcs6490.yml'
 
     
-# --- Semgrep → DefectDojo (SARIF, pinned engagement, dev-only) ---
-semgrep_dojo_report:
+# ===================================================================
+# SECURITY (Semgrep + Compiler Warnings -> SARIF -> DefectDojo)
+# ===================================================================
+security_semgrep_and_cc_warnings_to_dojo:
   image: semgrep/semgrep:1.135.0
   stage: .post
-  # Only run on dev branch (skip tags, other branches)
+  # Pull artifacts from the build jobs so we can read their warning logs.
+  # Adjust job names if your included files use different ones.
+  needs:
+    - job: build_cross_v4_qrb5165-2_dev
+      artifacts: true
+    - job: build_cross_v4_qrb5165-2_tag
+      artifacts: true
+    - job: build_cross_v4_qrb5165-2_master
+      artifacts: true
+    # If you also have -1 and qcs6490 build jobs, add them here:
+    # - job: build_cross_v4_qrb5165-1_dev
+    #   artifacts: true
+    # - job: build_cross_v4_qcs6490_dev
+    #   artifacts: true
   rules:
     - if: '$CI_COMMIT_BRANCH == "dev"'
       when: always
@@ -30,18 +45,32 @@ semgrep_dojo_report:
   allow_failure: true
 
   variables:
+    # ---- DefectDojo metadata ----
     DOJO_PRODUCT: "libmodal-pipe"
     DOJO_PRODUCT_TYPE: "Core_Libs"
-    DOJO_TEST_TITLE: "Semgrep SARIF"
-    # (Optional) Set this in GitLab CI/CD -> Variables to *pin* uploads:
-    # DOJO_ENGAGEMENT_ID: "4"
+    DOJO_TEST_TITLE: "Semgrep Scan"   # keep stable title as requested
+    # DOJO_ENGAGEMENT_ID: "4"        # Optional: pin to a single engagement
+
+    # ---- Semgrep knobs ----
     SEMGREP_TIMEOUT: "600"
     SEMGREP_NO_GIT_IGNORE: "0"
     DEBIAN_FRONTEND: noninteractive
 
+    # ---- Where to look for compiler warning logs in upstream artifacts ----
+    # Add/adjust patterns to match where your build steps persist logs.
+    # Tip: upstream build jobs can tee compiler output to *.gcc-warnings.log.
+    WARN_LOG_GLOBS: |
+      **/build.log
+      **/compile-*.log
+      **/*.gcc-warnings.log
+      **/*.clang-warnings.log
+      **/make-*.log
+
   before_script:
     - export PATH="$HOME/.local/bin:$PATH"
-    - if ! command -v curl >/dev/null 2>&1; then apk add --no-cache curl ca-certificates jq; fi
+    # The semgrep image is Alpine; install tools if missing.
+    - if ! command -v curl >/dev/null 2>&1; then apk add --no-cache curl ca-certificates jq python3 py3-pip; fi
+    - python3 --version || true
     - '[ ! -e /src ] && ln -s "$CI_PROJECT_DIR" /src || true'
     - |
       if [ ! -f .semgrepignore ]; then
@@ -55,11 +84,13 @@ semgrep_dojo_report:
     - CONFIGS=( "r/all" "p/secrets" "p/docker" )
     - ARGS=(); for c in "${CONFIGS[@]}"; do ARGS+=( --config "$c" ); done
     - '[ "${SEMGREP_NO_GIT_IGNORE}" = "1" ] && ARGS+=( --no-git-ignore ) || true'
-    - 'echo ">>> Running Semgrep CI with: ${CONFIGS[*]}"'
+    - echo ">>> Running Semgrep CI with: ${CONFIGS[*]}"
     - semgrep --version || true
     - cd "$CI_PROJECT_DIR"
 
-    # Semgrep → SARIF
+    # ---------------------------------------------------------------
+    # 1) Semgrep → SARIF (report.sarif.json)
+    # ---------------------------------------------------------------
     - |
       semgrep ci \
         "${ARGS[@]}" \
@@ -71,16 +102,16 @@ semgrep_dojo_report:
         --dataflow-traces || true
     - '[ -s report.sarif.json ] || echo "{\"version\":\"2.1.0\",\"runs\":[]}" > report.sarif.json'
 
-    # Patch SARIF: relative paths + inline snippet (±3 lines) if missing
+    # Normalize file URIs and embed code snippets for Semgrep findings
     - |
       python3 - <<'PY' || true
       import json, os
       sarif_path = "report.sarif.json"; repo_root = os.environ.get("CI_PROJECT_DIR","")
-      def rel(u):
-          if not u: return u
-          if u.startswith("file://"): u = u[7:]
-          if repo_root and u.startswith(repo_root + "/"): return u[len(repo_root)+1:]
-          return u.lstrip("/")
+      def rel(uri):
+          if not uri: return uri
+          if uri.startswith("file://"): uri = uri[7:]
+          if repo_root and uri.startswith(repo_root + "/"): return uri[len(repo_root)+1:]
+          return uri.lstrip("/")
       def add_snip(phys):
           art = (phys or {}).get("artifactLocation") or {}; uri = art.get("uri"); 
           if not uri: return
@@ -101,7 +132,125 @@ semgrep_dojo_report:
       json.dump(d, open(sarif_path,"w", encoding="utf-8"))
       PY
 
-    # --- Upload to DefectDojo as SARIF (pin to one engagement if DOJO_ENGAGEMENT_ID is set) ---
+    # ---------------------------------------------------------------
+    # 2) Gather compiler warning logs from upstream artifacts
+    # ---------------------------------------------------------------
+    - mkdir -p cc_warn_logs
+    - |
+      found=0
+      while IFS= read -r G; do
+        [ -z "$G" ] && continue
+        for f in $(compgen -G "$G" || true); do
+          if [ -f "$f" ]; then
+            cp -v "$f" "cc_warn_logs/" || true
+            found=1
+          fi
+        done
+      done <<< "$WARN_LOG_GLOBS"
+      if [ "$found" -eq 0 ]; then
+        echo "[INFO] No compiler warning logs found via patterns:"
+        echo "$WARN_LOG_GLOBS"
+      fi
+
+    # ---------------------------------------------------------------
+    # 3) Convert GCC/Clang/MSVC warnings → SARIF (compiler-warnings.sarif.json)
+    #    Each warning is promoted to Critical (level=error + security-severity=9.0)
+    # ---------------------------------------------------------------
+    - |
+      python3 - <<'PY'
+      import json, os, re, hashlib, glob, time
+      os.makedirs("cc_warn_logs", exist_ok=True)
+      logs = sorted(glob.glob("cc_warn_logs/*"))
+      sarif = {"version":"2.1.0","runs":[]}
+      if not logs:
+          open("compiler-warnings.sarif.json","w").write(json.dumps(sarif))
+          raise SystemExit(0)
+
+      driver = {
+        "name": "Compiler Diagnostics",
+        "informationUri": "https://gcc.gnu.org/onlinedocs/",
+        "rules": [{
+          "id": "compiler-warning",
+          "name": "Compiler warning",
+          "shortDescription": {"text":"Compiler emitted a warning"},
+          "defaultConfiguration": {"level":"error"},  # escalate to error
+          "properties": {"problem.severity":"critical","security-severity":"9.0"}
+        }]
+      }
+
+      gcc = re.compile(r'^(?P<file>[^:\s][^:]*):(?P<line>\d+):(?P<col>\d+):\s*warning:\s*(?P<msg>.*?)(?:\s+\[(?P<flag>-W[^\]]+)\])?\s*$')
+      clang = gcc  # compatible format
+      msvc = re.compile(r'^(?P<file>.+?)\((?P<line>\d+)(?:,(?P<col>\d+))?\):\s*warning\s+(?P<code>[A-Z]\d+):\s*(?P<msg>.+)$')
+
+      results=[]
+      def mkhash(*parts):
+          m=hashlib.sha256()
+          for p in parts: m.update(str(p).encode('utf-8', 'ignore'))
+          return m.hexdigest()
+
+      for log in logs:
+          try:
+              with open(log, 'r', errors='replace') as fh:
+                  for line in fh:
+                      line=line.rstrip('\n')
+                      m = gcc.match(line) or msvc.match(line)
+                      if not m: continue
+                      g = m.groupdict()
+                      file=g.get('file') or "unknown"
+                      line_no=int(g.get('line') or 1)
+                      col=int(g.get('col') or 1)
+                      msg=g.get('msg') or g.get('code') or "warning"
+                      flag=g.get('flag') or g.get('code') or "warning"
+                      rid="compiler-warning"
+                      fid = mkhash(file, line_no, col, msg, flag)
+                      results.append({
+                        "ruleId": rid,
+                        "level": "error",  # make it critical in UI
+                        "message": {"text": f"{msg} ({flag})"},
+                        "properties": {
+                          "fingerprint": fid,
+                          "problem.severity": "critical",
+                          "security-severity": "9.0",
+                          "originLog": os.path.basename(log)
+                        },
+                        "locations": [{
+                          "physicalLocation": {
+                            "artifactLocation": {"uri": file},
+                            "region": {"startLine": line_no, "startColumn": col}
+                          }
+                        }]
+                      })
+          except Exception as e:
+              # continue on any log parse issue
+              pass
+
+      sarif["runs"].append({"tool":{"driver":driver},"results":results})
+      with open("compiler-warnings.sarif.json","w") as f:
+          json.dump(sarif, f)
+      PY
+
+    # ---------------------------------------------------------------
+    # 4) Merge Semgrep SARIF + Compiler SARIF → merged.sarif.json
+    # ---------------------------------------------------------------
+    - |
+      python3 - <<'PY'
+      import json
+      def loadp(p):
+          try:
+              with open(p, 'r', encoding='utf-8') as f: return json.load(f)
+          except Exception: return {"version":"2.1.0","runs":[]}
+      sem = loadp("report.sarif.json")
+      cc  = loadp("compiler-warnings.sarif.json")
+      merged = {"version":"2.1.0","runs":[]}
+      merged["runs"].extend(sem.get("runs",[]))
+      merged["runs"].extend(cc.get("runs",[]))
+      with open("merged.sarif.json","w", encoding="utf-8") as f: json.dump(merged, f)
+      PY
+    - mv -f merged.sarif.json report.sarif.json
+
+    # ---------------------------------------------------------------
+    # 5) Upload to DefectDojo (reimport preferred, fallback to import)
+    # ---------------------------------------------------------------
     - |
       DOJO_TOKEN="${DEFECT_DOJO_API_TOKEN:-}"; [ -n "$DOJO_TOKEN" ] && [ -f "$DOJO_TOKEN" ] && DOJO_TOKEN="$(cat "$DOJO_TOKEN")"
       [ -z "${DEFECT_DOJO_URL:-}" ] && echo "[INFO] DEFECT_DOJO_URL not set; skipping upload." && exit 0
@@ -111,7 +260,6 @@ semgrep_dojo_report:
       SCAN_DATE="$(date -u +%F)"   # YYYY-MM-DD
       ENG_FIELD="${DOJO_ENGAGEMENT_ID:+-F engagement=${DOJO_ENGAGEMENT_ID}}"
 
-      # Reimport to the pinned engagement (ID if provided; else by name)
       HTTP_CODE=$(curl -sS -o dojo_resp.json -w "%{http_code}" -X POST "$DEFECT_DOJO_URL/api/v2/reimport-scan/" \
         -H "Authorization: Token $DOJO_TOKEN" \
         -F "scan_type=SARIF" \
