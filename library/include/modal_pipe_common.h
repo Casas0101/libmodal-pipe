@@ -304,60 +304,6 @@ int pipe_kill_server_process(const char* name_or_location, float timeout_s);
 
 
 
-/**
- * @brief      Send data to a server through the control pipe without needing to
- *             be connected as a client.
- *
- *             Available valid strings are server-dependent. For example the
- *             "set_pitmode_off" string can be sent to voxl-cpu-monitor via the
- *             cpu_stats2 pipe.
- *
- *             This function is to be used by a client that's not actively
- *             connected to the pipe. To send commands while connected as a
- *             client use pipe_client_send_control_cmd() in modal_pipe_client.h
- *             instead.
- *
- *             Note that creation of a control pipe is optional and determined
- *             by the server. If the server never enabled a control pipe then
- *             this function will return -1.
- *
- * @param[in]  pipe_name    The pipe name
- * @param      control_cmd  The control string
- * @param[in]  ch    channel to send the command to (0-127)
- *
- * @return     0 on success, -1 on failure
- */
-int pipe_send_control_cmd(const char* pipe_name, const void* control_cmd);
-
-
-/**
- * @brief      Send data to a server through the control pipe without needing to
- *             be connected as a client.
- *
- *             The data structure is are server-dependent. This function differs
- *             from pipe_send_control_cmd in that the data does not have to be a
- *             string.
- *
- *             This function is to be used by a client that's not actively
- *             connected to the pipe. To send commands while connected as a
- *             client use pipe_client_send_control_cmd_bytes() in
- *             modal_pipe_client.h instead.
- *
- *             Note that creation of a control pipe is optional and determined
- *             by the server. If the server never enabled a control pipe then
- *             this function will return -1.
- *
- * @param[in]  pipe_name  The pipe name
- * @param      data       The data
- * @param[in]  bytes      The control string
- * @param[in]  ch    channel to send the command to (0-127)
- *
- * @return     0 on success, -1 on failure
- */
-int pipe_send_control_cmd_bytes(const char* pipe_name, const void* data, int bytes);
-
-
-
 #define MAX_SUB_MESSAGE_LEN 64
 #define MAX_MESSAGE_LEN 256
 #define FAULT_PATH	(MODAL_PIPE_DEFAULT_BASE_DIR "fault")

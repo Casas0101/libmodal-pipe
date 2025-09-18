@@ -459,18 +459,14 @@ int pipe_client_is_connected(int ch);
  */
 int pipe_client_get_fd(int ch);
 
-
 /**
- * @brief      Send a control command string to the server while connected.
+ * @brief      send a control command string to the server
  *
  *             Available valid strings are server-dependent. For example the
- *             "set_pitmode_off" string can be sent to voxl-cpu-monitor via the
- *             cpu_stats2 pipe.
- *
- *             This function is to be used by a client that's actively connected
- *             to the pipe. For one-off commands to be sent without connecting
- *             to the pipe use pipe_send_control_cmd() in modal_pipe_common.h
- *             instead.
+ *             "start_calibration" string can be sent to voxl-imu-server to
+ *             zero-out the current imu offsets for recalibration. This file is
+ *             intended to be a generic interface for clients to use to talk to
+ *             a named-pipe interface so we don't pre-define strings here.
  *
  *             Note that creation of a control pipe is optional and determined
  *             by the server. If the server never enabled a control pipe then
@@ -485,16 +481,11 @@ int pipe_client_send_control_cmd(int ch, const void* control_cmd);
 
 
 /**
- * @brief      Send data to the server through the control pipe while connected.
+ * @brief      Send data to the server through the control pipe.
  *
- *             The data structure is server-dependent. This function differs
+ *             The data structure is are server-dependent. This function differs
  *             from pipe_client_send_control_cmd in that the data does not have
  *             to be a string.
- *
- *             This function is to be used by a client that's actively connected
- *             to the pipe. For one-off commands to be sent without connecting
- *             to the pipe use pipe_send_control_cmd_bytes() in
- *             modal_pipe_common.h instead.
  *
  *             Note that creation of a control pipe is optional and determined
  *             by the server. If the server never enabled a control pipe then
@@ -507,7 +498,6 @@ int pipe_client_send_control_cmd(int ch, const void* control_cmd);
  * @return     0 on success, -1 on failure
  */
 int pipe_client_send_control_cmd_bytes(int ch, const void* data, int bytes);
-
 
 #ifdef EN_ION_BUF
 /**
