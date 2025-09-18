@@ -1,3 +1,5 @@
+2.14.3
+    * new functions pipe_send_control_cmd and pipe_send_control_cmd_bytes
 2.14.2
     * Fix for ion buffer shutdown
 2.14.1
