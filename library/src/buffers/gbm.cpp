@@ -204,6 +204,8 @@ static void* getUVStartFromFmt(uint8_t* block_start, uint32_t aligned_width, uin
         case HAL_PIXEL_FORMAT_BLOB:
         case HAL_PIXEL_FORMAT_RAW10:
         case HAL_PIXEL_FORMAT_RAW12:
+        case HAL_PIXEL_FORMAT_RAW16:
+        case HAL_PIXEL_FORMAT_RGBA_8888:
             return nullptr;
 
         default:
