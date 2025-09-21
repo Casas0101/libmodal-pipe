@@ -133,6 +133,8 @@ const char* pipe_image_format_to_string(int i)
             return "RAW10";
         case IMAGE_FORMAT_RAW12:
             return "RAW12";
+        case IMAGE_FORMAT_RAW14:
+            return "RAW14";
         default:
             return "Unknown Format";
     }

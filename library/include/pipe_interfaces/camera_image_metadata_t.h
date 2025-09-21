@@ -41,6 +41,7 @@ extern "C"
 #define IMAGE_FORMAT_STEREO_NV12 15
 #define IMAGE_FORMAT_RAW10 16 // 10-bit image, in MIPI 10 bit format
 #define IMAGE_FORMAT_RAW12 17 // 12-bit image, in MIPI 12 bit format
+#define IMAGE_FORMAT_RAW14 18 // 14-bit image, in MIPI 14 bit format
     // NOTE: when updating this list, also update pipe_image_format_to_string() in
     // src/interfaces.c to print the new name
 
