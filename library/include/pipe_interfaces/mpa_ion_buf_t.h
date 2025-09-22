@@ -38,6 +38,13 @@ typedef const native_handle_t* buffer_handle_t;
 
 #define MPA_ION_BUFFER_MAGIC_NUMBER (0x494F4E42)
 
+typedef enum
+{
+    UNKNOWN = 0,
+    LOCAL,
+    IMPORTED,
+} buffer_source_t;
+
 typedef struct mpa_ion_buf_t
 {
     uint32_t magic_number; // Used only when transporting through MPA
@@ -45,6 +52,7 @@ typedef struct mpa_ion_buf_t
     void *vaddress;
     void *uvHead;
     void *meta_address;
+    buffer_source_t source;
     int fd;                 // ion memory file descriptor for fast lookup (reserved for future use)
     uint64_t consumerFlags; // flags used by GBM to allocate this
     camera_image_metadata_t img_meta;
