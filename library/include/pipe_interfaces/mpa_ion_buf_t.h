@@ -40,9 +40,9 @@ typedef const native_handle_t* buffer_handle_t;
 
 typedef enum
 {
-    UNKNOWN = 0,
-    LOCAL,
-    IMPORTED,
+    BUFFER_SOURCE_UNKNOWN = 0,
+    BUFFER_SOURCE_LOCAL,
+    BUFFER_SOURCE_IMPORTED,
 } buffer_source_t;
 
 typedef struct mpa_ion_buf_t

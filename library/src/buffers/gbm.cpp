@@ -297,7 +297,7 @@ int allocate_one_buffer(mpa_ion_buf_t* buf, int width, int height, uint32_t hal3
     buf->height   = height;
     buf->stride   = stride;
     buf->slice    = aligned_h;
-    buf->source   = LOCAL;
+    buf->source   = BUFFER_SOURCE_LOCAL;
     buf->bo       = bo;
     buf->fd       = fd;
     buf->format = gbm_bo_get_format(bo);

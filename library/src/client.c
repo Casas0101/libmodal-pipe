@@ -713,7 +713,7 @@ static void* _helper_func(void* context)
 
                 // receive the ion buffer fd from the socket
                 ion_buf->fd = recv_fd(c[ch].sock_fd);
-                ion_buf->source = IMPORTED;
+                ion_buf->source = BUFFER_SOURCE_IMPORTED;
                 ion_buf->bo = NULL; // set this to null as it becomes invalid over the pipe
 
                 // check that the fd value is valid before doing callback 
