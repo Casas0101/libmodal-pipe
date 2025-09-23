@@ -1,7 +1,12 @@
 2.14.5
     * add new commands for cpu modes to cpu_stats2_t interface
-2.14.3
+2.14.4
     * Add source field to ion buffer
+    * Set format and consumerFlags fields of ion buffer
+    * add RAW14 to list of supported formats
+    * suppress unsupported format warning for RGBA and RAW16
+2.14.3
+    * new functions pipe_send_control_cmd and pipe_send_control_cmd_bytes
 2.14.2
     * Fix for ion buffer shutdown
 2.14.1
