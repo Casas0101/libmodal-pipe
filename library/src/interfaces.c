@@ -75,6 +75,7 @@ DEFINE_PIPE_VALIDATOR(pipe_validate_pose_vel_6dof2_t, pose_vel_6dof2_t, POSE_VEL
 DEFINE_PIPE_VALIDATOR(pipe_validate_vio_data_t, vio_data_t, VIO_MAGIC_NUMBER)
 DEFINE_PIPE_VALIDATOR(pipe_validate_vfc_data_t, vfc_data_t, VFC_MAGIC_NUMBER)
 DEFINE_PIPE_VALIDATOR(pipe_validate_cpu_stats2_t, cpu_stats2_t, CPU_STATS2_MAGIC_NUMBER)
+DEFINE_PIPE_VALIDATOR(pipe_validate_ot_data_t, object_tracking_data_t, OT_MAGIC_NUMBER)
 
 
 
