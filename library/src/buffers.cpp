@@ -255,6 +255,48 @@ int mpa_ion_buf_flag_as_unused_by_id(mpa_ion_buf_pool_t* pool_ptr, int id)
 
 }
 
+int mpa_ion_buf_flag_as_unused_by_msg(mpa_ion_buf_pool_t* pool_ptr, ion_buf_release_msg_t msg)
+{
+    pthread_mutex_lock(&pool_ptr->pool_mtx);
+
+    if(msg.buffer_id < 0 || msg.buffer_id > (int32_t)pool_ptr->n_bufs)
+    {
+        fprintf(stderr, "Failed to release mpa ion buffer: buffer_id %d is out of bounds\n", msg.buffer_id);
+        pthread_mutex_unlock(&pool_ptr->pool_mtx);
+        return 1;
+    }
+
+    if(msg.client_id < 0 || msg.client_id >= 32)
+    {
+        fprintf(stderr, "Failed to release mpa ion buffer: client_id %d is out of bounds\n", msg.client_id);
+        pthread_mutex_unlock(&pool_ptr->pool_mtx);
+        return 1;
+    }
+
+    int i = msg.buffer_id;
+
+    if(msg.generation != pool_ptr->generation[i])
+    {
+        fprintf(stderr, "Client (id: %d) failed to release mpa ion buffer, expected gen: %d, but got gen: %d\n",
+                    msg.client_id, pool_ptr->generation[i], msg.generation);
+        pthread_mutex_unlock(&pool_ptr->pool_mtx);
+        return 1;
+    }
+
+    pool_ptr->client_mask[i] &= ~(1 << msg.client_id);
+
+    if (pool_ptr->n_client_references[i] > 0)
+    {
+        pool_ptr->n_client_references[i]--;
+    }
+    if (pool_ptr->n_client_references[i] == 0 && pool_ptr->client_mask[i] == 0)
+    {
+        pool_ptr->in_use[i] = 0;
+    }
+
+    pthread_mutex_unlock(&pool_ptr->pool_mtx);
+    return 0;
+}
 
 int mpa_ion_buf_flag_as_unused_by_vaddress(mpa_ion_buf_pool_t* pool_ptr, void* vaddress)
 {

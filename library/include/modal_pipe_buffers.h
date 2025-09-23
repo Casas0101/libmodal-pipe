@@ -61,6 +61,8 @@ typedef struct mpa_ion_buf_pool_t {
 	uint32_t		initialized;
 	uint32_t		n_bufs;
 	mpa_ion_buf_t	bufs[MPA_ION_BUF_POOL_MAX_SIZE];
+    uint32_t client_mask[MPA_ION_BUF_POOL_MAX_SIZE]; // one bit per client
+    uint32_t generation[MPA_ION_BUF_POOL_MAX_SIZE];  // sync with buf.generation
 	uint32_t		in_use[MPA_ION_BUF_POOL_MAX_SIZE];
 	uint32_t		n_client_references[MPA_ION_BUF_POOL_MAX_SIZE];
 	int64_t			time_sent_to_clients_ns[MPA_ION_BUF_POOL_MAX_SIZE];
@@ -139,6 +141,10 @@ int mpa_ion_buf_pool_free(mpa_ion_buf_pool_t* pool_ptr);
  */
 int mpa_ion_buf_flag_as_unused_by_id(mpa_ion_buf_pool_t* pool_ptr, int id);
 
+/**
+ * @brief      
+ */
+int mpa_ion_buf_flag_as_unused_by_msg(mpa_ion_buf_pool_t* pool_ptr, ion_buf_release_msg_t msg);
 
 /**
  * @brief      Finds a buffer match for the given address and decrements the

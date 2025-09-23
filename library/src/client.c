@@ -66,6 +66,7 @@ typedef struct client_channel_t{
     client_simple_cb*   simple_cb;          ///< callback for the simple helper
     client_camera_cb*   camera_cb;          ///< callback for the camera helper
     client_pc_cb*       point_cb;           ///< callback for the point cloud helper
+    int                 client_id;          ///< id of the client to server
 #ifdef EN_ION_BUF
     client_ion_buf_cb*  ion_buf_cb;         ///< callback for the ion buffer helper
 #endif
@@ -133,6 +134,7 @@ static void _clean_channel(int ch)
     memset(c[ch].name, 0, NAME_LEN);
     memset(c[ch].data_path, 0, PATH_LEN);
     memset(c[ch].req_path, 0, PATH_LEN);
+    c[ch].client_id = -1;
     c[ch].flags = 0;
     c[ch].helper_thread_id = 0;
     c[ch].helper_enabled = 0;
@@ -166,7 +168,12 @@ int pipe_client_report_mpa_ion_buf_unused(int ch, mpa_ion_buf_t* buf)
     {
         if (en_debug) printf("ch: %d reporting ion buf %d as unused\n", ch, buf->buffer_id);
         // send the ion buffer info back through the control pipe
-        ret = pipe_client_send_control_cmd_bytes(ch, buf, sizeof(mpa_ion_buf_t));
+        ion_buf_release_msg_t msg;
+        msg.client_id  = c[ch].client_id;
+        msg.buffer_id  = buf->buffer_id;
+        msg.generation = buf->generation;
+
+        ret = pipe_client_send_control_cmd_bytes(ch, &msg, sizeof(ion_buf_release_msg_t));
 
         if(ret){
             fprintf(stderr, "channel %d, could not write to control pipe, err code: %d\n", ch, ret);
@@ -513,6 +520,14 @@ static int _connect_to_server(int ch)
             close(sock_fd);
             pthread_mutex_unlock(&mtx[ch]);
             return PIPE_ERROR_FILE_IO;
+        }
+
+        // read the assigned client_id
+        ssize_t n = recv(sock_fd, &c[ch].client_id, sizeof(c[ch].client_id), MSG_WAITALL);
+        if (n != sizeof(c[ch].client_id)) {
+            perror("ERROR: failed to read client_id from server");
+            close(sock_fd);
+            return -1;
         }
 
         // successfully connected to socket, so set the sock_fd

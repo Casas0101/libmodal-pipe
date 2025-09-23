@@ -42,6 +42,13 @@ typedef const native_handle_t* buffer_handle_t;
 #define BUFFER_SOURCE_LOCAL 1
 #define BUFFER_SOURCE_IMPORTED 2
 
+typedef struct {
+    int32_t  client_id;   // server’s index of the client (0..N_CLIENT-1)
+    int32_t  buffer_id;   // pool index
+    uint32_t generation;  // for stale check
+} ion_buf_release_msg_t;
+
+
 typedef struct mpa_ion_buf_t
 {
     uint32_t magic_number; // Used only when transporting through MPA
@@ -61,9 +68,9 @@ typedef struct mpa_ion_buf_t
     struct gbm_bo *bo;
     buffer_handle_t handle;
     uint32_t source;
+    uint32_t generation;
     uint32_t reserved1;
     uint32_t reserved2;
-    uint32_t reserved3;
 
 #ifdef __cplusplus
 // Constructor for C++ compatibility
@@ -71,6 +78,8 @@ typedef struct mpa_ion_buf_t
     : magic_number(0),
       buffer_id(-1),
       vaddress(nullptr),
+      uvHead(nullptr),
+      meta_address(nullptr),
       fd(-1),
       consumerFlags(0),
       size(0),
@@ -80,9 +89,9 @@ typedef struct mpa_ion_buf_t
       slice(0),
       format(0),
       source(0),
+      generation(0),
       reserved1(0),
-      reserved2(0),
-      reserved3(0){}
+      reserved2(0){}
 #endif
 
 } __attribute__((packed)) mpa_ion_buf_t;
