@@ -25,6 +25,8 @@ extern "C"
 #define COMMAND_SET_LED_MODE_OFF    "set_led_mode_off"
 #define COMMAND_SET_LED_MODE_ON     "set_led_mode_on"
 #define COMMAND_SET_LED_MODE_COLOR  "set_led_mode_color"
+#define COMMAND_SET_CPU_MODE_PERF_WITH_PITMODE   "set_cpu_mode_perf_with_pitmode"
+#define COMMAND_SET_CPU_MODE_AUTO_WITH_PITMODE   "set_cpu_mode_auto_with_pitmode"
 
 // pitmode keeps the CPU clocked down and cool when drone is disarmed and sitting still
 // it is automatic by defualt based on arming state but can be toggled on and off
@@ -54,7 +56,9 @@ COMMAND_SET_LED_MODE_ON"," \
 COMMAND_SET_LED_MODE_COLOR"," \
 COMMAND_SET_PITMODE_ON"," \
 COMMAND_SET_PITMODE_OFF"," \
-COMMAND_SET_PITMODE_AUTO)
+COMMAND_SET_PITMODE_AUTO"," \
+COMMAND_SET_CPU_MODE_PERF_WITH_PITMODE"," \
+COMMAND_SET_CPU_MODE_AUTO_WITH_PITMODE)
 
 
 #define CPU_MON_MAGIC_NUMBER    (0x564F584C)

@@ -1,3 +1,5 @@
+2.14.5
+    * add new commands for cpu modes to cpu_stats2_t interface
 2.14.3
     * Add source field to ion buffer
 2.14.2
