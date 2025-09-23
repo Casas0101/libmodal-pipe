@@ -38,12 +38,9 @@ typedef const native_handle_t* buffer_handle_t;
 
 #define MPA_ION_BUFFER_MAGIC_NUMBER (0x494F4E42)
 
-typedef enum
-{
-    BUFFER_SOURCE_UNKNOWN = 0,
-    BUFFER_SOURCE_LOCAL,
-    BUFFER_SOURCE_IMPORTED,
-} buffer_source_t;
+#define BUFFER_SOURCE_UNKNOWN 0
+#define BUFFER_SOURCE_LOCAL 1
+#define BUFFER_SOURCE_IMPORTED 2
 
 typedef struct mpa_ion_buf_t
 {
@@ -52,7 +49,6 @@ typedef struct mpa_ion_buf_t
     void *vaddress;
     void *uvHead;
     void *meta_address;
-    buffer_source_t source;
     int fd;                 // ion memory file descriptor for fast lookup (reserved for future use)
     uint64_t consumerFlags; // flags used by GBM to allocate this
     camera_image_metadata_t img_meta;
@@ -64,10 +60,10 @@ typedef struct mpa_ion_buf_t
     uint32_t format;
     struct gbm_bo *bo;
     buffer_handle_t handle;
+    uint32_t source;
     uint32_t reserved1;
     uint32_t reserved2;
     uint32_t reserved3;
-    uint32_t reserved4;
 
 #ifdef __cplusplus
 // Constructor for C++ compatibility
@@ -83,10 +79,10 @@ typedef struct mpa_ion_buf_t
       stride(0),
       slice(0),
       format(0),
+      source(0),
       reserved1(0),
       reserved2(0),
-      reserved3(0),
-      reserved4(0) {}
+      reserved3(0){}
 #endif
 
 } __attribute__((packed)) mpa_ion_buf_t;
