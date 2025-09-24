@@ -20,7 +20,10 @@ extern "C"
  * readings making it unique as an identifier.
  *
  */
-#define VFC_MAGIC_NUMBER (0x5455525)
+#include "magic_number.h"
+#ifndef VFC_MAGIC_NUMBER
+#error "VFC_MAGIC_NUMBER not defined!"
+#endif
 
     /**
      * This is the data structure that voxl flight controller (VFC) makes available

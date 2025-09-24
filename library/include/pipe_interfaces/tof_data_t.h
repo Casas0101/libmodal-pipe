@@ -21,7 +21,10 @@ extern "C"
  *
  * Also it spells "VOXL" in ASCII
  */
-#define TOF_MAGIC_NUMBER (0x564F584C)
+#include "magic_number.h"
+#ifndef TOF_MAGIC_NUMBER
+#error "TOF_MAGIC_NUMBER not defined!"
+#endif
 
 #define MPA_TOF_WIDTH 224
 #define MPA_TOF_HEIGHT 172

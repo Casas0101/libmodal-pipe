@@ -36,7 +36,10 @@ typedef const native_handle_t* buffer_handle_t;
 // ION BUF
 ////////////////////////////////////////////////////////////////////////////////
 
-#define MPA_ION_BUFFER_MAGIC_NUMBER (0x494F4E42)
+#include "magic_number.h"
+#ifndef MPA_ION_BUFFER_MAGIC_NUMBER
+#error "MPA_ION_BUFFER_MAGIC_NUMBER not defined!"
+#endif
 
 #define BUFFER_SOURCE_UNKNOWN 0
 #define BUFFER_SOURCE_LOCAL 1

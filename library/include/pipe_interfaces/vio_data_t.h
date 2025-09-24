@@ -142,12 +142,13 @@ extern "C"
 
 /**
  * Unique 32-bit number used to signal the beginning of a data packet while
- * parsing a data stream. If this were to be cast as a float it would have a
- * value of 5.7x10^13 which is an impossible value for translations/rotation
- * readings making it unique as an identifier.
+ * parsing a data stream.
  *
  */
-#define VIO_MAGIC_NUMBER (0x5455524)
+#include "magic_number.h"
+#ifndef VIO_MAGIC_NUMBER
+#error "VIO_MAGIC_NUMBER not defined!"
+#endif
 
 /**
  * This is the data structure that vio servers should make available to clients

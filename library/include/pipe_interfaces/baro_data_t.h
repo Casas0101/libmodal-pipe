@@ -15,10 +15,13 @@ extern "C"
 
 /**
  * Unique 32-bit number used to signal the beginning of a data packet while
- * parsing a data stream. This magic number is the ASCII value for "BARO".
+ * parsing a data stream.
  *
  */
-#define BARO_MAGIC_NUMBER (0x4241524F)
+#include "magic_number.h"
+#ifndef BARO_MAGIC_NUMBER
+#error "BARO_MAGIC_NUMBER not defined!"
+#endif
 
 /**
  * This is the data structure that holds the barometer data.

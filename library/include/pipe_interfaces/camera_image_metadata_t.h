@@ -16,9 +16,12 @@ extern "C"
 
 /**
  * Unique 32-bit number used to signal the beginning of a data packet while
- * parsing a data stream. Spells "VOXL" in ASCII
+ * parsing a data stream.
  */
-#define CAMERA_MAGIC_NUMBER (0x564F584C)
+#include "magic_number.h"
+#ifndef CAMERA_MAGIC_NUMBER
+#error "CAMERA_MAGIC_NUMBER not defined!"
+#endif
 
 // Common image formats for use by a camera server. This is not an exhaustive
 // list and custom values not included here can be used as long as the server

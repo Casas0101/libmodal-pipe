@@ -15,10 +15,13 @@ extern "C"
 
 /**
  * Unique 32-bit number used to signal the beginning of a data packet while
- * parsing a data stream. This magic number is the ASCII value for "RCCH".
+ * parsing a data stream.
  *
  */
-#define RC_CHANNELS_MAGIC_NUMBER (0x52434348)
+#include "magic_number.h"
+#ifndef RC_CHANNELS_MAGIC_NUMBER
+#error "RC_CHANNELS_MAGIC_NUMBER not defined!"
+#endif
 
 /**
  * This is the data structure that holds the barometer data.
