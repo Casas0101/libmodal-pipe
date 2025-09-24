@@ -53,6 +53,9 @@ int mpa_ion_buf_pool_alloc_bufs(mpa_ion_buf_pool_t* pool_ptr, uint32_t n_bufs, u
         pool_ptr->in_use[i] = 0;
         pool_ptr->n_client_references[i] = 0;
         pool_ptr->time_sent_to_clients_ns[i] = 0;
+        pool_ptr->client_mask[i] = 0;
+        pool_ptr->generation[i] = 0;
+        pool_ptr->bufs[i].generation = pool_ptr->generation[i];
     }
 
     pool_ptr->n_bufs = n_bufs;
@@ -77,6 +80,9 @@ int mpa_ion_buf_pool_delete_bufs(mpa_ion_buf_pool_t* pool_ptr)
         pool_ptr->in_use[i] = 0;
         pool_ptr->n_client_references[i] = 0;
         pool_ptr->time_sent_to_clients_ns[i] = 0;
+        pool_ptr->client_mask[i] = 0;
+        pool_ptr->generation[i] = 0;
+        pool_ptr->bufs[i].generation = pool_ptr->generation[i];
     }
 
     pool_ptr->n_bufs = 0;
@@ -266,6 +272,7 @@ int mpa_ion_buf_flag_as_unused_by_msg(mpa_ion_buf_pool_t* pool_ptr, ion_buf_rele
         return 1;
     }
 
+    // client_id needs to be [0, 31], since the client mask is a 32 bit value
     if(msg.client_id < 0 || msg.client_id >= 32)
     {
         fprintf(stderr, "Failed to release mpa ion buffer: client_id %d is out of bounds\n", msg.client_id);

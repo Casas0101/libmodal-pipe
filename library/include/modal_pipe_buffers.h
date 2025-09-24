@@ -142,9 +142,18 @@ int mpa_ion_buf_pool_free(mpa_ion_buf_pool_t* pool_ptr);
 int mpa_ion_buf_flag_as_unused_by_id(mpa_ion_buf_pool_t* pool_ptr, int id);
 
 /**
- * @brief      
+ * @brief     Validates the buffer_id and generation value then decrements 
+ *            the client references, and toggles the client_mask for the 
+ *            buffer. If the client references is decremented to 0, and the
+ *            client mask is empty, sets the buffer as unused
+ * 
+ * @param     pool_ptr          The pool pointer
+ * @param     msg               The msg that holds buffer and generation info  
+ * 
+ * @return    0 on sucess, -1 on failure
  */
-int mpa_ion_buf_flag_as_unused_by_msg(mpa_ion_buf_pool_t* pool_ptr, ion_buf_release_msg_t msg);
+
+ int mpa_ion_buf_flag_as_unused_by_msg(mpa_ion_buf_pool_t* pool_ptr, ion_buf_release_msg_t msg);
 
 /**
  * @brief      Finds a buffer match for the given address and decrements the
