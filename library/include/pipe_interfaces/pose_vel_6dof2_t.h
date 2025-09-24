@@ -15,13 +15,12 @@ extern "C"
 
 /**
  * Unique 32-bit number used to signal the beginning of a data packet while
- * parsing a data stream. If this were to be cast as a float it would have a
- * value of 5.7x10^13 which is an impossible value for translations/rotation
- * readings making it unique as an identifier.
- *
- * Also it spells "VOXL" in ASCII
+ * parsing a data stream.
  */
-#define POSE_VEL_6DOF2_MAGIC_NUMBER (0x564F584C)
+#include "magic_number.h"
+#ifndef POSE_VEL_6DOF2_MAGIC_NUMBER
+#error "POSE_VEL_6DOF2_MAGIC_NUMBER not defined!"
+#endif
 
 // length of parent and child frame strings, matched libvoxl-common-config
 // extrinsic frame fields in vcc_extrinsic_t

@@ -61,7 +61,11 @@ COMMAND_SET_CPU_MODE_PERF_WITH_PITMODE"," \
 COMMAND_SET_CPU_MODE_AUTO_WITH_PITMODE)
 
 
-#define CPU_MON_MAGIC_NUMBER    (0x564F584C)
+#include "magic_number.h"
+#ifndef CPU_MON_MAGIC_NUMBER
+#error "CPU_MON_MAGIC_NUMBER not defined!"
+#endif
+
 #define CPU_MON_MAX_CPU         8 // packet allows up to 8 cores
 
 // thresholds to trigger overheat and overload flags
@@ -201,8 +205,11 @@ static inline cpu_stats_t* modal_cpu_validate_pipe_data(char* data, int bytes, i
 ////////////////////////////////////////////////////////////////////////////////
 
 
+#include "magic_number.h"
+#ifndef CPU_STATS2_MAGIC_NUMBER
+#error "CPU_STATS2_MAGIC_NUMBER not defined!"
+#endif
 
-#define CPU_STATS2_MAGIC_NUMBER     (0x43505532)
 #define CPU_STATS2_N_PROCS          10
 #define CPU_STATS2_PROC_NAME_LEN    24
 
