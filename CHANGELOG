@@ -1,4 +1,5 @@
-
+2.14.7
+    * add better ion buffer release functionality
 2.14.6
     * new functions pipe_send_control_cmd and pipe_send_control_cmd_bytes
     * revert ion_buf_t size
