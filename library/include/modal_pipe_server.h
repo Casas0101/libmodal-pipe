@@ -31,7 +31,7 @@ extern "C" {
 #include <modal_json.h>
 
 // Sensible limit on the number of channels a server can advertize
-#define PIPE_SERVER_MAX_CHANNELS        32
+#define PIPE_SERVER_MAX_CHANNELS        64
 // Sensible limit on the number of clients that can connect to a single channel
 #define PIPE_SERVER_MAX_CLIENTS_PER_CH  16
 

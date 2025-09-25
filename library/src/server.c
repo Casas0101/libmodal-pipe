@@ -374,7 +374,8 @@ void _ion_buf_control_cb(int ch, char* data, int bytes, __attribute__((unused)) 
     for(int i = 0; i < N; i++)
     {
         ion_buf_release_msg_t msg = msgs[i];
-        mpa_ion_buf_flag_as_unused_by_msg(c[ch].ion_pool_ref, msg);
+        int res = mpa_ion_buf_process_release_msg(c[ch].ion_pool_ref, msg);
+        if (res) fprintf(stderr, "WARNING: Client %s failed to release ion buffer\n", c[ch].client_names[i]);
     }
 
     return;
@@ -1757,11 +1758,6 @@ int pipe_server_write_ion_buffer(int ch, mpa_ion_buf_pool_t* ion_pool, mpa_ion_b
                ion_buf->buffer_id, fd, c[ch].n_clients, _time_monotonic_ns());
     }
 
-    ion_buf->generation = ++ion_pool->generation[ion_buf->buffer_id];
-
-    // TODO: also need to lock pool mtx here
-    printf("buf_id: %d, generation: %d\n", ion_buf->buffer_id, ion_pool->generation[ion_buf->buffer_id]);
-
     for(int i=0; i<c[ch].n_clients; i++){
         pthread_mutex_lock(&c[ch].client_mtx[i]);
 
@@ -1815,23 +1811,16 @@ int pipe_server_write_ion_buffer(int ch, mpa_ion_buf_pool_t* ion_pool, mpa_ion_b
             continue;
         }
 
-        // probably need to lock pool mtx for this op:
+        pthread_mutex_lock(&ion_pool->pool_mtx);
         ion_pool->client_mask[ion_buf->buffer_id] |= (1 << i);
-        printf("client mask after send: %x, added id: %d\n", ion_pool->client_mask[ion_buf->buffer_id], i);
-
-        clients_sent_to++;
+        ion_pool->n_client_references[ion_buf->buffer_id]++;
+        pthread_mutex_unlock(&ion_pool->pool_mtx);
     }
-
-
     
     if(en_debug){
         printf("server sending ion buffer id %d to %d clients, n_clients: %d\n",
                ion_buf->buffer_id, clients_sent_to, c[ch].n_clients);
     }
-
-    if(clients_sent_to > 0){
-        ion_pool->n_client_references[ion_buf->buffer_id] += clients_sent_to;
-    } 
 
     return 0;
 }
