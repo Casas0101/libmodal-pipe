@@ -37,7 +37,7 @@ if(BUILD_PYMPA)
 
 	# Autogenerate Python MPA type definitions
 	set(AUTOGEN_PYTHON_OUTPUT ${CMAKE_BINARY_DIR}/python/pympa_types.py)
-	set(AUTOGEN_PYTHON_INPUT ${CMAKE_CURRENT_SOURCE_DIR}/include/modal_pipe_interfaces.h)
+	set(AUTOGEN_PYTHON_INPUT ${CMAKE_CURRENT_SOURCE_DIR}/include/pipe_interfaces/*.h)
 	set(AUTOGEN_PYTHON_FLAGS '-I${CMAKE_CURRENT_SOURCE_DIR}/include')
 	add_custom_command(
 		OUTPUT ${AUTOGEN_PYTHON_OUTPUT}

@@ -40,6 +40,8 @@ extern "C"
 #define COMMAND_SET_STANDBY_OFF     "set_standby_off"
 #define COMMAND_SET_STANDBY_AUTO    "set_standby_auto"
 
+#ifndef CTYPESGEN
+
 // Be sure to update these if you add anything to the above list!
 #define CPU_MON_CONTROL_COMMANDS (\
 COMMAND_SET_CPU_MODE_POWERSAVE"," \
@@ -60,6 +62,7 @@ COMMAND_SET_PITMODE_AUTO"," \
 COMMAND_SET_CPU_MODE_PERF_WITH_PITMODE"," \
 COMMAND_SET_CPU_MODE_AUTO_WITH_PITMODE)
 
+#endif // CTYPESGEN
 
 #include "magic_number.h"
 #ifndef CPU_MON_MAGIC_NUMBER
@@ -158,6 +161,7 @@ typedef struct cpu_stats_t{
  *             cast to an tag_detection_t* struct for convenience. If there was an
  *             error then NULL is returned and n_packets is set to 0
  */
+#ifndef CTYPESGEN
 #include <stdio.h>
 static inline cpu_stats_t* modal_cpu_validate_pipe_data(char* data, int bytes, int* n_packets)
 {
@@ -195,6 +199,7 @@ static inline cpu_stats_t* modal_cpu_validate_pipe_data(char* data, int bytes, i
     *n_packets = n_packets_tmp;
     return new_ptr;
 }
+#endif // CTYPESGEN
 
 
 

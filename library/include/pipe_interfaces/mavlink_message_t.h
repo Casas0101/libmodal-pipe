@@ -1,6 +1,8 @@
 #ifndef MAVLINK_MESSAGE_T_H
 #define MAVLINK_MESSAGE_T_H
 
+#ifndef CTYPESGEN
+
 #ifdef __cplusplus
 extern "C"
 {
@@ -77,5 +79,7 @@ mavlink_message_t *pipe_validate_mavlink_message_t(char *data, int bytes, int *n
 #ifdef __cplusplus
 }
 #endif
+
+#endif // CTYPESGEN
 
 #endif
