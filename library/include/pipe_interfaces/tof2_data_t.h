@@ -7,7 +7,6 @@ extern "C"
 #endif
 
 #include <stdint.h>
-#include <modal_pipe_common.h>
 
 ////////////////////////////////////////////////////////////////////////////////
 // TOF2 this is the replacement for the now-deprecated tof_data_t

@@ -6,7 +6,7 @@ extern "C"
 {
 #endif
 
-#include <modal_pipe_common.h>
+#include <modal_pipe_defines.h>
 #include <stdint.h>
 #include <stdbool.h>
 #include <float.h>
