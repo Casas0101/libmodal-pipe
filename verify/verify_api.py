@@ -7,16 +7,39 @@ then generates C code that verifies:
 1. The number of interface definitions hasn't changed
 2. The file names haven't changed
 3. All interfaces are included in the master header file
+4. Struct definitions haven't changed (size, members)
 """
 
 import os
 import re
 from pathlib import Path
+from dataclasses import dataclass
+from typing import List, Dict, Optional
 
 # Configuration
 PIPE_INTERFACES_DIR = "../library/include/pipe_interfaces"
 MASTER_HEADER_FILE = "../library/include/modal_pipe_interfaces.h"
 OUTPUT_C_FILE = "verify_api.c"
+
+# Structs to skip during verification
+SKIP_STRUCTS = {"native_handle", "native_handle_t"}
+
+
+@dataclass
+class StructMember:
+    """Represents a member of a struct"""
+    name: str
+    type_name: str
+    offset: Optional[int] = None
+
+
+@dataclass
+class StructInfo:
+    """Information about a struct definition"""
+    name: str
+    file_path: str
+    members: List[StructMember]
+    size_bytes: Optional[int] = None
 
 
 def scan_interface_files(interfaces_dir):
@@ -63,13 +86,311 @@ def parse_master_header(master_header):
     return includes
 
 
-def generate_verification_code(interface_files, master_includes):
+def remove_comments(text):
+    """Remove C/C++ comments from text"""
+    # Remove single-line comments
+    text = re.sub(r'//.*?$', '', text, flags=re.MULTILINE)
+    # Remove multi-line comments
+    text = re.sub(r'/\*.*?\*/', '', text, flags=re.DOTALL)
+    return text
+
+
+def parse_struct_definitions(header_file):
+    """
+    Parse a header file to extract struct definitions.
+
+    Returns:
+        list: List of StructInfo objects
+    """
+    with open(header_file, 'r') as f:
+        content = f.read()
+
+    # Remove comments to avoid parsing issues
+    content = remove_comments(content)
+
+    structs = []
+
+    # Pattern to match typedef struct definitions
+    # Matches: typedef struct name { ... } name;
+    # Also matches: typedef struct { ... } name;
+    struct_pattern = re.compile(
+        r'typedef\s+struct\s+(\w+)?\s*\{([^}]+)\}\s*(?:__attribute__\(\([^)]+\)\)\s*)?(\w+)\s*;',
+        re.MULTILINE | re.DOTALL
+    )
+
+    for match in struct_pattern.finditer(content):
+        struct_name_prefix = match.group(1)  # May be None
+        struct_body = match.group(2)
+        struct_name = match.group(3)
+
+        # Skip structs in the skip list
+        if struct_name in SKIP_STRUCTS or struct_name_prefix in SKIP_STRUCTS:
+            continue
+
+        # Parse members from struct body
+        members = []
+        # Split by semicolons to get individual member declarations
+        member_declarations = [m.strip() for m in struct_body.split(';') if m.strip()]
+
+        for decl in member_declarations:
+            # Skip preprocessor directives, constructor definitions, etc.
+            if decl.startswith('#') or '(' in decl or decl.startswith('//'):
+                continue
+
+            # Parse member: type name or type name[size]
+            # Handle arrays like "float accl_ms2[3]"
+            member_match = re.match(r'([\w\s\*]+?)\s+(\w+)(?:\[[\w\s]+\])?$', decl.strip())
+            if member_match:
+                type_name = member_match.group(1).strip()
+                member_name = member_match.group(2).strip()
+                members.append(StructMember(name=member_name, type_name=type_name))
+
+        if members:  # Only add structs with parsed members
+            structs.append(StructInfo(
+                name=struct_name,
+                file_path=str(header_file),
+                members=members
+            ))
+
+    return structs
+
+
+def scan_all_structs(interfaces_dir):
+    """
+    Scan all interface header files and extract struct definitions.
+
+    Returns:
+        dict: Dictionary mapping struct names to StructInfo objects
+    """
+    interfaces_path = Path(interfaces_dir)
+    if not interfaces_path.exists():
+        raise FileNotFoundError(f"Directory not found: {interfaces_dir}")
+
+    all_structs = {}
+
+    for header_file in interfaces_path.glob("*.h"):
+        structs = parse_struct_definitions(header_file)
+        for struct in structs:
+            if struct.name in all_structs:
+                print(f"Warning: Duplicate struct name '{struct.name}' found in {header_file}")
+            all_structs[struct.name] = struct
+
+    return all_structs
+
+
+def compute_struct_sizes(all_structs):
+    """
+    Compile a temporary C program to compute the actual sizes of all structs
+    and offsets of all members.
+
+    Args:
+        all_structs: Dictionary mapping struct names to StructInfo objects
+
+    Returns:
+        tuple: (struct_sizes dict, updated all_structs with member offsets)
+    """
+    import subprocess
+    import tempfile
+    import os
+
+    # Get the absolute path to the library include directory
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    lib_include_dir = os.path.abspath(os.path.join(script_dir, '..', 'library', 'include'))
+
+    # Generate a C program that prints struct sizes and member offsets
+    c_program = '''
+#include <stdio.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#define EN_ION_BUF
+#include <modal_pipe_interfaces.h>
+
+int main() {
+'''
+
+    # Print struct sizes
+    for struct_name in sorted(all_structs.keys()):
+        c_program += f'    printf("SIZE:{struct_name}:%zu\\n", sizeof({struct_name}));\n'
+
+    # Print member offsets
+    for struct_name, struct_info in sorted(all_structs.items()):
+        for member in struct_info.members:
+            c_program += f'    printf("OFFSET:{struct_name}:{member.name}:%zu\\n", offsetof({struct_name}, {member.name}));\n'
+
+    c_program += '''    return 0;
+}
+'''
+
+    # Write to temporary file and compile
+    with tempfile.NamedTemporaryFile(mode='w', suffix='.c', delete=False) as f:
+        temp_c_file = f.name
+        f.write(c_program)
+
+    temp_exe_file = temp_c_file.replace('.c', '')
+
+    try:
+        # Compile the program with absolute include path
+        compile_result = subprocess.run(
+            ['gcc', temp_c_file, f'-I../library/include', f'-I.', '-o', temp_exe_file],
+            capture_output=True,
+            text=True
+        )
+
+        if compile_result.returncode != 0:
+            raise RuntimeError(f"Failed to compile size checker: {compile_result.stderr}")
+
+        # Run the program to get sizes
+        run_result = subprocess.run([temp_exe_file], capture_output=True, text=True)
+
+        if run_result.returncode != 0:
+            raise RuntimeError(f"Failed to run size checker: {run_result.stderr}")
+
+        # Parse the output
+        struct_sizes = {}
+        for line in run_result.stdout.strip().split('\n'):
+            if not line:
+                continue
+            parts = line.split(':')
+            if parts[0] == 'SIZE':
+                struct_name = parts[1]
+                size_str = parts[2]
+                struct_sizes[struct_name] = int(size_str)
+            elif parts[0] == 'OFFSET':
+                struct_name = parts[1]
+                member_name = parts[2]
+                offset_str = parts[3]
+                # Update the member offset in all_structs
+                if struct_name in all_structs:
+                    for member in all_structs[struct_name].members:
+                        if member.name == member_name:
+                            member.offset = int(offset_str)
+
+        return struct_sizes, all_structs
+
+    finally:
+        # Clean up temporary files
+        if os.path.exists(temp_c_file):
+            os.remove(temp_c_file)
+        if os.path.exists(temp_exe_file):
+            os.remove(temp_exe_file)
+
+
+def generate_struct_checks(all_structs, struct_sizes):
+    """
+    Generate C code for compile-time struct verification.
+
+    Args:
+        all_structs: Dictionary mapping struct names to StructInfo objects
+        struct_sizes: Dictionary mapping struct names to their sizes in bytes
+
+    Returns:
+        str: C code for struct checks
+    """
+    c_code = '''
+// Include necessary headers for struct definitions
+#include <stddef.h>
+#include <stdint.h>
+
+// Define EN_ION_BUF to include ion buffer structs
+#define EN_ION_BUF
+#include "../library/include/modal_pipe_interfaces.h"
+
+// Static assertions for struct verification
+// These will cause compile-time errors if structs change
+'''
+
+    # Generate static assertions for each struct
+    sorted_structs = sorted(all_structs.items())
+
+    for struct_name, struct_info in sorted_structs:
+        expected_size = struct_sizes.get(struct_name, 0)
+        c_code += f'\n// Verify {struct_name}\n'
+        c_code += f'// Expected size: {expected_size} bytes\n'
+        c_code += f'// Expected members: {len(struct_info.members)}\n'
+
+        # List expected members with their offsets
+        for i, member in enumerate(struct_info.members):
+            offset_str = f'offset {member.offset}' if member.offset is not None else 'offset unknown'
+            c_code += f'//   {i}: {member.type_name} {member.name} ({offset_str})\n'
+
+        # Static assertion to verify struct size hasn't changed
+        c_code += f'_Static_assert(sizeof({struct_name}) == {expected_size}, "ERROR: {struct_name} size changed! Expected {expected_size} bytes");\n'
+
+        # Static assertions to verify each member exists at the expected offset
+        for member in struct_info.members:
+            if member.offset is not None:
+                c_code += f'_Static_assert(offsetof({struct_name}, {member.name}) == {member.offset}, "ERROR: {struct_name}.{member.name} offset changed! Expected {member.offset}");\n'
+
+    return c_code
+
+
+def generate_struct_runtime_checks(all_structs):
+    """
+    Generate C code for runtime struct verification.
+
+    Args:
+        all_structs: Dictionary mapping struct names to StructInfo objects
+
+    Returns:
+        str: C code for runtime struct checks
+    """
+    c_code = '''
+int verify_struct_definitions() {
+    printf("Verifying struct definitions...\\n");
+    int errors = 0;
+
+'''
+
+    # Store expected struct information
+    c_code += '    // Expected struct sizes and member counts\n'
+    c_code += '    struct {\n'
+    c_code += '        const char* name;\n'
+    c_code += '        size_t expected_size;\n'
+    c_code += '        int expected_member_count;\n'
+    c_code += '        const char* members[50];  // Max 50 members per struct\n'
+    c_code += '    } expected_structs[] = {\n'
+
+    sorted_structs = sorted(all_structs.items())
+    for struct_name, struct_info in sorted_structs:
+        member_names = ', '.join([f'"{m.name}"' for m in struct_info.members])
+        c_code += f'        {{"{struct_name}", sizeof({struct_name}), {len(struct_info.members)}, {{{member_names}}}}},\n'
+
+    c_code += '''    };
+
+    int num_structs = sizeof(expected_structs) / sizeof(expected_structs[0]);
+
+    for (int i = 0; i < num_structs; i++) {
+        // We already verified size at compile time with _Static_assert
+        // This is just for runtime reporting
+        printf("  %s: size=%zu bytes, members=%d\\n",
+               expected_structs[i].name,
+               expected_structs[i].expected_size,
+               expected_structs[i].expected_member_count);
+    }
+
+    if (errors == 0) {
+        printf("  OK: Verified %d struct definitions\\n", num_structs);
+    } else {
+        printf("  ERROR: %d struct verification errors\\n", errors);
+    }
+
+    return errors;
+}
+
+'''
+    return c_code
+
+
+def generate_verification_code(interface_files, master_includes, all_structs, struct_sizes):
     """
     Generate C code to verify the API hasn't changed.
 
     Args:
         interface_files: List of interface header filenames
         master_includes: List of included files from master header
+        all_structs: Dictionary mapping struct names to StructInfo objects
+        struct_sizes: Dictionary mapping struct names to their sizes in bytes
     """
     # Include all header files including magic_number.h
 
@@ -83,6 +404,7 @@ def generate_verification_code(interface_files, master_includes):
  * 1. The number of interface definitions
  * 2. The interface file names
  * 3. That all interfaces are included in the master header
+ * 4. Struct definitions (size and members)
  ******************************************************************************/
 
 #include <stdio.h>
@@ -112,6 +434,10 @@ static const char* expected_master_includes[] = {
 
 #define EXPECTED_MASTER_INCLUDES_COUNT {len(master_includes)}
 '''
+
+    # Add struct verification code
+    c_code += generate_struct_checks(all_structs, struct_sizes)
+    c_code += generate_struct_runtime_checks(all_structs)
 
     c_code += '''
 
@@ -244,6 +570,7 @@ int main() {
     result |= verify_interface_count();
     result |= verify_interface_names();
     result |= verify_master_header_includes();
+    result |= verify_struct_definitions();
 
     if (result == 0) {
         printf("\\n=== ALL CHECKS PASSED ===\\n");
@@ -268,8 +595,20 @@ def main():
     master_includes = parse_master_header(MASTER_HEADER_FILE)
     print(f"  Found {len(master_includes)} includes in master header")
 
+    print("Scanning struct definitions...")
+    all_structs = scan_all_structs(PIPE_INTERFACES_DIR)
+    print(f"  Found {len(all_structs)} struct definitions")
+    for struct_name, struct_info in sorted(all_structs.items()):
+        print(f"    - {struct_name}: {len(struct_info.members)} members")
+
+    print("Computing struct sizes and member offsets...")
+    struct_sizes, all_structs = compute_struct_sizes(all_structs)
+    print(f"  Computed sizes for {len(struct_sizes)} structs")
+    for struct_name, size in sorted(struct_sizes.items()):
+        print(f"    - {struct_name}: {size} bytes")
+
     print("Generating verification code...")
-    c_code = generate_verification_code(interface_files, master_includes)
+    c_code = generate_verification_code(interface_files, master_includes, all_structs, struct_sizes)
 
     # Create output directory if it doesn't exist
     output_path = Path(OUTPUT_C_FILE)

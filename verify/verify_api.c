@@ -8,6 +8,7 @@
  * 1. The number of interface definitions
  * 2. The interface file names
  * 3. That all interfaces are included in the master header
+ * 4. Struct definitions (size and members)
  ******************************************************************************/
 
 #include <stdio.h>
@@ -61,6 +62,531 @@ static const char* expected_master_includes[] = {
 };
 
 #define EXPECTED_MASTER_INCLUDES_COUNT 17
+
+// Include necessary headers for struct definitions
+#include <stddef.h>
+#include <stdint.h>
+
+// Define EN_ION_BUF to include ion buffer structs
+#define EN_ION_BUF
+#include "../library/include/modal_pipe_interfaces.h"
+
+// Static assertions for struct verification
+// These will cause compile-time errors if structs change
+
+// Verify baro_data_t
+// Expected size: 32 bytes
+// Expected members: 7
+//   0: uint32_t magic_number (offset 0)
+//   1: float pressure_pa (offset 4)
+//   2: float temp_c (offset 8)
+//   3: float alt_amsl_m (offset 12)
+//   4: int64_t timestamp_ns (offset 16)
+//   5: uint32_t reserved_1 (offset 24)
+//   6: uint32_t reserved_2 (offset 28)
+_Static_assert(sizeof(baro_data_t) == 32, "ERROR: baro_data_t size changed! Expected 32 bytes");
+_Static_assert(offsetof(baro_data_t, magic_number) == 0, "ERROR: baro_data_t.magic_number offset changed! Expected 0");
+_Static_assert(offsetof(baro_data_t, pressure_pa) == 4, "ERROR: baro_data_t.pressure_pa offset changed! Expected 4");
+_Static_assert(offsetof(baro_data_t, temp_c) == 8, "ERROR: baro_data_t.temp_c offset changed! Expected 8");
+_Static_assert(offsetof(baro_data_t, alt_amsl_m) == 12, "ERROR: baro_data_t.alt_amsl_m offset changed! Expected 12");
+_Static_assert(offsetof(baro_data_t, timestamp_ns) == 16, "ERROR: baro_data_t.timestamp_ns offset changed! Expected 16");
+_Static_assert(offsetof(baro_data_t, reserved_1) == 24, "ERROR: baro_data_t.reserved_1 offset changed! Expected 24");
+_Static_assert(offsetof(baro_data_t, reserved_2) == 28, "ERROR: baro_data_t.reserved_2 offset changed! Expected 28");
+
+// Verify camera_image_metadata_t
+// Expected size: 40 bytes
+// Expected members: 12
+//   0: uint32_t magic_number (offset 0)
+//   1: int64_t timestamp_ns (offset 4)
+//   2: int32_t frame_id (offset 12)
+//   3: int16_t width (offset 16)
+//   4: int16_t height (offset 18)
+//   5: int32_t size_bytes (offset 20)
+//   6: int32_t stride (offset 24)
+//   7: int32_t exposure_ns (offset 28)
+//   8: int16_t gain (offset 32)
+//   9: int16_t format (offset 34)
+//   10: int16_t framerate (offset 36)
+//   11: int16_t reserved (offset 38)
+_Static_assert(sizeof(camera_image_metadata_t) == 40, "ERROR: camera_image_metadata_t size changed! Expected 40 bytes");
+_Static_assert(offsetof(camera_image_metadata_t, magic_number) == 0, "ERROR: camera_image_metadata_t.magic_number offset changed! Expected 0");
+_Static_assert(offsetof(camera_image_metadata_t, timestamp_ns) == 4, "ERROR: camera_image_metadata_t.timestamp_ns offset changed! Expected 4");
+_Static_assert(offsetof(camera_image_metadata_t, frame_id) == 12, "ERROR: camera_image_metadata_t.frame_id offset changed! Expected 12");
+_Static_assert(offsetof(camera_image_metadata_t, width) == 16, "ERROR: camera_image_metadata_t.width offset changed! Expected 16");
+_Static_assert(offsetof(camera_image_metadata_t, height) == 18, "ERROR: camera_image_metadata_t.height offset changed! Expected 18");
+_Static_assert(offsetof(camera_image_metadata_t, size_bytes) == 20, "ERROR: camera_image_metadata_t.size_bytes offset changed! Expected 20");
+_Static_assert(offsetof(camera_image_metadata_t, stride) == 24, "ERROR: camera_image_metadata_t.stride offset changed! Expected 24");
+_Static_assert(offsetof(camera_image_metadata_t, exposure_ns) == 28, "ERROR: camera_image_metadata_t.exposure_ns offset changed! Expected 28");
+_Static_assert(offsetof(camera_image_metadata_t, gain) == 32, "ERROR: camera_image_metadata_t.gain offset changed! Expected 32");
+_Static_assert(offsetof(camera_image_metadata_t, format) == 34, "ERROR: camera_image_metadata_t.format offset changed! Expected 34");
+_Static_assert(offsetof(camera_image_metadata_t, framerate) == 36, "ERROR: camera_image_metadata_t.framerate offset changed! Expected 36");
+_Static_assert(offsetof(camera_image_metadata_t, reserved) == 38, "ERROR: camera_image_metadata_t.reserved offset changed! Expected 38");
+
+// Verify cpu_stats2_t
+// Expected size: 1132 bytes
+// Expected members: 23
+//   0: uint32_t magic_number (offset 0)
+//   1: float cpu_freq (offset 4)
+//   2: float cpu_t (offset 36)
+//   3: float cpu_t_max (offset 68)
+//   4: float cpu_load (offset 72)
+//   5: float cpu_load_10s (offset 104)
+//   6: float total_cpu_load (offset 108)
+//   7: float gpu_freq (offset 112)
+//   8: float gpu_t (offset 116)
+//   9: float gpu_load (offset 120)
+//   10: float gpu_load_10s (offset 124)
+//   11: float mem_t (offset 128)
+//   12: uint32_t mem_total_kb (offset 132)
+//   13: uint32_t mem_use_kb (offset 136)
+//   14: uint32_t flags (offset 140)
+//   15: uint32_t uptime_s (offset 144)
+//   16: time_t clock_time (offset 148)
+//   17: mpa_process_info_t top_cpu (offset 156)
+//   18: mpa_process_info_t top_mem (offset 636)
+//   19: float mem_rate_mbps (offset 1116)
+//   20: uint32_t reserved1 (offset 1120)
+//   21: uint32_t reserved2 (offset 1124)
+//   22: uint32_t reserved3 (offset 1128)
+_Static_assert(sizeof(cpu_stats2_t) == 1132, "ERROR: cpu_stats2_t size changed! Expected 1132 bytes");
+_Static_assert(offsetof(cpu_stats2_t, magic_number) == 0, "ERROR: cpu_stats2_t.magic_number offset changed! Expected 0");
+_Static_assert(offsetof(cpu_stats2_t, cpu_freq) == 4, "ERROR: cpu_stats2_t.cpu_freq offset changed! Expected 4");
+_Static_assert(offsetof(cpu_stats2_t, cpu_t) == 36, "ERROR: cpu_stats2_t.cpu_t offset changed! Expected 36");
+_Static_assert(offsetof(cpu_stats2_t, cpu_t_max) == 68, "ERROR: cpu_stats2_t.cpu_t_max offset changed! Expected 68");
+_Static_assert(offsetof(cpu_stats2_t, cpu_load) == 72, "ERROR: cpu_stats2_t.cpu_load offset changed! Expected 72");
+_Static_assert(offsetof(cpu_stats2_t, cpu_load_10s) == 104, "ERROR: cpu_stats2_t.cpu_load_10s offset changed! Expected 104");
+_Static_assert(offsetof(cpu_stats2_t, total_cpu_load) == 108, "ERROR: cpu_stats2_t.total_cpu_load offset changed! Expected 108");
+_Static_assert(offsetof(cpu_stats2_t, gpu_freq) == 112, "ERROR: cpu_stats2_t.gpu_freq offset changed! Expected 112");
+_Static_assert(offsetof(cpu_stats2_t, gpu_t) == 116, "ERROR: cpu_stats2_t.gpu_t offset changed! Expected 116");
+_Static_assert(offsetof(cpu_stats2_t, gpu_load) == 120, "ERROR: cpu_stats2_t.gpu_load offset changed! Expected 120");
+_Static_assert(offsetof(cpu_stats2_t, gpu_load_10s) == 124, "ERROR: cpu_stats2_t.gpu_load_10s offset changed! Expected 124");
+_Static_assert(offsetof(cpu_stats2_t, mem_t) == 128, "ERROR: cpu_stats2_t.mem_t offset changed! Expected 128");
+_Static_assert(offsetof(cpu_stats2_t, mem_total_kb) == 132, "ERROR: cpu_stats2_t.mem_total_kb offset changed! Expected 132");
+_Static_assert(offsetof(cpu_stats2_t, mem_use_kb) == 136, "ERROR: cpu_stats2_t.mem_use_kb offset changed! Expected 136");
+_Static_assert(offsetof(cpu_stats2_t, flags) == 140, "ERROR: cpu_stats2_t.flags offset changed! Expected 140");
+_Static_assert(offsetof(cpu_stats2_t, uptime_s) == 144, "ERROR: cpu_stats2_t.uptime_s offset changed! Expected 144");
+_Static_assert(offsetof(cpu_stats2_t, clock_time) == 148, "ERROR: cpu_stats2_t.clock_time offset changed! Expected 148");
+_Static_assert(offsetof(cpu_stats2_t, top_cpu) == 156, "ERROR: cpu_stats2_t.top_cpu offset changed! Expected 156");
+_Static_assert(offsetof(cpu_stats2_t, top_mem) == 636, "ERROR: cpu_stats2_t.top_mem offset changed! Expected 636");
+_Static_assert(offsetof(cpu_stats2_t, mem_rate_mbps) == 1116, "ERROR: cpu_stats2_t.mem_rate_mbps offset changed! Expected 1116");
+_Static_assert(offsetof(cpu_stats2_t, reserved1) == 1120, "ERROR: cpu_stats2_t.reserved1 offset changed! Expected 1120");
+_Static_assert(offsetof(cpu_stats2_t, reserved2) == 1124, "ERROR: cpu_stats2_t.reserved2 offset changed! Expected 1124");
+_Static_assert(offsetof(cpu_stats2_t, reserved3) == 1128, "ERROR: cpu_stats2_t.reserved3 offset changed! Expected 1128");
+
+// Verify cpu_stats_t
+// Expected size: 152 bytes
+// Expected members: 17
+//   0: uint32_t magic_number (offset 0)
+//   1: int32_t num_cpu (offset 4)
+//   2: float cpu_freq (offset 8)
+//   3: float cpu_t (offset 40)
+//   4: float cpu_t_max (offset 72)
+//   5: float cpu_load (offset 76)
+//   6: float cpu_load_10s (offset 108)
+//   7: float total_cpu_load (offset 112)
+//   8: float gpu_freq (offset 116)
+//   9: float gpu_t (offset 120)
+//   10: float gpu_load (offset 124)
+//   11: float gpu_load_10s (offset 128)
+//   12: float mem_t (offset 132)
+//   13: uint32_t mem_total_mb (offset 136)
+//   14: uint32_t mem_use_mb (offset 140)
+//   15: uint32_t flags (offset 144)
+//   16: uint32_t reserved (offset 148)
+_Static_assert(sizeof(cpu_stats_t) == 152, "ERROR: cpu_stats_t size changed! Expected 152 bytes");
+_Static_assert(offsetof(cpu_stats_t, magic_number) == 0, "ERROR: cpu_stats_t.magic_number offset changed! Expected 0");
+_Static_assert(offsetof(cpu_stats_t, num_cpu) == 4, "ERROR: cpu_stats_t.num_cpu offset changed! Expected 4");
+_Static_assert(offsetof(cpu_stats_t, cpu_freq) == 8, "ERROR: cpu_stats_t.cpu_freq offset changed! Expected 8");
+_Static_assert(offsetof(cpu_stats_t, cpu_t) == 40, "ERROR: cpu_stats_t.cpu_t offset changed! Expected 40");
+_Static_assert(offsetof(cpu_stats_t, cpu_t_max) == 72, "ERROR: cpu_stats_t.cpu_t_max offset changed! Expected 72");
+_Static_assert(offsetof(cpu_stats_t, cpu_load) == 76, "ERROR: cpu_stats_t.cpu_load offset changed! Expected 76");
+_Static_assert(offsetof(cpu_stats_t, cpu_load_10s) == 108, "ERROR: cpu_stats_t.cpu_load_10s offset changed! Expected 108");
+_Static_assert(offsetof(cpu_stats_t, total_cpu_load) == 112, "ERROR: cpu_stats_t.total_cpu_load offset changed! Expected 112");
+_Static_assert(offsetof(cpu_stats_t, gpu_freq) == 116, "ERROR: cpu_stats_t.gpu_freq offset changed! Expected 116");
+_Static_assert(offsetof(cpu_stats_t, gpu_t) == 120, "ERROR: cpu_stats_t.gpu_t offset changed! Expected 120");
+_Static_assert(offsetof(cpu_stats_t, gpu_load) == 124, "ERROR: cpu_stats_t.gpu_load offset changed! Expected 124");
+_Static_assert(offsetof(cpu_stats_t, gpu_load_10s) == 128, "ERROR: cpu_stats_t.gpu_load_10s offset changed! Expected 128");
+_Static_assert(offsetof(cpu_stats_t, mem_t) == 132, "ERROR: cpu_stats_t.mem_t offset changed! Expected 132");
+_Static_assert(offsetof(cpu_stats_t, mem_total_mb) == 136, "ERROR: cpu_stats_t.mem_total_mb offset changed! Expected 136");
+_Static_assert(offsetof(cpu_stats_t, mem_use_mb) == 140, "ERROR: cpu_stats_t.mem_use_mb offset changed! Expected 140");
+_Static_assert(offsetof(cpu_stats_t, flags) == 144, "ERROR: cpu_stats_t.flags offset changed! Expected 144");
+_Static_assert(offsetof(cpu_stats_t, reserved) == 148, "ERROR: cpu_stats_t.reserved offset changed! Expected 148");
+
+// Verify ext_vio_data_t
+// Expected size: 5268 bytes
+// Expected members: 8
+//   0: vio_data_t v (offset 0)
+//   1: int32_t last_cam_frame_id (offset 324)
+//   2: int64_t last_cam_timestamp_ns (offset 328)
+//   3: float imu_cam_time_shift_s (offset 336)
+//   4: float gyro_bias (offset 376)
+//   5: float accl_bias (offset 388)
+//   6: uint32_t n_total_features (offset 400)
+//   7: vio_feature_t features (offset 404)
+_Static_assert(sizeof(ext_vio_data_t) == 5268, "ERROR: ext_vio_data_t size changed! Expected 5268 bytes");
+_Static_assert(offsetof(ext_vio_data_t, v) == 0, "ERROR: ext_vio_data_t.v offset changed! Expected 0");
+_Static_assert(offsetof(ext_vio_data_t, last_cam_frame_id) == 324, "ERROR: ext_vio_data_t.last_cam_frame_id offset changed! Expected 324");
+_Static_assert(offsetof(ext_vio_data_t, last_cam_timestamp_ns) == 328, "ERROR: ext_vio_data_t.last_cam_timestamp_ns offset changed! Expected 328");
+_Static_assert(offsetof(ext_vio_data_t, imu_cam_time_shift_s) == 336, "ERROR: ext_vio_data_t.imu_cam_time_shift_s offset changed! Expected 336");
+_Static_assert(offsetof(ext_vio_data_t, gyro_bias) == 376, "ERROR: ext_vio_data_t.gyro_bias offset changed! Expected 376");
+_Static_assert(offsetof(ext_vio_data_t, accl_bias) == 388, "ERROR: ext_vio_data_t.accl_bias offset changed! Expected 388");
+_Static_assert(offsetof(ext_vio_data_t, n_total_features) == 400, "ERROR: ext_vio_data_t.n_total_features offset changed! Expected 400");
+_Static_assert(offsetof(ext_vio_data_t, features) == 404, "ERROR: ext_vio_data_t.features offset changed! Expected 404");
+
+// Verify imu_data_t
+// Expected size: 40 bytes
+// Expected members: 5
+//   0: uint32_t magic_number (offset 0)
+//   1: float accl_ms2 (offset 4)
+//   2: float gyro_rad (offset 16)
+//   3: float temp_c (offset 28)
+//   4: uint64_t timestamp_ns (offset 32)
+_Static_assert(sizeof(imu_data_t) == 40, "ERROR: imu_data_t size changed! Expected 40 bytes");
+_Static_assert(offsetof(imu_data_t, magic_number) == 0, "ERROR: imu_data_t.magic_number offset changed! Expected 0");
+_Static_assert(offsetof(imu_data_t, accl_ms2) == 4, "ERROR: imu_data_t.accl_ms2 offset changed! Expected 4");
+_Static_assert(offsetof(imu_data_t, gyro_rad) == 16, "ERROR: imu_data_t.gyro_rad offset changed! Expected 16");
+_Static_assert(offsetof(imu_data_t, temp_c) == 28, "ERROR: imu_data_t.temp_c offset changed! Expected 28");
+_Static_assert(offsetof(imu_data_t, timestamp_ns) == 32, "ERROR: imu_data_t.timestamp_ns offset changed! Expected 32");
+
+// Verify ion_buf_release_msg_t
+// Expected size: 12 bytes
+// Expected members: 3
+//   0: int32_t client_id (offset 0)
+//   1: int32_t buffer_id (offset 4)
+//   2: uint32_t generation (offset 8)
+_Static_assert(sizeof(ion_buf_release_msg_t) == 12, "ERROR: ion_buf_release_msg_t size changed! Expected 12 bytes");
+_Static_assert(offsetof(ion_buf_release_msg_t, client_id) == 0, "ERROR: ion_buf_release_msg_t.client_id offset changed! Expected 0");
+_Static_assert(offsetof(ion_buf_release_msg_t, buffer_id) == 4, "ERROR: ion_buf_release_msg_t.buffer_id offset changed! Expected 4");
+_Static_assert(offsetof(ion_buf_release_msg_t, generation) == 8, "ERROR: ion_buf_release_msg_t.generation offset changed! Expected 8");
+
+// Verify mpa_process_info_t
+// Expected size: 48 bytes
+// Expected members: 10
+//   0: char name (offset 0)
+//   1: pid_t pid (offset 24)
+//   2: uint32_t memory_kb (offset 28)
+//   3: float cpu_usage (offset 32)
+//   4: float cpu_usage_avg (offset 36)
+//   5: uint32_t uptime_s (offset 40)
+//   6: int8_t core (offset 44)
+//   7: int8_t rt_priority (offset 45)
+//   8: uint8_t reserved1 (offset 46)
+//   9: uint8_t reserved2 (offset 47)
+_Static_assert(sizeof(mpa_process_info_t) == 48, "ERROR: mpa_process_info_t size changed! Expected 48 bytes");
+_Static_assert(offsetof(mpa_process_info_t, name) == 0, "ERROR: mpa_process_info_t.name offset changed! Expected 0");
+_Static_assert(offsetof(mpa_process_info_t, pid) == 24, "ERROR: mpa_process_info_t.pid offset changed! Expected 24");
+_Static_assert(offsetof(mpa_process_info_t, memory_kb) == 28, "ERROR: mpa_process_info_t.memory_kb offset changed! Expected 28");
+_Static_assert(offsetof(mpa_process_info_t, cpu_usage) == 32, "ERROR: mpa_process_info_t.cpu_usage offset changed! Expected 32");
+_Static_assert(offsetof(mpa_process_info_t, cpu_usage_avg) == 36, "ERROR: mpa_process_info_t.cpu_usage_avg offset changed! Expected 36");
+_Static_assert(offsetof(mpa_process_info_t, uptime_s) == 40, "ERROR: mpa_process_info_t.uptime_s offset changed! Expected 40");
+_Static_assert(offsetof(mpa_process_info_t, core) == 44, "ERROR: mpa_process_info_t.core offset changed! Expected 44");
+_Static_assert(offsetof(mpa_process_info_t, rt_priority) == 45, "ERROR: mpa_process_info_t.rt_priority offset changed! Expected 45");
+_Static_assert(offsetof(mpa_process_info_t, reserved1) == 46, "ERROR: mpa_process_info_t.reserved1 offset changed! Expected 46");
+_Static_assert(offsetof(mpa_process_info_t, reserved2) == 47, "ERROR: mpa_process_info_t.reserved2 offset changed! Expected 47");
+
+// Verify object_tracking_data_t
+// Expected size: 72 bytes
+// Expected members: 10
+//   0: uint32_t magic_number (offset 0)
+//   1: float obj_loc_yaw_rad (offset 4)
+//   2: float obj_loc_pitch_rad (offset 8)
+//   3: int32_t n_sequence (offset 12)
+//   4: int64_t timestamp_ns (offset 16)
+//   5: char camera_frame (offset 24)
+//   6: int32_t reserved1 (offset 56)
+//   7: int32_t reserved2 (offset 60)
+//   8: int32_t reserved3 (offset 64)
+//   9: int32_t reserved4 (offset 68)
+_Static_assert(sizeof(object_tracking_data_t) == 72, "ERROR: object_tracking_data_t size changed! Expected 72 bytes");
+_Static_assert(offsetof(object_tracking_data_t, magic_number) == 0, "ERROR: object_tracking_data_t.magic_number offset changed! Expected 0");
+_Static_assert(offsetof(object_tracking_data_t, obj_loc_yaw_rad) == 4, "ERROR: object_tracking_data_t.obj_loc_yaw_rad offset changed! Expected 4");
+_Static_assert(offsetof(object_tracking_data_t, obj_loc_pitch_rad) == 8, "ERROR: object_tracking_data_t.obj_loc_pitch_rad offset changed! Expected 8");
+_Static_assert(offsetof(object_tracking_data_t, n_sequence) == 12, "ERROR: object_tracking_data_t.n_sequence offset changed! Expected 12");
+_Static_assert(offsetof(object_tracking_data_t, timestamp_ns) == 16, "ERROR: object_tracking_data_t.timestamp_ns offset changed! Expected 16");
+_Static_assert(offsetof(object_tracking_data_t, camera_frame) == 24, "ERROR: object_tracking_data_t.camera_frame offset changed! Expected 24");
+_Static_assert(offsetof(object_tracking_data_t, reserved1) == 56, "ERROR: object_tracking_data_t.reserved1 offset changed! Expected 56");
+_Static_assert(offsetof(object_tracking_data_t, reserved2) == 60, "ERROR: object_tracking_data_t.reserved2 offset changed! Expected 60");
+_Static_assert(offsetof(object_tracking_data_t, reserved3) == 64, "ERROR: object_tracking_data_t.reserved3 offset changed! Expected 64");
+_Static_assert(offsetof(object_tracking_data_t, reserved4) == 68, "ERROR: object_tracking_data_t.reserved4 offset changed! Expected 68");
+
+// Verify point_cloud_metadata_t
+// Expected size: 60 bytes
+// Expected members: 7
+//   0: uint32_t magic_number (offset 0)
+//   1: int64_t timestamp_ns (offset 4)
+//   2: uint32_t n_points (offset 12)
+//   3: uint32_t format (offset 16)
+//   4: uint32_t id (offset 20)
+//   5: char server_name (offset 24)
+//   6: uint32_t reserved (offset 56)
+_Static_assert(sizeof(point_cloud_metadata_t) == 60, "ERROR: point_cloud_metadata_t size changed! Expected 60 bytes");
+_Static_assert(offsetof(point_cloud_metadata_t, magic_number) == 0, "ERROR: point_cloud_metadata_t.magic_number offset changed! Expected 0");
+_Static_assert(offsetof(point_cloud_metadata_t, timestamp_ns) == 4, "ERROR: point_cloud_metadata_t.timestamp_ns offset changed! Expected 4");
+_Static_assert(offsetof(point_cloud_metadata_t, n_points) == 12, "ERROR: point_cloud_metadata_t.n_points offset changed! Expected 12");
+_Static_assert(offsetof(point_cloud_metadata_t, format) == 16, "ERROR: point_cloud_metadata_t.format offset changed! Expected 16");
+_Static_assert(offsetof(point_cloud_metadata_t, id) == 20, "ERROR: point_cloud_metadata_t.id offset changed! Expected 20");
+_Static_assert(offsetof(point_cloud_metadata_t, server_name) == 24, "ERROR: point_cloud_metadata_t.server_name offset changed! Expected 24");
+_Static_assert(offsetof(point_cloud_metadata_t, reserved) == 56, "ERROR: point_cloud_metadata_t.reserved offset changed! Expected 56");
+
+// Verify pose_4dof_t
+// Expected size: 44 bytes
+// Expected members: 4
+//   0: uint32_t magic_number (offset 0)
+//   1: int64_t timestamp_ns (offset 4)
+//   2: double p (offset 12)
+//   3: double yaw (offset 36)
+_Static_assert(sizeof(pose_4dof_t) == 44, "ERROR: pose_4dof_t size changed! Expected 44 bytes");
+_Static_assert(offsetof(pose_4dof_t, magic_number) == 0, "ERROR: pose_4dof_t.magic_number offset changed! Expected 0");
+_Static_assert(offsetof(pose_4dof_t, timestamp_ns) == 4, "ERROR: pose_4dof_t.timestamp_ns offset changed! Expected 4");
+_Static_assert(offsetof(pose_4dof_t, p) == 12, "ERROR: pose_4dof_t.p offset changed! Expected 12");
+_Static_assert(offsetof(pose_4dof_t, yaw) == 36, "ERROR: pose_4dof_t.yaw offset changed! Expected 36");
+
+// Verify pose_vel_6dof2_t
+// Expected size: 216 bytes
+// Expected members: 11
+//   0: uint32_t magic_number (offset 0)
+//   1: int64_t timestamp_ns (offset 4)
+//   2: char parent (offset 12)
+//   3: char child (offset 76)
+//   4: float T_child_wrt_parent (offset 140)
+//   5: float v_child_wrt_parent (offset 188)
+//   6: float w_child_wrt_child (offset 200)
+//   7: int8_t quality (offset 212)
+//   8: int8_t reserved1 (offset 213)
+//   9: int8_t reserved2 (offset 214)
+//   10: int8_t reserved3 (offset 215)
+_Static_assert(sizeof(pose_vel_6dof2_t) == 216, "ERROR: pose_vel_6dof2_t size changed! Expected 216 bytes");
+_Static_assert(offsetof(pose_vel_6dof2_t, magic_number) == 0, "ERROR: pose_vel_6dof2_t.magic_number offset changed! Expected 0");
+_Static_assert(offsetof(pose_vel_6dof2_t, timestamp_ns) == 4, "ERROR: pose_vel_6dof2_t.timestamp_ns offset changed! Expected 4");
+_Static_assert(offsetof(pose_vel_6dof2_t, parent) == 12, "ERROR: pose_vel_6dof2_t.parent offset changed! Expected 12");
+_Static_assert(offsetof(pose_vel_6dof2_t, child) == 76, "ERROR: pose_vel_6dof2_t.child offset changed! Expected 76");
+_Static_assert(offsetof(pose_vel_6dof2_t, T_child_wrt_parent) == 140, "ERROR: pose_vel_6dof2_t.T_child_wrt_parent offset changed! Expected 140");
+_Static_assert(offsetof(pose_vel_6dof2_t, v_child_wrt_parent) == 188, "ERROR: pose_vel_6dof2_t.v_child_wrt_parent offset changed! Expected 188");
+_Static_assert(offsetof(pose_vel_6dof2_t, w_child_wrt_child) == 200, "ERROR: pose_vel_6dof2_t.w_child_wrt_child offset changed! Expected 200");
+_Static_assert(offsetof(pose_vel_6dof2_t, quality) == 212, "ERROR: pose_vel_6dof2_t.quality offset changed! Expected 212");
+_Static_assert(offsetof(pose_vel_6dof2_t, reserved1) == 213, "ERROR: pose_vel_6dof2_t.reserved1 offset changed! Expected 213");
+_Static_assert(offsetof(pose_vel_6dof2_t, reserved2) == 214, "ERROR: pose_vel_6dof2_t.reserved2 offset changed! Expected 214");
+_Static_assert(offsetof(pose_vel_6dof2_t, reserved3) == 215, "ERROR: pose_vel_6dof2_t.reserved3 offset changed! Expected 215");
+
+// Verify pose_vel_6dof_t
+// Expected size: 84 bytes
+// Expected members: 5
+//   0: uint32_t magic_number (offset 0)
+//   1: int64_t timestamp_ns (offset 4)
+//   2: float T_child_wrt_parent (offset 12)
+//   3: float v_child_wrt_parent (offset 60)
+//   4: float w_child_wrt_child (offset 72)
+_Static_assert(sizeof(pose_vel_6dof_t) == 84, "ERROR: pose_vel_6dof_t size changed! Expected 84 bytes");
+_Static_assert(offsetof(pose_vel_6dof_t, magic_number) == 0, "ERROR: pose_vel_6dof_t.magic_number offset changed! Expected 0");
+_Static_assert(offsetof(pose_vel_6dof_t, timestamp_ns) == 4, "ERROR: pose_vel_6dof_t.timestamp_ns offset changed! Expected 4");
+_Static_assert(offsetof(pose_vel_6dof_t, T_child_wrt_parent) == 12, "ERROR: pose_vel_6dof_t.T_child_wrt_parent offset changed! Expected 12");
+_Static_assert(offsetof(pose_vel_6dof_t, v_child_wrt_parent) == 60, "ERROR: pose_vel_6dof_t.v_child_wrt_parent offset changed! Expected 60");
+_Static_assert(offsetof(pose_vel_6dof_t, w_child_wrt_child) == 72, "ERROR: pose_vel_6dof_t.w_child_wrt_child offset changed! Expected 72");
+
+// Verify rc_channels_data_t
+// Expected size: 46 bytes
+// Expected members: 5
+//   0: uint32_t magic_number (offset 0)
+//   1: uint32_t timestamp_ns (offset 4)
+//   2: uint16_t channels (offset 8)
+//   3: uint8_t chancount (offset 44)
+//   4: uint8_t rssi (offset 45)
+_Static_assert(sizeof(rc_channels_data_t) == 46, "ERROR: rc_channels_data_t size changed! Expected 46 bytes");
+_Static_assert(offsetof(rc_channels_data_t, magic_number) == 0, "ERROR: rc_channels_data_t.magic_number offset changed! Expected 0");
+_Static_assert(offsetof(rc_channels_data_t, timestamp_ns) == 4, "ERROR: rc_channels_data_t.timestamp_ns offset changed! Expected 4");
+_Static_assert(offsetof(rc_channels_data_t, channels) == 8, "ERROR: rc_channels_data_t.channels offset changed! Expected 8");
+_Static_assert(offsetof(rc_channels_data_t, chancount) == 44, "ERROR: rc_channels_data_t.chancount offset changed! Expected 44");
+_Static_assert(offsetof(rc_channels_data_t, rssi) == 45, "ERROR: rc_channels_data_t.rssi offset changed! Expected 45");
+
+// Verify tag_detection_t
+// Expected size: 252 bytes
+// Expected members: 10
+//   0: uint32_t magic_number (offset 0)
+//   1: int32_t id (offset 4)
+//   2: float size_m (offset 8)
+//   3: int64_t timestamp_ns (offset 12)
+//   4: char name (offset 20)
+//   5: int loc_type (offset 84)
+//   6: float T_tag_wrt_cam (offset 88)
+//   7: float T_tag_wrt_fixed (offset 136)
+//   8: char cam (offset 184)
+//   9: int reserved (offset 248)
+_Static_assert(sizeof(tag_detection_t) == 252, "ERROR: tag_detection_t size changed! Expected 252 bytes");
+_Static_assert(offsetof(tag_detection_t, magic_number) == 0, "ERROR: tag_detection_t.magic_number offset changed! Expected 0");
+_Static_assert(offsetof(tag_detection_t, id) == 4, "ERROR: tag_detection_t.id offset changed! Expected 4");
+_Static_assert(offsetof(tag_detection_t, size_m) == 8, "ERROR: tag_detection_t.size_m offset changed! Expected 8");
+_Static_assert(offsetof(tag_detection_t, timestamp_ns) == 12, "ERROR: tag_detection_t.timestamp_ns offset changed! Expected 12");
+_Static_assert(offsetof(tag_detection_t, name) == 20, "ERROR: tag_detection_t.name offset changed! Expected 20");
+_Static_assert(offsetof(tag_detection_t, loc_type) == 84, "ERROR: tag_detection_t.loc_type offset changed! Expected 84");
+_Static_assert(offsetof(tag_detection_t, T_tag_wrt_cam) == 88, "ERROR: tag_detection_t.T_tag_wrt_cam offset changed! Expected 88");
+_Static_assert(offsetof(tag_detection_t, T_tag_wrt_fixed) == 136, "ERROR: tag_detection_t.T_tag_wrt_fixed offset changed! Expected 136");
+_Static_assert(offsetof(tag_detection_t, cam) == 184, "ERROR: tag_detection_t.cam offset changed! Expected 184");
+_Static_assert(offsetof(tag_detection_t, reserved) == 248, "ERROR: tag_detection_t.reserved offset changed! Expected 248");
+
+// Verify tof2_data_t
+// Expected size: 777620 bytes
+// Expected members: 9
+//   0: uint32_t magic_number (offset 0)
+//   1: int64_t timestamp_ns (offset 4)
+//   2: int16_t width (offset 12)
+//   3: int16_t height (offset 14)
+//   4: int16_t reserved1 (offset 16)
+//   5: int16_t reserved2 (offset 18)
+//   6: float noises (offset 518420)
+//   7: uint8_t grayValues (offset 691220)
+//   8: uint8_t confidences (offset 734420)
+_Static_assert(sizeof(tof2_data_t) == 777620, "ERROR: tof2_data_t size changed! Expected 777620 bytes");
+_Static_assert(offsetof(tof2_data_t, magic_number) == 0, "ERROR: tof2_data_t.magic_number offset changed! Expected 0");
+_Static_assert(offsetof(tof2_data_t, timestamp_ns) == 4, "ERROR: tof2_data_t.timestamp_ns offset changed! Expected 4");
+_Static_assert(offsetof(tof2_data_t, width) == 12, "ERROR: tof2_data_t.width offset changed! Expected 12");
+_Static_assert(offsetof(tof2_data_t, height) == 14, "ERROR: tof2_data_t.height offset changed! Expected 14");
+_Static_assert(offsetof(tof2_data_t, reserved1) == 16, "ERROR: tof2_data_t.reserved1 offset changed! Expected 16");
+_Static_assert(offsetof(tof2_data_t, reserved2) == 18, "ERROR: tof2_data_t.reserved2 offset changed! Expected 18");
+_Static_assert(offsetof(tof2_data_t, noises) == 518420, "ERROR: tof2_data_t.noises offset changed! Expected 518420");
+_Static_assert(offsetof(tof2_data_t, grayValues) == 691220, "ERROR: tof2_data_t.grayValues offset changed! Expected 691220");
+_Static_assert(offsetof(tof2_data_t, confidences) == 734420, "ERROR: tof2_data_t.confidences offset changed! Expected 734420");
+
+// Verify tof_data_t
+// Expected size: 693516 bytes
+// Expected members: 5
+//   0: uint32_t magic_number (offset 0)
+//   1: int64_t timestamp_ns (offset 4)
+//   2: float noises (offset 462348)
+//   3: uint8_t grayValues (offset 616460)
+//   4: uint8_t confidences (offset 654988)
+_Static_assert(sizeof(tof_data_t) == 693516, "ERROR: tof_data_t size changed! Expected 693516 bytes");
+_Static_assert(offsetof(tof_data_t, magic_number) == 0, "ERROR: tof_data_t.magic_number offset changed! Expected 0");
+_Static_assert(offsetof(tof_data_t, timestamp_ns) == 4, "ERROR: tof_data_t.timestamp_ns offset changed! Expected 4");
+_Static_assert(offsetof(tof_data_t, noises) == 462348, "ERROR: tof_data_t.noises offset changed! Expected 462348");
+_Static_assert(offsetof(tof_data_t, grayValues) == 616460, "ERROR: tof_data_t.grayValues offset changed! Expected 616460");
+_Static_assert(offsetof(tof_data_t, confidences) == 654988, "ERROR: tof_data_t.confidences offset changed! Expected 654988");
+
+// Verify vfc_data_t
+// Expected size: 14 bytes
+// Expected members: 8
+//   0: uint32_t magic_number (offset 0)
+//   1: bool altitude_ok (offset 4)
+//   2: bool flow_ok (offset 5)
+//   3: bool position_ok (offset 6)
+//   4: float backtrack_seconds (offset 7)
+//   5: bool backtrack_active (offset 11)
+//   6: int8_t desired_submode (offset 12)
+//   7: int8_t actual_submode (offset 13)
+_Static_assert(sizeof(vfc_data_t) == 14, "ERROR: vfc_data_t size changed! Expected 14 bytes");
+_Static_assert(offsetof(vfc_data_t, magic_number) == 0, "ERROR: vfc_data_t.magic_number offset changed! Expected 0");
+_Static_assert(offsetof(vfc_data_t, altitude_ok) == 4, "ERROR: vfc_data_t.altitude_ok offset changed! Expected 4");
+_Static_assert(offsetof(vfc_data_t, flow_ok) == 5, "ERROR: vfc_data_t.flow_ok offset changed! Expected 5");
+_Static_assert(offsetof(vfc_data_t, position_ok) == 6, "ERROR: vfc_data_t.position_ok offset changed! Expected 6");
+_Static_assert(offsetof(vfc_data_t, backtrack_seconds) == 7, "ERROR: vfc_data_t.backtrack_seconds offset changed! Expected 7");
+_Static_assert(offsetof(vfc_data_t, backtrack_active) == 11, "ERROR: vfc_data_t.backtrack_active offset changed! Expected 11");
+_Static_assert(offsetof(vfc_data_t, desired_submode) == 12, "ERROR: vfc_data_t.desired_submode offset changed! Expected 12");
+_Static_assert(offsetof(vfc_data_t, actual_submode) == 13, "ERROR: vfc_data_t.actual_submode offset changed! Expected 13");
+
+// Verify vio_data_t
+// Expected size: 324 bytes
+// Expected members: 14
+//   0: uint32_t magic_number (offset 0)
+//   1: int32_t quality (offset 4)
+//   2: int64_t timestamp_ns (offset 8)
+//   3: float T_imu_wrt_vio (offset 16)
+//   4: float pose_covariance (offset 64)
+//   5: float vel_imu_wrt_vio (offset 148)
+//   6: float velocity_covariance (offset 160)
+//   7: float imu_angular_vel (offset 244)
+//   8: float gravity_vector (offset 256)
+//   9: float T_cam_wrt_imu (offset 268)
+//   10: uint32_t error_code (offset 316)
+//   11: uint16_t n_feature_points (offset 320)
+//   12: uint8_t state (offset 322)
+//   13: uint8_t frame (offset 323)
+_Static_assert(sizeof(vio_data_t) == 324, "ERROR: vio_data_t size changed! Expected 324 bytes");
+_Static_assert(offsetof(vio_data_t, magic_number) == 0, "ERROR: vio_data_t.magic_number offset changed! Expected 0");
+_Static_assert(offsetof(vio_data_t, quality) == 4, "ERROR: vio_data_t.quality offset changed! Expected 4");
+_Static_assert(offsetof(vio_data_t, timestamp_ns) == 8, "ERROR: vio_data_t.timestamp_ns offset changed! Expected 8");
+_Static_assert(offsetof(vio_data_t, T_imu_wrt_vio) == 16, "ERROR: vio_data_t.T_imu_wrt_vio offset changed! Expected 16");
+_Static_assert(offsetof(vio_data_t, pose_covariance) == 64, "ERROR: vio_data_t.pose_covariance offset changed! Expected 64");
+_Static_assert(offsetof(vio_data_t, vel_imu_wrt_vio) == 148, "ERROR: vio_data_t.vel_imu_wrt_vio offset changed! Expected 148");
+_Static_assert(offsetof(vio_data_t, velocity_covariance) == 160, "ERROR: vio_data_t.velocity_covariance offset changed! Expected 160");
+_Static_assert(offsetof(vio_data_t, imu_angular_vel) == 244, "ERROR: vio_data_t.imu_angular_vel offset changed! Expected 244");
+_Static_assert(offsetof(vio_data_t, gravity_vector) == 256, "ERROR: vio_data_t.gravity_vector offset changed! Expected 256");
+_Static_assert(offsetof(vio_data_t, T_cam_wrt_imu) == 268, "ERROR: vio_data_t.T_cam_wrt_imu offset changed! Expected 268");
+_Static_assert(offsetof(vio_data_t, error_code) == 316, "ERROR: vio_data_t.error_code offset changed! Expected 316");
+_Static_assert(offsetof(vio_data_t, n_feature_points) == 320, "ERROR: vio_data_t.n_feature_points offset changed! Expected 320");
+_Static_assert(offsetof(vio_data_t, state) == 322, "ERROR: vio_data_t.state offset changed! Expected 322");
+_Static_assert(offsetof(vio_data_t, frame) == 323, "ERROR: vio_data_t.frame offset changed! Expected 323");
+
+// Verify vio_feature_t
+// Expected size: 76 bytes
+// Expected members: 7
+//   0: uint32_t id (offset 0)
+//   1: int32_t cam_id (offset 4)
+//   2: float pix_loc (offset 8)
+//   3: float tsf (offset 16)
+//   4: float depth (offset 64)
+//   5: float depth_error_stddev (offset 68)
+//   6: vio_point_quality_t point_quality (offset 72)
+_Static_assert(sizeof(vio_feature_t) == 76, "ERROR: vio_feature_t size changed! Expected 76 bytes");
+_Static_assert(offsetof(vio_feature_t, id) == 0, "ERROR: vio_feature_t.id offset changed! Expected 0");
+_Static_assert(offsetof(vio_feature_t, cam_id) == 4, "ERROR: vio_feature_t.cam_id offset changed! Expected 4");
+_Static_assert(offsetof(vio_feature_t, pix_loc) == 8, "ERROR: vio_feature_t.pix_loc offset changed! Expected 8");
+_Static_assert(offsetof(vio_feature_t, tsf) == 16, "ERROR: vio_feature_t.tsf offset changed! Expected 16");
+_Static_assert(offsetof(vio_feature_t, depth) == 64, "ERROR: vio_feature_t.depth offset changed! Expected 64");
+_Static_assert(offsetof(vio_feature_t, depth_error_stddev) == 68, "ERROR: vio_feature_t.depth_error_stddev offset changed! Expected 68");
+_Static_assert(offsetof(vio_feature_t, point_quality) == 72, "ERROR: vio_feature_t.point_quality offset changed! Expected 72");
+
+int verify_struct_definitions() {
+    printf("Verifying struct definitions...\n");
+    int errors = 0;
+
+    // Expected struct sizes and member counts
+    struct {
+        const char* name;
+        size_t expected_size;
+        int expected_member_count;
+        const char* members[50];  // Max 50 members per struct
+    } expected_structs[] = {
+        {"baro_data_t", sizeof(baro_data_t), 7, {"magic_number", "pressure_pa", "temp_c", "alt_amsl_m", "timestamp_ns", "reserved_1", "reserved_2"}},
+        {"camera_image_metadata_t", sizeof(camera_image_metadata_t), 12, {"magic_number", "timestamp_ns", "frame_id", "width", "height", "size_bytes", "stride", "exposure_ns", "gain", "format", "framerate", "reserved"}},
+        {"cpu_stats2_t", sizeof(cpu_stats2_t), 23, {"magic_number", "cpu_freq", "cpu_t", "cpu_t_max", "cpu_load", "cpu_load_10s", "total_cpu_load", "gpu_freq", "gpu_t", "gpu_load", "gpu_load_10s", "mem_t", "mem_total_kb", "mem_use_kb", "flags", "uptime_s", "clock_time", "top_cpu", "top_mem", "mem_rate_mbps", "reserved1", "reserved2", "reserved3"}},
+        {"cpu_stats_t", sizeof(cpu_stats_t), 17, {"magic_number", "num_cpu", "cpu_freq", "cpu_t", "cpu_t_max", "cpu_load", "cpu_load_10s", "total_cpu_load", "gpu_freq", "gpu_t", "gpu_load", "gpu_load_10s", "mem_t", "mem_total_mb", "mem_use_mb", "flags", "reserved"}},
+        {"ext_vio_data_t", sizeof(ext_vio_data_t), 8, {"v", "last_cam_frame_id", "last_cam_timestamp_ns", "imu_cam_time_shift_s", "gyro_bias", "accl_bias", "n_total_features", "features"}},
+        {"imu_data_t", sizeof(imu_data_t), 5, {"magic_number", "accl_ms2", "gyro_rad", "temp_c", "timestamp_ns"}},
+        {"ion_buf_release_msg_t", sizeof(ion_buf_release_msg_t), 3, {"client_id", "buffer_id", "generation"}},
+        {"mpa_process_info_t", sizeof(mpa_process_info_t), 10, {"name", "pid", "memory_kb", "cpu_usage", "cpu_usage_avg", "uptime_s", "core", "rt_priority", "reserved1", "reserved2"}},
+        {"object_tracking_data_t", sizeof(object_tracking_data_t), 10, {"magic_number", "obj_loc_yaw_rad", "obj_loc_pitch_rad", "n_sequence", "timestamp_ns", "camera_frame", "reserved1", "reserved2", "reserved3", "reserved4"}},
+        {"point_cloud_metadata_t", sizeof(point_cloud_metadata_t), 7, {"magic_number", "timestamp_ns", "n_points", "format", "id", "server_name", "reserved"}},
+        {"pose_4dof_t", sizeof(pose_4dof_t), 4, {"magic_number", "timestamp_ns", "p", "yaw"}},
+        {"pose_vel_6dof2_t", sizeof(pose_vel_6dof2_t), 11, {"magic_number", "timestamp_ns", "parent", "child", "T_child_wrt_parent", "v_child_wrt_parent", "w_child_wrt_child", "quality", "reserved1", "reserved2", "reserved3"}},
+        {"pose_vel_6dof_t", sizeof(pose_vel_6dof_t), 5, {"magic_number", "timestamp_ns", "T_child_wrt_parent", "v_child_wrt_parent", "w_child_wrt_child"}},
+        {"rc_channels_data_t", sizeof(rc_channels_data_t), 5, {"magic_number", "timestamp_ns", "channels", "chancount", "rssi"}},
+        {"tag_detection_t", sizeof(tag_detection_t), 10, {"magic_number", "id", "size_m", "timestamp_ns", "name", "loc_type", "T_tag_wrt_cam", "T_tag_wrt_fixed", "cam", "reserved"}},
+        {"tof2_data_t", sizeof(tof2_data_t), 9, {"magic_number", "timestamp_ns", "width", "height", "reserved1", "reserved2", "noises", "grayValues", "confidences"}},
+        {"tof_data_t", sizeof(tof_data_t), 5, {"magic_number", "timestamp_ns", "noises", "grayValues", "confidences"}},
+        {"vfc_data_t", sizeof(vfc_data_t), 8, {"magic_number", "altitude_ok", "flow_ok", "position_ok", "backtrack_seconds", "backtrack_active", "desired_submode", "actual_submode"}},
+        {"vio_data_t", sizeof(vio_data_t), 14, {"magic_number", "quality", "timestamp_ns", "T_imu_wrt_vio", "pose_covariance", "vel_imu_wrt_vio", "velocity_covariance", "imu_angular_vel", "gravity_vector", "T_cam_wrt_imu", "error_code", "n_feature_points", "state", "frame"}},
+        {"vio_feature_t", sizeof(vio_feature_t), 7, {"id", "cam_id", "pix_loc", "tsf", "depth", "depth_error_stddev", "point_quality"}},
+    };
+
+    int num_structs = sizeof(expected_structs) / sizeof(expected_structs[0]);
+
+    for (int i = 0; i < num_structs; i++) {
+        // We already verified size at compile time with _Static_assert
+        // This is just for runtime reporting
+        printf("  %s: size=%zu bytes, members=%d\n",
+               expected_structs[i].name,
+               expected_structs[i].expected_size,
+               expected_structs[i].expected_member_count);
+    }
+
+    if (errors == 0) {
+        printf("  OK: Verified %d struct definitions\n", num_structs);
+    } else {
+        printf("  ERROR: %d struct verification errors\n", errors);
+    }
+
+    return errors;
+}
+
 
 
 #include <dirent.h>
@@ -192,6 +718,7 @@ int main() {
     result |= verify_interface_count();
     result |= verify_interface_names();
     result |= verify_master_header_includes();
+    result |= verify_struct_definitions();
 
     if (result == 0) {
         printf("\n=== ALL CHECKS PASSED ===\n");
