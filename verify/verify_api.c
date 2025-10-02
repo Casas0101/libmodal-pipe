@@ -10,6 +10,7 @@
  * 3. That all interfaces are included in the master header
  * 4. Struct definitions (size and members)
  * 5. #define macro values
+ * 6. Enum definitions (values and order)
  ******************************************************************************/
 
 #include <stdio.h>
@@ -1428,6 +1429,57 @@ int verify_define_macros() {
 }
 
 
+// Static assertions for enum verification
+// These will cause compile-time errors if enums change
+
+// Verify vio_point_quality_t from vio_data_t.h
+// Expected values: 3
+//   0: LOW = 0
+//   1: MEDIUM = 1
+//   2: HIGH = 2
+_Static_assert((int)LOW >= 0 || (int)LOW < 0, "ERROR: vio_point_quality_t.LOW does not exist!");
+_Static_assert((int)LOW == 0, "ERROR: vio_point_quality_t.LOW value changed! Expected 0");
+_Static_assert((int)MEDIUM >= 0 || (int)MEDIUM < 0, "ERROR: vio_point_quality_t.MEDIUM does not exist!");
+_Static_assert((int)MEDIUM == 1, "ERROR: vio_point_quality_t.MEDIUM value changed! Expected 1");
+_Static_assert((int)HIGH >= 0 || (int)HIGH < 0, "ERROR: vio_point_quality_t.HIGH does not exist!");
+_Static_assert((int)HIGH == 2, "ERROR: vio_point_quality_t.HIGH value changed! Expected 2");
+
+int verify_enum_definitions() {
+    printf("Verifying enum definitions...\n");
+    int errors = 0;
+
+    // Expected enum information
+    struct {
+        const char* name;
+        int value_count;
+        const char* values[50];  // Max 50 values per enum
+    } expected_enums[] = {
+        {"vio_point_quality_t", 3, {"LOW", "MEDIUM", "HIGH"}},
+    };
+
+    int num_enums = sizeof(expected_enums) / sizeof(expected_enums[0]);
+
+    for (int i = 0; i < num_enums; i++) {
+        printf("  %s: %d values\n",
+               expected_enums[i].name,
+               expected_enums[i].value_count);
+
+        // Print each enum value
+        for (int j = 0; j < expected_enums[i].value_count; j++) {
+            printf("    - %s\n", expected_enums[i].values[j]);
+        }
+    }
+
+    if (errors == 0) {
+        printf("  OK: Verified %d enum definitions\n", num_enums);
+    } else {
+        printf("  ERROR: %d enum verification errors\n", errors);
+    }
+
+    return errors;
+}
+
+
 
 #include <dirent.h>
 #include <sys/stat.h>
@@ -1560,6 +1612,7 @@ int main() {
     result |= verify_master_header_includes();
     result |= verify_struct_definitions();
     result |= verify_define_macros();
+    result |= verify_enum_definitions();
 
     if (result == 0) {
         printf("\n=== ALL CHECKS PASSED ===\n");

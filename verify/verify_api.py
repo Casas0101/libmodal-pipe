@@ -50,6 +50,21 @@ class DefineInfo:
     file_path: str
 
 
+@dataclass
+class EnumValue:
+    """Represents a single value in an enum"""
+    name: str
+    value: Optional[int] = None
+
+
+@dataclass
+class EnumInfo:
+    """Information about an enum definition"""
+    name: str
+    file_path: str
+    values: List[EnumValue]
+
+
 def scan_interface_files(interfaces_dir):
     """
     Scan the pipe_interfaces directory and return a list of header files.
@@ -267,6 +282,189 @@ def scan_all_defines(interfaces_dir):
                 all_defines[define.name] = define
 
     return all_defines
+
+
+def parse_enum_definitions(header_file):
+    """
+    Parse a header file to extract enum definitions.
+
+    Returns:
+        list: List of EnumInfo objects
+    """
+    with open(header_file, 'r') as f:
+        content = f.read()
+
+    # Remove comments to avoid parsing issues
+    content = remove_comments(content)
+
+    enums = []
+
+    # Pattern to match typedef enum definitions
+    # Matches: typedef enum name { ... } name;
+    # Also matches: typedef enum { ... } name;
+    enum_pattern = re.compile(
+        r'typedef\s+enum\s+(\w+)?\s*\{([^}]+)\}\s*(\w+)\s*;',
+        re.MULTILINE | re.DOTALL
+    )
+
+    for match in enum_pattern.finditer(content):
+        enum_name_prefix = match.group(1)  # May be None
+        enum_body = match.group(2)
+        enum_name = match.group(3)
+
+        # Parse enum values from enum body
+        values = []
+
+        # Split by comma to get individual value declarations
+        value_declarations = [v.strip() for v in enum_body.split(',') if v.strip()]
+
+        for decl in value_declarations:
+            # Skip empty or preprocessor directives
+            if not decl or decl.startswith('#'):
+                continue
+
+            # Parse enum value: NAME or NAME = value
+            # Remove any trailing comments
+            decl = decl.split('//')[0].strip()
+
+            if '=' in decl:
+                parts = decl.split('=')
+                value_name = parts[0].strip()
+                value_expr = parts[1].strip()
+                # Try to evaluate simple integer expressions
+                try:
+                    # Handle hex values
+                    if value_expr.startswith('0x'):
+                        value_int = int(value_expr, 16)
+                    else:
+                        value_int = int(value_expr)
+                    values.append(EnumValue(name=value_name, value=value_int))
+                except ValueError:
+                    # If we can't parse the value, store it as None
+                    values.append(EnumValue(name=value_name, value=None))
+            else:
+                # No explicit value, will be auto-assigned by C
+                values.append(EnumValue(name=decl.strip(), value=None))
+
+        if values:  # Only add enums with parsed values
+            enums.append(EnumInfo(
+                name=enum_name,
+                file_path=str(header_file),
+                values=values
+            ))
+
+    return enums
+
+
+def scan_all_enums(interfaces_dir):
+    """
+    Scan all interface header files and extract enum definitions.
+
+    Returns:
+        dict: Dictionary mapping enum names to EnumInfo objects
+    """
+    interfaces_path = Path(interfaces_dir)
+    if not interfaces_path.exists():
+        raise FileNotFoundError(f"Directory not found: {interfaces_dir}")
+
+    all_enums = {}
+
+    for header_file in interfaces_path.glob("*.h"):
+        enums = parse_enum_definitions(header_file)
+        for enum in enums:
+            if enum.name in all_enums:
+                print(f"Warning: Duplicate enum name '{enum.name}' found in {header_file}")
+            all_enums[enum.name] = enum
+
+    return all_enums
+
+
+def compute_enum_values(all_enums):
+    """
+    Compile a temporary C program to compute the actual integer values of all enums.
+
+    Args:
+        all_enums: Dictionary mapping enum names to EnumInfo objects
+
+    Returns:
+        Updated all_enums with actual integer values filled in
+    """
+    import subprocess
+    import tempfile
+    import os
+
+    # Get the absolute path to the library include directory
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    lib_include_dir = os.path.abspath(os.path.join(script_dir, '..', 'library', 'include'))
+
+    # Generate a C program that prints enum values
+    c_program = '''
+#include <stdio.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#define EN_ION_BUF
+#include <modal_pipe_interfaces.h>
+
+int main() {
+'''
+
+    # Print enum values
+    for enum_name, enum_info in sorted(all_enums.items()):
+        for enum_value in enum_info.values:
+            c_program += f'    printf("ENUM:{enum_name}:{enum_value.name}:%d\\n", (int){enum_value.name});\n'
+
+    c_program += '''    return 0;
+}
+'''
+
+    # Write to temporary file and compile
+    with tempfile.NamedTemporaryFile(mode='w', suffix='.c', delete=False) as f:
+        temp_c_file = f.name
+        f.write(c_program)
+
+    temp_exe_file = temp_c_file.replace('.c', '')
+
+    try:
+        # Compile the program with absolute include path
+        compile_result = subprocess.run(
+            ['gcc', temp_c_file, f'-I../library/include', f'-I.', '-o', temp_exe_file],
+            capture_output=True,
+            text=True
+        )
+
+        if compile_result.returncode != 0:
+            raise RuntimeError(f"Failed to compile enum value checker: {compile_result.stderr}")
+
+        # Run the program to get enum values
+        run_result = subprocess.run([temp_exe_file], capture_output=True, text=True)
+
+        if run_result.returncode != 0:
+            raise RuntimeError(f"Failed to run enum value checker: {run_result.stderr}")
+
+        # Parse the output
+        for line in run_result.stdout.strip().split('\n'):
+            if not line:
+                continue
+            parts = line.split(':')
+            if parts[0] == 'ENUM':
+                enum_name = parts[1]
+                value_name = parts[2]
+                value_int = int(parts[3])
+                # Update the enum value in all_enums
+                if enum_name in all_enums:
+                    for enum_value in all_enums[enum_name].values:
+                        if enum_value.name == value_name:
+                            enum_value.value = value_int
+
+        return all_enums
+
+    finally:
+        # Clean up temporary files
+        if os.path.exists(temp_c_file):
+            os.remove(temp_c_file)
+        if os.path.exists(temp_exe_file):
+            os.remove(temp_exe_file)
 
 
 def compute_struct_sizes(all_structs):
@@ -581,7 +779,107 @@ int verify_define_macros() {
     return c_code
 
 
-def generate_verification_code(interface_files, master_includes, all_structs, struct_sizes, all_defines):
+def generate_enum_checks(all_enums):
+    """
+    Generate C code for compile-time enum verification.
+
+    Args:
+        all_enums: Dictionary mapping enum names to EnumInfo objects
+
+    Returns:
+        str: C code for enum checks
+    """
+    c_code = '''
+// Static assertions for enum verification
+// These will cause compile-time errors if enums change
+'''
+
+    sorted_enums = sorted(all_enums.items())
+
+    for enum_name, enum_info in sorted_enums:
+        filename = Path(enum_info.file_path).name
+        c_code += f'\n// Verify {enum_name} from {filename}\n'
+        c_code += f'// Expected values: {len(enum_info.values)}\n'
+
+        # List all expected enum values
+        for i, enum_value in enumerate(enum_info.values):
+            if enum_value.value is not None:
+                c_code += f'//   {i}: {enum_value.name} = {enum_value.value}\n'
+            else:
+                c_code += f'//   {i}: {enum_value.name}\n'
+
+        # Generate compile-time checks for each enum value
+        # 1. Check that the enum value exists (will fail to compile if removed)
+        # 2. Check that the value matches the expected integer value
+        for enum_value in enum_info.values:
+            # This creates a compile-time check that the enum value exists
+            c_code += f'_Static_assert((int){enum_value.name} >= 0 || (int){enum_value.name} < 0, "ERROR: {enum_name}.{enum_value.name} does not exist!");\n'
+
+            # If we know the expected integer value, verify it
+            if enum_value.value is not None:
+                c_code += f'_Static_assert((int){enum_value.name} == {enum_value.value}, "ERROR: {enum_name}.{enum_value.name} value changed! Expected {enum_value.value}");\n'
+
+    return c_code
+
+
+def generate_enum_runtime_checks(all_enums):
+    """
+    Generate C code for runtime enum reporting.
+
+    Args:
+        all_enums: Dictionary mapping enum names to EnumInfo objects
+
+    Returns:
+        str: C code for runtime enum checks
+    """
+    c_code = '''
+int verify_enum_definitions() {
+    printf("Verifying enum definitions...\\n");
+    int errors = 0;
+
+'''
+
+    c_code += '    // Expected enum information\n'
+    c_code += '    struct {\n'
+    c_code += '        const char* name;\n'
+    c_code += '        int value_count;\n'
+    c_code += '        const char* values[50];  // Max 50 values per enum\n'
+    c_code += '    } expected_enums[] = {\n'
+
+    sorted_enums = sorted(all_enums.items())
+    for enum_name, enum_info in sorted_enums:
+        value_names = ', '.join([f'"{v.name}"' for v in enum_info.values])
+        c_code += f'        {{"{enum_name}", {len(enum_info.values)}, {{{value_names}}}}},\n'
+
+    c_code += '''    };
+
+    int num_enums = sizeof(expected_enums) / sizeof(expected_enums[0]);
+
+    for (int i = 0; i < num_enums; i++) {
+        printf("  %s: %d values\\n",
+               expected_enums[i].name,
+               expected_enums[i].value_count);
+
+        // Print each enum value
+        for (int j = 0; j < expected_enums[i].value_count; j++) {
+            printf("    - %s\\n", expected_enums[i].values[j]);
+        }
+    }
+
+    if (errors == 0) {
+        printf("  OK: Verified %d enum definitions\\n", num_enums);
+    } else {
+        printf("  ERROR: %d enum verification errors\\n", errors);
+    }
+
+    return errors;
+}
+
+'''
+    return c_code
+
+
+def generate_verification_code(interface_files, master_includes, all_structs, struct_sizes, all_defines, all_enums):
     """
     Generate C code to verify the API hasn't changed.
 
@@ -591,6 +889,7 @@ def generate_verification_code(interface_files, master_includes, all_structs, st
         all_structs: Dictionary mapping struct names to StructInfo objects
         struct_sizes: Dictionary mapping struct names to their sizes in bytes
         all_defines: Dictionary mapping define names to DefineInfo objects
+        all_enums: Dictionary mapping enum names to EnumInfo objects
     """
     # Include all header files including magic_number.h
 
@@ -606,6 +905,7 @@ def generate_verification_code(interface_files, master_includes, all_structs, st
  * 3. That all interfaces are included in the master header
  * 4. Struct definitions (size and members)
  * 5. #define macro values
+ * 6. Enum definitions (values and order)
  ******************************************************************************/
 
 #include <stdio.h>
@@ -643,6 +943,10 @@ static const char* expected_master_includes[] = {
     # Add define verification code
     c_code += generate_define_checks(all_defines)
     c_code += generate_define_runtime_checks(all_defines)
+
+    # Add enum verification code
+    c_code += generate_enum_checks(all_enums)
+    c_code += generate_enum_runtime_checks(all_enums)
 
     c_code += '''
 
@@ -777,6 +1081,7 @@ int main() {
     result |= verify_master_header_includes();
     result |= verify_struct_definitions();
     result |= verify_define_macros();
+    result |= verify_enum_definitions();
 
     if (result == 0) {
         printf("\\n=== ALL CHECKS PASSED ===\\n");
@@ -819,8 +1124,23 @@ def main():
     for define_name, define_info in sorted(all_defines.items()):
         print(f"    - {define_name}: {define_info.value}")
 
+    print("Scanning enum definitions...")
+    all_enums = scan_all_enums(PIPE_INTERFACES_DIR)
+    print(f"  Found {len(all_enums)} enum definitions")
+
+    print("Computing enum values...")
+    all_enums = compute_enum_values(all_enums)
+    print(f"  Computed values for {len(all_enums)} enums")
+    for enum_name, enum_info in sorted(all_enums.items()):
+        print(f"    - {enum_name}: {len(enum_info.values)} values")
+        for enum_value in enum_info.values:
+            if enum_value.value is not None:
+                print(f"        {enum_value.name} = {enum_value.value}")
+            else:
+                print(f"        {enum_value.name}")
+
     print("Generating verification code...")
-    c_code = generate_verification_code(interface_files, master_includes, all_structs, struct_sizes, all_defines)
+    c_code = generate_verification_code(interface_files, master_includes, all_structs, struct_sizes, all_defines, all_enums)
 
     # Create output directory if it doesn't exist
     output_path = Path(OUTPUT_C_FILE)
