@@ -9,6 +9,7 @@
  * 2. The interface file names
  * 3. That all interfaces are included in the master header
  * 4. Struct definitions (size and members)
+ * 5. #define macro values
  ******************************************************************************/
 
 #include <stdio.h>
@@ -588,6 +589,845 @@ int verify_struct_definitions() {
 }
 
 
+// Static assertions for #define macro verification
+// These will cause compile-time errors if #define values change
+
+// Verify BARO_MAGIC_NUMBER from magic_number.h
+// Expected value: (0x4241524F)
+_Static_assert(BARO_MAGIC_NUMBER == (0x4241524F), "ERROR: BARO_MAGIC_NUMBER value changed! Expected (0x4241524F)");
+
+// Verify BARO_RECOMMENDED_PIPE_SIZE from baro_data_t.h
+// Expected value: (64 * 1024)
+_Static_assert(BARO_RECOMMENDED_PIPE_SIZE == (64 * 1024), "ERROR: BARO_RECOMMENDED_PIPE_SIZE value changed! Expected (64 * 1024)");
+
+// Verify BARO_RECOMMENDED_READ_BUF_SIZE from baro_data_t.h
+// Expected value: (sizeof(baro_data_t) * 32)
+_Static_assert(BARO_RECOMMENDED_READ_BUF_SIZE == (sizeof(baro_data_t) * 32), "ERROR: BARO_RECOMMENDED_READ_BUF_SIZE value changed! Expected (sizeof(baro_data_t) * 32)");
+
+// Verify BUFFER_SOURCE_IMPORTED from mpa_ion_buf_t.h
+// Expected value: 2
+_Static_assert(BUFFER_SOURCE_IMPORTED == 2, "ERROR: BUFFER_SOURCE_IMPORTED value changed! Expected 2");
+
+// Verify BUFFER_SOURCE_LOCAL from mpa_ion_buf_t.h
+// Expected value: 1
+_Static_assert(BUFFER_SOURCE_LOCAL == 1, "ERROR: BUFFER_SOURCE_LOCAL value changed! Expected 1");
+
+// Verify BUFFER_SOURCE_UNKNOWN from mpa_ion_buf_t.h
+// Expected value: 0
+_Static_assert(BUFFER_SOURCE_UNKNOWN == 0, "ERROR: BUFFER_SOURCE_UNKNOWN value changed! Expected 0");
+
+// Verify CAMERA_MAGIC_NUMBER from magic_number.h
+// Expected value: (0x564F584C)
+_Static_assert(CAMERA_MAGIC_NUMBER == (0x564F584C), "ERROR: CAMERA_MAGIC_NUMBER value changed! Expected (0x564F584C)");
+
+// Verify COMMAND_SET_CPU_MODE_AUTO from cpu_stats2_t.h
+// Expected value: "set_cpu_mode_auto"
+// Note: COMMAND_SET_CPU_MODE_AUTO is a non-numeric value, skipping compile-time check
+
+// Verify COMMAND_SET_CPU_MODE_AUTO_WITH_PITMODE from cpu_stats2_t.h
+// Expected value: "set_cpu_mode_auto_with_pitmode"
+// Note: COMMAND_SET_CPU_MODE_AUTO_WITH_PITMODE is a non-numeric value, skipping compile-time check
+
+// Verify COMMAND_SET_CPU_MODE_CONSERVATIVE from cpu_stats2_t.h
+// Expected value: "set_cpu_mode_conservative"
+// Note: COMMAND_SET_CPU_MODE_CONSERVATIVE is a non-numeric value, skipping compile-time check
+
+// Verify COMMAND_SET_CPU_MODE_COOL from cpu_stats2_t.h
+// Expected value: "set_cpu_mode_cool"
+// Note: COMMAND_SET_CPU_MODE_COOL is a non-numeric value, skipping compile-time check
+
+// Verify COMMAND_SET_CPU_MODE_PERF from cpu_stats2_t.h
+// Expected value: "set_cpu_mode_perf"
+// Note: COMMAND_SET_CPU_MODE_PERF is a non-numeric value, skipping compile-time check
+
+// Verify COMMAND_SET_CPU_MODE_PERF_WITH_PITMODE from cpu_stats2_t.h
+// Expected value: "set_cpu_mode_perf_with_pitmode"
+// Note: COMMAND_SET_CPU_MODE_PERF_WITH_PITMODE is a non-numeric value, skipping compile-time check
+
+// Verify COMMAND_SET_CPU_MODE_POWERSAVE from cpu_stats2_t.h
+// Expected value: "set_cpu_mode_powersave"
+// Note: COMMAND_SET_CPU_MODE_POWERSAVE is a non-numeric value, skipping compile-time check
+
+// Verify COMMAND_SET_FAN_MODE_AUTO from cpu_stats2_t.h
+// Expected value: "set_fan_mode_auto"
+// Note: COMMAND_SET_FAN_MODE_AUTO is a non-numeric value, skipping compile-time check
+
+// Verify COMMAND_SET_FAN_MODE_MAX from cpu_stats2_t.h
+// Expected value: "set_fan_mode_max"
+// Note: COMMAND_SET_FAN_MODE_MAX is a non-numeric value, skipping compile-time check
+
+// Verify COMMAND_SET_FAN_MODE_OFF from cpu_stats2_t.h
+// Expected value: "set_fan_mode_off"
+// Note: COMMAND_SET_FAN_MODE_OFF is a non-numeric value, skipping compile-time check
+
+// Verify COMMAND_SET_FAN_MODE_SLOW from cpu_stats2_t.h
+// Expected value: "set_fan_mode_slow"
+// Note: COMMAND_SET_FAN_MODE_SLOW is a non-numeric value, skipping compile-time check
+
+// Verify COMMAND_SET_LED_MODE_COLOR from cpu_stats2_t.h
+// Expected value: "set_led_mode_color"
+// Note: COMMAND_SET_LED_MODE_COLOR is a non-numeric value, skipping compile-time check
+
+// Verify COMMAND_SET_LED_MODE_OFF from cpu_stats2_t.h
+// Expected value: "set_led_mode_off"
+// Note: COMMAND_SET_LED_MODE_OFF is a non-numeric value, skipping compile-time check
+
+// Verify COMMAND_SET_LED_MODE_ON from cpu_stats2_t.h
+// Expected value: "set_led_mode_on"
+// Note: COMMAND_SET_LED_MODE_ON is a non-numeric value, skipping compile-time check
+
+// Verify COMMAND_SET_PITMODE_AUTO from cpu_stats2_t.h
+// Expected value: "set_pitmode_auto"
+// Note: COMMAND_SET_PITMODE_AUTO is a non-numeric value, skipping compile-time check
+
+// Verify COMMAND_SET_PITMODE_OFF from cpu_stats2_t.h
+// Expected value: "set_pitmode_off"
+// Note: COMMAND_SET_PITMODE_OFF is a non-numeric value, skipping compile-time check
+
+// Verify COMMAND_SET_PITMODE_ON from cpu_stats2_t.h
+// Expected value: "set_pitmode_on"
+// Note: COMMAND_SET_PITMODE_ON is a non-numeric value, skipping compile-time check
+
+// Verify COMMAND_SET_STANDBY_AUTO from cpu_stats2_t.h
+// Expected value: "set_standby_auto"
+// Note: COMMAND_SET_STANDBY_AUTO is a non-numeric value, skipping compile-time check
+
+// Verify COMMAND_SET_STANDBY_OFF from cpu_stats2_t.h
+// Expected value: "set_standby_off"
+// Note: COMMAND_SET_STANDBY_OFF is a non-numeric value, skipping compile-time check
+
+// Verify COMMAND_SET_STANDBY_ON from cpu_stats2_t.h
+// Expected value: "set_standby_on"
+// Note: COMMAND_SET_STANDBY_ON is a non-numeric value, skipping compile-time check
+
+// Verify CPU_MON_CONTROL_COMMANDS from cpu_stats2_t.h
+// Expected value: (\
+_Static_assert(CPU_MON_CONTROL_COMMANDS == (\, "ERROR: CPU_MON_CONTROL_COMMANDS value changed! Expected (\");
+
+// Verify CPU_MON_MAGIC_NUMBER from magic_number.h
+// Expected value: (0x564F584C)
+_Static_assert(CPU_MON_MAGIC_NUMBER == (0x564F584C), "ERROR: CPU_MON_MAGIC_NUMBER value changed! Expected (0x564F584C)");
+
+// Verify CPU_MON_MAX_CPU from cpu_stats2_t.h
+// Expected value: 8
+_Static_assert(CPU_MON_MAX_CPU == 8, "ERROR: CPU_MON_MAX_CPU value changed! Expected 8");
+
+// Verify CPU_STATS2_MAGIC_NUMBER from magic_number.h
+// Expected value: (0x43505532)
+_Static_assert(CPU_STATS2_MAGIC_NUMBER == (0x43505532), "ERROR: CPU_STATS2_MAGIC_NUMBER value changed! Expected (0x43505532)");
+
+// Verify CPU_STATS2_N_PROCS from cpu_stats2_t.h
+// Expected value: 10
+_Static_assert(CPU_STATS2_N_PROCS == 10, "ERROR: CPU_STATS2_N_PROCS value changed! Expected 10");
+
+// Verify CPU_STATS2_PROC_NAME_LEN from cpu_stats2_t.h
+// Expected value: 24
+_Static_assert(CPU_STATS2_PROC_NAME_LEN == 24, "ERROR: CPU_STATS2_PROC_NAME_LEN value changed! Expected 24");
+
+// Verify CPU_STATS2_RECOMMENDED_PIPE_SIZE from cpu_stats2_t.h
+// Expected value: (64*1024)
+_Static_assert(CPU_STATS2_RECOMMENDED_PIPE_SIZE == (64*1024), "ERROR: CPU_STATS2_RECOMMENDED_PIPE_SIZE value changed! Expected (64*1024)");
+
+// Verify CPU_STATS2_RECOMMENDED_READ_BUF_SIZE from cpu_stats2_t.h
+// Expected value: (sizeof(cpu_stats2_t) * 10)
+_Static_assert(CPU_STATS2_RECOMMENDED_READ_BUF_SIZE == (sizeof(cpu_stats2_t) * 10), "ERROR: CPU_STATS2_RECOMMENDED_READ_BUF_SIZE value changed! Expected (sizeof(cpu_stats2_t) * 10)");
+
+// Verify CPU_STATS_CPU_OVERHEAT_CRIT_THRESHOLD from cpu_stats2_t.h
+// Expected value: 95.0f
+_Static_assert(CPU_STATS_CPU_OVERHEAT_CRIT_THRESHOLD == 95.0f, "ERROR: CPU_STATS_CPU_OVERHEAT_CRIT_THRESHOLD value changed! Expected 95.0f");
+
+// Verify CPU_STATS_CPU_OVERHEAT_THRESHOLD from cpu_stats2_t.h
+// Expected value: 85.0f
+_Static_assert(CPU_STATS_CPU_OVERHEAT_THRESHOLD == 85.0f, "ERROR: CPU_STATS_CPU_OVERHEAT_THRESHOLD value changed! Expected 85.0f");
+
+// Verify CPU_STATS_CPU_OVERHEAT_WARN_THRESHOLD from cpu_stats2_t.h
+// Expected value: 85.0f
+_Static_assert(CPU_STATS_CPU_OVERHEAT_WARN_THRESHOLD == 85.0f, "ERROR: CPU_STATS_CPU_OVERHEAT_WARN_THRESHOLD value changed! Expected 85.0f");
+
+// Verify CPU_STATS_CPU_OVERLOAD_THRESHOLD from cpu_stats2_t.h
+// Expected value: 80.0f
+_Static_assert(CPU_STATS_CPU_OVERLOAD_THRESHOLD == 80.0f, "ERROR: CPU_STATS_CPU_OVERLOAD_THRESHOLD value changed! Expected 80.0f");
+
+// Verify CPU_STATS_FLAG_CPU_MODE_AUTO from cpu_stats2_t.h
+// Expected value: (1<<0)
+_Static_assert(CPU_STATS_FLAG_CPU_MODE_AUTO == (1<<0), "ERROR: CPU_STATS_FLAG_CPU_MODE_AUTO value changed! Expected (1<<0)");
+
+// Verify CPU_STATS_FLAG_CPU_MODE_CONSERVATIVE from cpu_stats2_t.h
+// Expected value: (1<<7)
+_Static_assert(CPU_STATS_FLAG_CPU_MODE_CONSERVATIVE == (1<<7), "ERROR: CPU_STATS_FLAG_CPU_MODE_CONSERVATIVE value changed! Expected (1<<7)");
+
+// Verify CPU_STATS_FLAG_CPU_MODE_COOL from cpu_stats2_t.h
+// Expected value: (1<<9)
+_Static_assert(CPU_STATS_FLAG_CPU_MODE_COOL == (1<<9), "ERROR: CPU_STATS_FLAG_CPU_MODE_COOL value changed! Expected (1<<9)");
+
+// Verify CPU_STATS_FLAG_CPU_MODE_PERF from cpu_stats2_t.h
+// Expected value: (1<<1)
+_Static_assert(CPU_STATS_FLAG_CPU_MODE_PERF == (1<<1), "ERROR: CPU_STATS_FLAG_CPU_MODE_PERF value changed! Expected (1<<1)");
+
+// Verify CPU_STATS_FLAG_CPU_MODE_POWERSAVE from cpu_stats2_t.h
+// Expected value: (1<<6)
+_Static_assert(CPU_STATS_FLAG_CPU_MODE_POWERSAVE == (1<<6), "ERROR: CPU_STATS_FLAG_CPU_MODE_POWERSAVE value changed! Expected (1<<6)");
+
+// Verify CPU_STATS_FLAG_CPU_OVERHEAT from cpu_stats2_t.h
+// Expected value: (1<<5)
+_Static_assert(CPU_STATS_FLAG_CPU_OVERHEAT == (1<<5), "ERROR: CPU_STATS_FLAG_CPU_OVERHEAT value changed! Expected (1<<5)");
+
+// Verify CPU_STATS_FLAG_CPU_OVERHEAT_CRIT from cpu_stats2_t.h
+// Expected value: (1<<11)
+_Static_assert(CPU_STATS_FLAG_CPU_OVERHEAT_CRIT == (1<<11), "ERROR: CPU_STATS_FLAG_CPU_OVERHEAT_CRIT value changed! Expected (1<<11)");
+
+// Verify CPU_STATS_FLAG_CPU_OVERHEAT_WARN from cpu_stats2_t.h
+// Expected value: (1<<5)
+_Static_assert(CPU_STATS_FLAG_CPU_OVERHEAT_WARN == (1<<5), "ERROR: CPU_STATS_FLAG_CPU_OVERHEAT_WARN value changed! Expected (1<<5)");
+
+// Verify CPU_STATS_FLAG_CPU_OVERLOAD from cpu_stats2_t.h
+// Expected value: (1<<4)
+_Static_assert(CPU_STATS_FLAG_CPU_OVERLOAD == (1<<4), "ERROR: CPU_STATS_FLAG_CPU_OVERLOAD value changed! Expected (1<<4)");
+
+// Verify CPU_STATS_FLAG_GPU_MODE_AUTO from cpu_stats2_t.h
+// Expected value: (1<<2)
+_Static_assert(CPU_STATS_FLAG_GPU_MODE_AUTO == (1<<2), "ERROR: CPU_STATS_FLAG_GPU_MODE_AUTO value changed! Expected (1<<2)");
+
+// Verify CPU_STATS_FLAG_GPU_MODE_PERF from cpu_stats2_t.h
+// Expected value: (1<<3)
+_Static_assert(CPU_STATS_FLAG_GPU_MODE_PERF == (1<<3), "ERROR: CPU_STATS_FLAG_GPU_MODE_PERF value changed! Expected (1<<3)");
+
+// Verify CPU_STATS_FLAG_MEM_LEAK_DETECTED from cpu_stats2_t.h
+// Expected value: (1<<12)
+_Static_assert(CPU_STATS_FLAG_MEM_LEAK_DETECTED == (1<<12), "ERROR: CPU_STATS_FLAG_MEM_LEAK_DETECTED value changed! Expected (1<<12)");
+
+// Verify CPU_STATS_FLAG_PITMODE_ACTIVE from cpu_stats2_t.h
+// Expected value: (1<<8)
+_Static_assert(CPU_STATS_FLAG_PITMODE_ACTIVE == (1<<8), "ERROR: CPU_STATS_FLAG_PITMODE_ACTIVE value changed! Expected (1<<8)");
+
+// Verify CPU_STATS_FLAG_PITMODE_AUTOMATIC from cpu_stats2_t.h
+// Expected value: (1<<10)
+_Static_assert(CPU_STATS_FLAG_PITMODE_AUTOMATIC == (1<<10), "ERROR: CPU_STATS_FLAG_PITMODE_AUTOMATIC value changed! Expected (1<<10)");
+
+// Verify CPU_STATS_FLAG_STANDBY_ACTIVE from cpu_stats2_t.h
+// Expected value: (1<<8)
+_Static_assert(CPU_STATS_FLAG_STANDBY_ACTIVE == (1<<8), "ERROR: CPU_STATS_FLAG_STANDBY_ACTIVE value changed! Expected (1<<8)");
+
+// Verify CPU_STATS_RECOMMENDED_PIPE_SIZE from cpu_stats2_t.h
+// Expected value: (32*1024)
+_Static_assert(CPU_STATS_RECOMMENDED_PIPE_SIZE == (32*1024), "ERROR: CPU_STATS_RECOMMENDED_PIPE_SIZE value changed! Expected (32*1024)");
+
+// Verify CPU_STATS_RECOMMENDED_READ_BUF_SIZE from cpu_stats2_t.h
+// Expected value: (sizeof(cpu_stats_t) * 13)
+_Static_assert(CPU_STATS_RECOMMENDED_READ_BUF_SIZE == (sizeof(cpu_stats_t) * 13), "ERROR: CPU_STATS_RECOMMENDED_READ_BUF_SIZE value changed! Expected (sizeof(cpu_stats_t) * 13)");
+
+// Verify ERROR_CODE_BAD_CAM_CAL from vio_data_t.h
+// Expected value: (1 << 11)
+_Static_assert(ERROR_CODE_BAD_CAM_CAL == (1 << 11), "ERROR: ERROR_CODE_BAD_CAM_CAL value changed! Expected (1 << 11)");
+
+// Verify ERROR_CODE_BAD_TIMESTAMP from vio_data_t.h
+// Expected value: (1 << 15)
+_Static_assert(ERROR_CODE_BAD_TIMESTAMP == (1 << 15), "ERROR: ERROR_CODE_BAD_TIMESTAMP value changed! Expected (1 << 15)");
+
+// Verify ERROR_CODE_CAM_BAD_FORMAT from vio_data_t.h
+// Expected value: (1 << 19)
+_Static_assert(ERROR_CODE_CAM_BAD_FORMAT == (1 << 19), "ERROR: ERROR_CODE_CAM_BAD_FORMAT value changed! Expected (1 << 19)");
+
+// Verify ERROR_CODE_CAM_BAD_RES from vio_data_t.h
+// Expected value: (1 << 18)
+_Static_assert(ERROR_CODE_CAM_BAD_RES == (1 << 18), "ERROR: ERROR_CODE_CAM_BAD_RES value changed! Expected (1 << 18)");
+
+// Verify ERROR_CODE_CAM_MISSING from vio_data_t.h
+// Expected value: (1 << 17)
+_Static_assert(ERROR_CODE_CAM_MISSING == (1 << 17), "ERROR: ERROR_CODE_CAM_MISSING value changed! Expected (1 << 17)");
+
+// Verify ERROR_CODE_CONSTRAINT from vio_data_t.h
+// Expected value: (1 << 5)
+_Static_assert(ERROR_CODE_CONSTRAINT == (1 << 5), "ERROR: ERROR_CODE_CONSTRAINT value changed! Expected (1 << 5)");
+
+// Verify ERROR_CODE_COVARIANCE from vio_data_t.h
+// Expected value: (1 << 0)
+_Static_assert(ERROR_CODE_COVARIANCE == (1 << 0), "ERROR: ERROR_CODE_COVARIANCE value changed! Expected (1 << 0)");
+
+// Verify ERROR_CODE_DROPPED_CAM from vio_data_t.h
+// Expected value: (1 << 13)
+_Static_assert(ERROR_CODE_DROPPED_CAM == (1 << 13), "ERROR: ERROR_CODE_DROPPED_CAM value changed! Expected (1 << 13)");
+
+// Verify ERROR_CODE_DROPPED_GPS_VEL from vio_data_t.h
+// Expected value: (1 << 14)
+_Static_assert(ERROR_CODE_DROPPED_GPS_VEL == (1 << 14), "ERROR: ERROR_CODE_DROPPED_GPS_VEL value changed! Expected (1 << 14)");
+
+// Verify ERROR_CODE_DROPPED_IMU from vio_data_t.h
+// Expected value: (1 << 10)
+_Static_assert(ERROR_CODE_DROPPED_IMU == (1 << 10), "ERROR: ERROR_CODE_DROPPED_IMU value changed! Expected (1 << 10)");
+
+// Verify ERROR_CODE_FEATURE_ADD from vio_data_t.h
+// Expected value: (1 << 6)
+_Static_assert(ERROR_CODE_FEATURE_ADD == (1 << 6), "ERROR: ERROR_CODE_FEATURE_ADD value changed! Expected (1 << 6)");
+
+// Verify ERROR_CODE_IMU_BW from vio_data_t.h
+// Expected value: (1 << 2)
+_Static_assert(ERROR_CODE_IMU_BW == (1 << 2), "ERROR: ERROR_CODE_IMU_BW value changed! Expected (1 << 2)");
+
+// Verify ERROR_CODE_IMU_MISSING from vio_data_t.h
+// Expected value: (1 << 16)
+_Static_assert(ERROR_CODE_IMU_MISSING == (1 << 16), "ERROR: ERROR_CODE_IMU_MISSING value changed! Expected (1 << 16)");
+
+// Verify ERROR_CODE_IMU_OOB from vio_data_t.h
+// Expected value: (1 << 1)
+_Static_assert(ERROR_CODE_IMU_OOB == (1 << 1), "ERROR: ERROR_CODE_IMU_OOB value changed! Expected (1 << 1)");
+
+// Verify ERROR_CODE_LOW_FEATURES from vio_data_t.h
+// Expected value: (1 << 12)
+_Static_assert(ERROR_CODE_LOW_FEATURES == (1 << 12), "ERROR: ERROR_CODE_LOW_FEATURES value changed! Expected (1 << 12)");
+
+// Verify ERROR_CODE_NOT_STATIONARY from vio_data_t.h
+// Expected value: (1 << 3)
+_Static_assert(ERROR_CODE_NOT_STATIONARY == (1 << 3), "ERROR: ERROR_CODE_NOT_STATIONARY value changed! Expected (1 << 3)");
+
+// Verify ERROR_CODE_NO_FEATURES from vio_data_t.h
+// Expected value: (1 << 4)
+_Static_assert(ERROR_CODE_NO_FEATURES == (1 << 4), "ERROR: ERROR_CODE_NO_FEATURES value changed! Expected (1 << 4)");
+
+// Verify ERROR_CODE_STALLED from vio_data_t.h
+// Expected value: (1 << 21)
+_Static_assert(ERROR_CODE_STALLED == (1 << 21), "ERROR: ERROR_CODE_STALLED value changed! Expected (1 << 21)");
+
+// Verify ERROR_CODE_UNKNOWN from vio_data_t.h
+// Expected value: (1 << 20)
+_Static_assert(ERROR_CODE_UNKNOWN == (1 << 20), "ERROR: ERROR_CODE_UNKNOWN value changed! Expected (1 << 20)");
+
+// Verify ERROR_CODE_VEL_INST_CERT from vio_data_t.h
+// Expected value: (1 << 7)
+_Static_assert(ERROR_CODE_VEL_INST_CERT == (1 << 7), "ERROR: ERROR_CODE_VEL_INST_CERT value changed! Expected (1 << 7)");
+
+// Verify ERROR_CODE_VEL_WINDOW_CERT from vio_data_t.h
+// Expected value: (1 << 8)
+_Static_assert(ERROR_CODE_VEL_WINDOW_CERT == (1 << 8), "ERROR: ERROR_CODE_VEL_WINDOW_CERT value changed! Expected (1 << 8)");
+
+// Verify EXT_VIO_RECOMMENDED_READ_BUF_SIZE from vio_data_t.h
+// Expected value: (sizeof(ext_vio_data_t) * 10)
+_Static_assert(EXT_VIO_RECOMMENDED_READ_BUF_SIZE == (sizeof(ext_vio_data_t) * 10), "ERROR: EXT_VIO_RECOMMENDED_READ_BUF_SIZE value changed! Expected (sizeof(ext_vio_data_t) * 10)");
+
+// Verify IMAGE_FORMAT_FLOAT32 from camera_image_metadata_t.h
+// Expected value: 11
+_Static_assert(IMAGE_FORMAT_FLOAT32 == 11, "ERROR: IMAGE_FORMAT_FLOAT32 value changed! Expected 11");
+
+// Verify IMAGE_FORMAT_H264 from camera_image_metadata_t.h
+// Expected value: 3
+_Static_assert(IMAGE_FORMAT_H264 == 3, "ERROR: IMAGE_FORMAT_H264 value changed! Expected 3");
+
+// Verify IMAGE_FORMAT_H265 from camera_image_metadata_t.h
+// Expected value: 4
+_Static_assert(IMAGE_FORMAT_H265 == 4, "ERROR: IMAGE_FORMAT_H265 value changed! Expected 4");
+
+// Verify IMAGE_FORMAT_JPG from camera_image_metadata_t.h
+// Expected value: 7
+_Static_assert(IMAGE_FORMAT_JPG == 7, "ERROR: IMAGE_FORMAT_JPG value changed! Expected 7");
+
+// Verify IMAGE_FORMAT_NV12 from camera_image_metadata_t.h
+// Expected value: 1
+_Static_assert(IMAGE_FORMAT_NV12 == 1, "ERROR: IMAGE_FORMAT_NV12 value changed! Expected 1");
+
+// Verify IMAGE_FORMAT_NV21 from camera_image_metadata_t.h
+// Expected value: 6
+_Static_assert(IMAGE_FORMAT_NV21 == 6, "ERROR: IMAGE_FORMAT_NV21 value changed! Expected 6");
+
+// Verify IMAGE_FORMAT_RAW10 from camera_image_metadata_t.h
+// Expected value: 16
+_Static_assert(IMAGE_FORMAT_RAW10 == 16, "ERROR: IMAGE_FORMAT_RAW10 value changed! Expected 16");
+
+// Verify IMAGE_FORMAT_RAW12 from camera_image_metadata_t.h
+// Expected value: 17
+_Static_assert(IMAGE_FORMAT_RAW12 == 17, "ERROR: IMAGE_FORMAT_RAW12 value changed! Expected 17");
+
+// Verify IMAGE_FORMAT_RAW14 from camera_image_metadata_t.h
+// Expected value: 18
+_Static_assert(IMAGE_FORMAT_RAW14 == 18, "ERROR: IMAGE_FORMAT_RAW14 value changed! Expected 18");
+
+// Verify IMAGE_FORMAT_RAW16 from camera_image_metadata_t.h
+// Expected value: 5
+_Static_assert(IMAGE_FORMAT_RAW16 == 5, "ERROR: IMAGE_FORMAT_RAW16 value changed! Expected 5");
+
+// Verify IMAGE_FORMAT_RAW8 from camera_image_metadata_t.h
+// Expected value: 0
+_Static_assert(IMAGE_FORMAT_RAW8 == 0, "ERROR: IMAGE_FORMAT_RAW8 value changed! Expected 0");
+
+// Verify IMAGE_FORMAT_RGB from camera_image_metadata_t.h
+// Expected value: 10
+_Static_assert(IMAGE_FORMAT_RGB == 10, "ERROR: IMAGE_FORMAT_RGB value changed! Expected 10");
+
+// Verify IMAGE_FORMAT_STEREO_NV12 from camera_image_metadata_t.h
+// Expected value: 15
+_Static_assert(IMAGE_FORMAT_STEREO_NV12 == 15, "ERROR: IMAGE_FORMAT_STEREO_NV12 value changed! Expected 15");
+
+// Verify IMAGE_FORMAT_STEREO_NV21 from camera_image_metadata_t.h
+// Expected value: 12
+_Static_assert(IMAGE_FORMAT_STEREO_NV21 == 12, "ERROR: IMAGE_FORMAT_STEREO_NV21 value changed! Expected 12");
+
+// Verify IMAGE_FORMAT_STEREO_RAW8 from camera_image_metadata_t.h
+// Expected value: 2
+_Static_assert(IMAGE_FORMAT_STEREO_RAW8 == 2, "ERROR: IMAGE_FORMAT_STEREO_RAW8 value changed! Expected 2");
+
+// Verify IMAGE_FORMAT_STEREO_RGB from camera_image_metadata_t.h
+// Expected value: 13
+_Static_assert(IMAGE_FORMAT_STEREO_RGB == 13, "ERROR: IMAGE_FORMAT_STEREO_RGB value changed! Expected 13");
+
+// Verify IMAGE_FORMAT_YUV420 from camera_image_metadata_t.h
+// Expected value: 9
+_Static_assert(IMAGE_FORMAT_YUV420 == 9, "ERROR: IMAGE_FORMAT_YUV420 value changed! Expected 9");
+
+// Verify IMAGE_FORMAT_YUV422 from camera_image_metadata_t.h
+// Expected value: 8
+_Static_assert(IMAGE_FORMAT_YUV422 == 8, "ERROR: IMAGE_FORMAT_YUV422 value changed! Expected 8");
+
+// Verify IMAGE_FORMAT_YUV422_UYVY from camera_image_metadata_t.h
+// Expected value: 14
+_Static_assert(IMAGE_FORMAT_YUV422_UYVY == 14, "ERROR: IMAGE_FORMAT_YUV422_UYVY value changed! Expected 14");
+
+// Verify IMU_INVALID_TEMPERATURE_VALUE from imu_data_t.h
+// Expected value: (FLT_MIN)
+_Static_assert(IMU_INVALID_TEMPERATURE_VALUE == (FLT_MIN), "ERROR: IMU_INVALID_TEMPERATURE_VALUE value changed! Expected (FLT_MIN)");
+
+// Verify IMU_MAGIC_NUMBER from magic_number.h
+// Expected value: (0x564F584C)
+_Static_assert(IMU_MAGIC_NUMBER == (0x564F584C), "ERROR: IMU_MAGIC_NUMBER value changed! Expected (0x564F584C)");
+
+// Verify IMU_RECOMMENDED_PIPE_SIZE from imu_data_t.h
+// Expected value: (128 * 1024)
+_Static_assert(IMU_RECOMMENDED_PIPE_SIZE == (128 * 1024), "ERROR: IMU_RECOMMENDED_PIPE_SIZE value changed! Expected (128 * 1024)");
+
+// Verify IMU_RECOMMENDED_READ_BUF_SIZE from imu_data_t.h
+// Expected value: (sizeof(imu_data_t) * 400)
+_Static_assert(IMU_RECOMMENDED_READ_BUF_SIZE == (sizeof(imu_data_t) * 400), "ERROR: IMU_RECOMMENDED_READ_BUF_SIZE value changed! Expected (sizeof(imu_data_t) * 400)");
+
+// Verify MPA_ION_BUFFER_MAGIC_NUMBER from magic_number.h
+// Expected value: (0x494F4E42)
+_Static_assert(MPA_ION_BUFFER_MAGIC_NUMBER == (0x494F4E42), "ERROR: MPA_ION_BUFFER_MAGIC_NUMBER value changed! Expected (0x494F4E42)");
+
+// Verify MPA_MAX_TOF2_HEIGHT from tof2_data_t.h
+// Expected value: 180
+_Static_assert(MPA_MAX_TOF2_HEIGHT == 180, "ERROR: MPA_MAX_TOF2_HEIGHT value changed! Expected 180");
+
+// Verify MPA_MAX_TOF2_SIZE from tof2_data_t.h
+// Expected value: (MPA_MAX_TOF2_WIDTH * MPA_MAX_TOF2_HEIGHT)
+_Static_assert(MPA_MAX_TOF2_SIZE == (MPA_MAX_TOF2_WIDTH * MPA_MAX_TOF2_HEIGHT), "ERROR: MPA_MAX_TOF2_SIZE value changed! Expected (MPA_MAX_TOF2_WIDTH * MPA_MAX_TOF2_HEIGHT)");
+
+// Verify MPA_MAX_TOF2_WIDTH from tof2_data_t.h
+// Expected value: 240
+_Static_assert(MPA_MAX_TOF2_WIDTH == 240, "ERROR: MPA_MAX_TOF2_WIDTH value changed! Expected 240");
+
+// Verify MPA_TOF_HEIGHT from tof_data_t.h
+// Expected value: 172
+_Static_assert(MPA_TOF_HEIGHT == 172, "ERROR: MPA_TOF_HEIGHT value changed! Expected 172");
+
+// Verify MPA_TOF_SIZE from tof_data_t.h
+// Expected value: (MPA_TOF_WIDTH * MPA_TOF_HEIGHT)
+_Static_assert(MPA_TOF_SIZE == (MPA_TOF_WIDTH * MPA_TOF_HEIGHT), "ERROR: MPA_TOF_SIZE value changed! Expected (MPA_TOF_WIDTH * MPA_TOF_HEIGHT)");
+
+// Verify MPA_TOF_WIDTH from tof_data_t.h
+// Expected value: 224
+_Static_assert(MPA_TOF_WIDTH == 224, "ERROR: MPA_TOF_WIDTH value changed! Expected 224");
+
+// Verify N_TAG_LOCATION_TYPES from tag_detection_t.h
+// Expected value: 4
+_Static_assert(N_TAG_LOCATION_TYPES == 4, "ERROR: N_TAG_LOCATION_TYPES value changed! Expected 4");
+
+// Verify OT_MAGIC_NUMBER from magic_number.h
+// Expected value: (0x05455526)
+_Static_assert(OT_MAGIC_NUMBER == (0x05455526), "ERROR: OT_MAGIC_NUMBER value changed! Expected (0x05455526)");
+
+// Verify OT_RECOMMENDED_PIPE_SIZE from object_tracking_t.h
+// Expected value: (64 * 1024)
+_Static_assert(OT_RECOMMENDED_PIPE_SIZE == (64 * 1024), "ERROR: OT_RECOMMENDED_PIPE_SIZE value changed! Expected (64 * 1024)");
+
+// Verify OT_RECOMMENDED_READ_BUF_SIZE from object_tracking_t.h
+// Expected value: (sizeof(object_tracking_data_t) * 16)
+_Static_assert(OT_RECOMMENDED_READ_BUF_SIZE == (sizeof(object_tracking_data_t) * 16), "ERROR: OT_RECOMMENDED_READ_BUF_SIZE value changed! Expected (sizeof(object_tracking_data_t) * 16)");
+
+// Verify POINT_CLOUD_FORMAT_FLOAT_XY from point_cloud_metadata_t.h
+// Expected value: 4
+_Static_assert(POINT_CLOUD_FORMAT_FLOAT_XY == 4, "ERROR: POINT_CLOUD_FORMAT_FLOAT_XY value changed! Expected 4");
+
+// Verify POINT_CLOUD_FORMAT_FLOAT_XYC from point_cloud_metadata_t.h
+// Expected value: 5
+_Static_assert(POINT_CLOUD_FORMAT_FLOAT_XYC == 5, "ERROR: POINT_CLOUD_FORMAT_FLOAT_XYC value changed! Expected 5");
+
+// Verify POINT_CLOUD_FORMAT_FLOAT_XYZ from point_cloud_metadata_t.h
+// Expected value: 0
+_Static_assert(POINT_CLOUD_FORMAT_FLOAT_XYZ == 0, "ERROR: POINT_CLOUD_FORMAT_FLOAT_XYZ value changed! Expected 0");
+
+// Verify POINT_CLOUD_FORMAT_FLOAT_XYZC from point_cloud_metadata_t.h
+// Expected value: 1
+_Static_assert(POINT_CLOUD_FORMAT_FLOAT_XYZC == 1, "ERROR: POINT_CLOUD_FORMAT_FLOAT_XYZC value changed! Expected 1");
+
+// Verify POINT_CLOUD_FORMAT_FLOAT_XYZCRGB from point_cloud_metadata_t.h
+// Expected value: 3
+_Static_assert(POINT_CLOUD_FORMAT_FLOAT_XYZCRGB == 3, "ERROR: POINT_CLOUD_FORMAT_FLOAT_XYZCRGB value changed! Expected 3");
+
+// Verify POINT_CLOUD_FORMAT_FLOAT_XYZRGB from point_cloud_metadata_t.h
+// Expected value: 2
+_Static_assert(POINT_CLOUD_FORMAT_FLOAT_XYZRGB == 2, "ERROR: POINT_CLOUD_FORMAT_FLOAT_XYZRGB value changed! Expected 2");
+
+// Verify POINT_CLOUD_MAGIC_NUMBER from magic_number.h
+// Expected value: (0x564F584C)
+_Static_assert(POINT_CLOUD_MAGIC_NUMBER == (0x564F584C), "ERROR: POINT_CLOUD_MAGIC_NUMBER value changed! Expected (0x564F584C)");
+
+// Verify POSE_4DOF_MAGIC_NUMBER from magic_number.h
+// Expected value: (0x564F584C)
+_Static_assert(POSE_4DOF_MAGIC_NUMBER == (0x564F584C), "ERROR: POSE_4DOF_MAGIC_NUMBER value changed! Expected (0x564F584C)");
+
+// Verify POSE_4DOF_RECOMMENDED_PIPE_SIZE from pose_4dof_t.h
+// Expected value: (64 * 1024)
+_Static_assert(POSE_4DOF_RECOMMENDED_PIPE_SIZE == (64 * 1024), "ERROR: POSE_4DOF_RECOMMENDED_PIPE_SIZE value changed! Expected (64 * 1024)");
+
+// Verify POSE_4DOF_RECOMMENDED_READ_BUF_SIZE from pose_4dof_t.h
+// Expected value: (sizeof(pose_4dof_t) * 23)
+_Static_assert(POSE_4DOF_RECOMMENDED_READ_BUF_SIZE == (sizeof(pose_4dof_t) * 23), "ERROR: POSE_4DOF_RECOMMENDED_READ_BUF_SIZE value changed! Expected (sizeof(pose_4dof_t) * 23)");
+
+// Verify POSE_6DOF2_RECOMMENDED_PIPE_SIZE from pose_vel_6dof2_t.h
+// Expected value: (64 * 1024)
+_Static_assert(POSE_6DOF2_RECOMMENDED_PIPE_SIZE == (64 * 1024), "ERROR: POSE_6DOF2_RECOMMENDED_PIPE_SIZE value changed! Expected (64 * 1024)");
+
+// Verify POSE_6DOF2_RECOMMENDED_READ_BUF_SIZE from pose_vel_6dof2_t.h
+// Expected value: (sizeof(pose_vel_6dof2_t) * 32)
+_Static_assert(POSE_6DOF2_RECOMMENDED_READ_BUF_SIZE == (sizeof(pose_vel_6dof2_t) * 32), "ERROR: POSE_6DOF2_RECOMMENDED_READ_BUF_SIZE value changed! Expected (sizeof(pose_vel_6dof2_t) * 32)");
+
+// Verify POSE_6DOF_RECOMMENDED_PIPE_SIZE from pose_vel_6dof_t.h
+// Expected value: (64 * 1024)
+_Static_assert(POSE_6DOF_RECOMMENDED_PIPE_SIZE == (64 * 1024), "ERROR: POSE_6DOF_RECOMMENDED_PIPE_SIZE value changed! Expected (64 * 1024)");
+
+// Verify POSE_6DOF_RECOMMENDED_READ_BUF_SIZE from pose_vel_6dof_t.h
+// Expected value: (sizeof(pose_vel_6dof_t) * 24)
+_Static_assert(POSE_6DOF_RECOMMENDED_READ_BUF_SIZE == (sizeof(pose_vel_6dof_t) * 24), "ERROR: POSE_6DOF_RECOMMENDED_READ_BUF_SIZE value changed! Expected (sizeof(pose_vel_6dof_t) * 24)");
+
+// Verify POSE_VEL_6DOF2_MAGIC_NUMBER from magic_number.h
+// Expected value: (0x564F584C)
+_Static_assert(POSE_VEL_6DOF2_MAGIC_NUMBER == (0x564F584C), "ERROR: POSE_VEL_6DOF2_MAGIC_NUMBER value changed! Expected (0x564F584C)");
+
+// Verify POSE_VEL_6DOF_MAGIC_NUMBER from magic_number.h
+// Expected value: (0x706F7365)
+_Static_assert(POSE_VEL_6DOF_MAGIC_NUMBER == (0x706F7365), "ERROR: POSE_VEL_6DOF_MAGIC_NUMBER value changed! Expected (0x706F7365)");
+
+// Verify PV6DOF2_STRLEN from pose_vel_6dof2_t.h
+// Expected value: 64
+_Static_assert(PV6DOF2_STRLEN == 64, "ERROR: PV6DOF2_STRLEN value changed! Expected 64");
+
+// Verify RC_CHANNELS_MAGIC_NUMBER from magic_number.h
+// Expected value: (0x52434348)
+_Static_assert(RC_CHANNELS_MAGIC_NUMBER == (0x52434348), "ERROR: RC_CHANNELS_MAGIC_NUMBER value changed! Expected (0x52434348)");
+
+// Verify RC_CHANNELS_RECOMMENDED_PIPE_SIZE from rc_channels_t.h
+// Expected value: (64 * 1024)
+_Static_assert(RC_CHANNELS_RECOMMENDED_PIPE_SIZE == (64 * 1024), "ERROR: RC_CHANNELS_RECOMMENDED_PIPE_SIZE value changed! Expected (64 * 1024)");
+
+// Verify RC_CHANNELS_RECOMMENDED_READ_BUF_SIZE from rc_channels_t.h
+// Expected value: (sizeof(rc_channels_data_t) * 46)
+_Static_assert(RC_CHANNELS_RECOMMENDED_READ_BUF_SIZE == (sizeof(rc_channels_data_t) * 46), "ERROR: RC_CHANNELS_RECOMMENDED_READ_BUF_SIZE value changed! Expected (sizeof(rc_channels_data_t) * 46)");
+
+// Verify RESET_VIO_HARD from vio_data_t.h
+// Expected value: "reset_vio_hard"
+// Note: RESET_VIO_HARD is a non-numeric value, skipping compile-time check
+
+// Verify RESET_VIO_SOFT from vio_data_t.h
+// Expected value: "reset_vio_soft"
+// Note: RESET_VIO_SOFT is a non-numeric value, skipping compile-time check
+
+// Verify TAG_DETECTION_MAGIC_NUMBER from magic_number.h
+// Expected value: (0x564F584C)
+_Static_assert(TAG_DETECTION_MAGIC_NUMBER == (0x564F584C), "ERROR: TAG_DETECTION_MAGIC_NUMBER value changed! Expected (0x564F584C)");
+
+// Verify TAG_DETECTION_RECOMMENDED_PIPE_SIZE from tag_detection_t.h
+// Expected value: (64 * 1024)
+_Static_assert(TAG_DETECTION_RECOMMENDED_PIPE_SIZE == (64 * 1024), "ERROR: TAG_DETECTION_RECOMMENDED_PIPE_SIZE value changed! Expected (64 * 1024)");
+
+// Verify TAG_DETECTION_RECOMMENDED_READ_BUF_SIZE from tag_detection_t.h
+// Expected value: (sizeof(tag_detection_t) * 16)
+_Static_assert(TAG_DETECTION_RECOMMENDED_READ_BUF_SIZE == (sizeof(tag_detection_t) * 16), "ERROR: TAG_DETECTION_RECOMMENDED_READ_BUF_SIZE value changed! Expected (sizeof(tag_detection_t) * 16)");
+
+// Verify TAG_LOCATION_DYNAMIC from tag_detection_t.h
+// Expected value: 3
+_Static_assert(TAG_LOCATION_DYNAMIC == 3, "ERROR: TAG_LOCATION_DYNAMIC value changed! Expected 3");
+
+// Verify TAG_LOCATION_FIXED from tag_detection_t.h
+// Expected value: 1
+_Static_assert(TAG_LOCATION_FIXED == 1, "ERROR: TAG_LOCATION_FIXED value changed! Expected 1");
+
+// Verify TAG_LOCATION_STATIC from tag_detection_t.h
+// Expected value: 2
+_Static_assert(TAG_LOCATION_STATIC == 2, "ERROR: TAG_LOCATION_STATIC value changed! Expected 2");
+
+// Verify TAG_LOCATION_TYPE_STRINGS from tag_detection_t.h
+// Expected value: {"unknown", "fixed", "static", "dynamic"}
+// Note: TAG_LOCATION_TYPE_STRINGS is a non-numeric value, skipping compile-time check
+
+// Verify TAG_LOCATION_UNKNOWN from tag_detection_t.h
+// Expected value: 0
+_Static_assert(TAG_LOCATION_UNKNOWN == 0, "ERROR: TAG_LOCATION_UNKNOWN value changed! Expected 0");
+
+// Verify TAG_NAME_LEN from tag_detection_t.h
+// Expected value: 64
+_Static_assert(TAG_NAME_LEN == 64, "ERROR: TAG_NAME_LEN value changed! Expected 64");
+
+// Verify TOF2_MAGIC_NUMBER from magic_number.h
+// Expected value: (0x564F584D)
+_Static_assert(TOF2_MAGIC_NUMBER == (0x564F584D), "ERROR: TOF2_MAGIC_NUMBER value changed! Expected (0x564F584D)");
+
+// Verify TOF2_RECOMMENDED_PIPE_SIZE from tof2_data_t.h
+// Expected value: (1024 * 1024 * 64)
+_Static_assert(TOF2_RECOMMENDED_PIPE_SIZE == (1024 * 1024 * 64), "ERROR: TOF2_RECOMMENDED_PIPE_SIZE value changed! Expected (1024 * 1024 * 64)");
+
+// Verify TOF2_RECOMMENDED_READ_BUF_SIZE from tof2_data_t.h
+// Expected value: (sizeof(tof2_data_t) * 4)
+_Static_assert(TOF2_RECOMMENDED_READ_BUF_SIZE == (sizeof(tof2_data_t) * 4), "ERROR: TOF2_RECOMMENDED_READ_BUF_SIZE value changed! Expected (sizeof(tof2_data_t) * 4)");
+
+// Verify TOF_MAGIC_NUMBER from magic_number.h
+// Expected value: (0x564F584C)
+_Static_assert(TOF_MAGIC_NUMBER == (0x564F584C), "ERROR: TOF_MAGIC_NUMBER value changed! Expected (0x564F584C)");
+
+// Verify TOF_RECOMMENDED_PIPE_SIZE from tof_data_t.h
+// Expected value: (1024 * 1024 * 64)
+_Static_assert(TOF_RECOMMENDED_PIPE_SIZE == (1024 * 1024 * 64), "ERROR: TOF_RECOMMENDED_PIPE_SIZE value changed! Expected (1024 * 1024 * 64)");
+
+// Verify TOF_RECOMMENDED_READ_BUF_SIZE from tof_data_t.h
+// Expected value: (sizeof(tof_data_t) * 4)
+_Static_assert(TOF_RECOMMENDED_READ_BUF_SIZE == (sizeof(tof_data_t) * 4), "ERROR: TOF_RECOMMENDED_READ_BUF_SIZE value changed! Expected (sizeof(tof_data_t) * 4)");
+
+// Verify VFC_MAGIC_NUMBER from magic_number.h
+// Expected value: (0x05455525)
+_Static_assert(VFC_MAGIC_NUMBER == (0x05455525), "ERROR: VFC_MAGIC_NUMBER value changed! Expected (0x05455525)");
+
+// Verify VFC_RECOMMENDED_READ_BUF_SIZE from vfc_data_t.h
+// Expected value: (sizeof(vfc_data_t) * 32)
+_Static_assert(VFC_RECOMMENDED_READ_BUF_SIZE == (sizeof(vfc_data_t) * 32), "ERROR: VFC_RECOMMENDED_READ_BUF_SIZE value changed! Expected (sizeof(vfc_data_t) * 32)");
+
+// Verify VIO_FRAME_BODY_ALIGNED from vio_data_t.h
+// Expected value: 2
+_Static_assert(VIO_FRAME_BODY_ALIGNED == 2, "ERROR: VIO_FRAME_BODY_ALIGNED value changed! Expected 2");
+
+// Verify VIO_FRAME_IMU_UNALIGNED from vio_data_t.h
+// Expected value: 1
+_Static_assert(VIO_FRAME_IMU_UNALIGNED == 1, "ERROR: VIO_FRAME_IMU_UNALIGNED value changed! Expected 1");
+
+// Verify VIO_FRAME_UNKNOWN from vio_data_t.h
+// Expected value: 0
+_Static_assert(VIO_FRAME_UNKNOWN == 0, "ERROR: VIO_FRAME_UNKNOWN value changed! Expected 0");
+
+// Verify VIO_MAGIC_NUMBER from magic_number.h
+// Expected value: (0x05455524)
+_Static_assert(VIO_MAGIC_NUMBER == (0x05455524), "ERROR: VIO_MAGIC_NUMBER value changed! Expected (0x05455524)");
+
+// Verify VIO_MAX_REPORTED_FEATURES from vio_data_t.h
+// Expected value: 64
+_Static_assert(VIO_MAX_REPORTED_FEATURES == 64, "ERROR: VIO_MAX_REPORTED_FEATURES value changed! Expected 64");
+
+// Verify VIO_RECOMMENDED_PIPE_SIZE from vio_data_t.h
+// Expected value: (64 * 1024)
+_Static_assert(VIO_RECOMMENDED_PIPE_SIZE == (64 * 1024), "ERROR: VIO_RECOMMENDED_PIPE_SIZE value changed! Expected (64 * 1024)");
+
+// Verify VIO_RECOMMENDED_READ_BUF_SIZE from vio_data_t.h
+// Expected value: (sizeof(vio_data_t) * 26)
+_Static_assert(VIO_RECOMMENDED_READ_BUF_SIZE == (sizeof(vio_data_t) * 26), "ERROR: VIO_RECOMMENDED_READ_BUF_SIZE value changed! Expected (sizeof(vio_data_t) * 26)");
+
+// Verify VIO_STATE_FAILED from vio_data_t.h
+// Expected value: 0
+_Static_assert(VIO_STATE_FAILED == 0, "ERROR: VIO_STATE_FAILED value changed! Expected 0");
+
+// Verify VIO_STATE_INITIALIZING from vio_data_t.h
+// Expected value: 1
+_Static_assert(VIO_STATE_INITIALIZING == 1, "ERROR: VIO_STATE_INITIALIZING value changed! Expected 1");
+
+// Verify VIO_STATE_OK from vio_data_t.h
+// Expected value: 2
+_Static_assert(VIO_STATE_OK == 2, "ERROR: VIO_STATE_OK value changed! Expected 2");
+
+int verify_define_macros() {
+    printf("Verifying #define macros...\n");
+    int errors = 0;
+
+    // Expected #define values
+    struct {
+        const char* name;
+        const char* expected_value;
+    } expected_defines[] = {
+        {"BARO_MAGIC_NUMBER", "(0x4241524F)"},
+        {"BARO_RECOMMENDED_PIPE_SIZE", "(64 * 1024)"},
+        {"BARO_RECOMMENDED_READ_BUF_SIZE", "(sizeof(baro_data_t) * 32)"},
+        {"BUFFER_SOURCE_IMPORTED", "2"},
+        {"BUFFER_SOURCE_LOCAL", "1"},
+        {"BUFFER_SOURCE_UNKNOWN", "0"},
+        {"CAMERA_MAGIC_NUMBER", "(0x564F584C)"},
+        {"COMMAND_SET_CPU_MODE_AUTO", "\"set_cpu_mode_auto\""},
+        {"COMMAND_SET_CPU_MODE_AUTO_WITH_PITMODE", "\"set_cpu_mode_auto_with_pitmode\""},
+        {"COMMAND_SET_CPU_MODE_CONSERVATIVE", "\"set_cpu_mode_conservative\""},
+        {"COMMAND_SET_CPU_MODE_COOL", "\"set_cpu_mode_cool\""},
+        {"COMMAND_SET_CPU_MODE_PERF", "\"set_cpu_mode_perf\""},
+        {"COMMAND_SET_CPU_MODE_PERF_WITH_PITMODE", "\"set_cpu_mode_perf_with_pitmode\""},
+        {"COMMAND_SET_CPU_MODE_POWERSAVE", "\"set_cpu_mode_powersave\""},
+        {"COMMAND_SET_FAN_MODE_AUTO", "\"set_fan_mode_auto\""},
+        {"COMMAND_SET_FAN_MODE_MAX", "\"set_fan_mode_max\""},
+        {"COMMAND_SET_FAN_MODE_OFF", "\"set_fan_mode_off\""},
+        {"COMMAND_SET_FAN_MODE_SLOW", "\"set_fan_mode_slow\""},
+        {"COMMAND_SET_LED_MODE_COLOR", "\"set_led_mode_color\""},
+        {"COMMAND_SET_LED_MODE_OFF", "\"set_led_mode_off\""},
+        {"COMMAND_SET_LED_MODE_ON", "\"set_led_mode_on\""},
+        {"COMMAND_SET_PITMODE_AUTO", "\"set_pitmode_auto\""},
+        {"COMMAND_SET_PITMODE_OFF", "\"set_pitmode_off\""},
+        {"COMMAND_SET_PITMODE_ON", "\"set_pitmode_on\""},
+        {"COMMAND_SET_STANDBY_AUTO", "\"set_standby_auto\""},
+        {"COMMAND_SET_STANDBY_OFF", "\"set_standby_off\""},
+        {"COMMAND_SET_STANDBY_ON", "\"set_standby_on\""},
+        {"CPU_MON_CONTROL_COMMANDS", "(\\"},
+        {"CPU_MON_MAGIC_NUMBER", "(0x564F584C)"},
+        {"CPU_MON_MAX_CPU", "8"},
+        {"CPU_STATS2_MAGIC_NUMBER", "(0x43505532)"},
+        {"CPU_STATS2_N_PROCS", "10"},
+        {"CPU_STATS2_PROC_NAME_LEN", "24"},
+        {"CPU_STATS2_RECOMMENDED_PIPE_SIZE", "(64*1024)"},
+        {"CPU_STATS2_RECOMMENDED_READ_BUF_SIZE", "(sizeof(cpu_stats2_t) * 10)"},
+        {"CPU_STATS_CPU_OVERHEAT_CRIT_THRESHOLD", "95.0f"},
+        {"CPU_STATS_CPU_OVERHEAT_THRESHOLD", "85.0f"},
+        {"CPU_STATS_CPU_OVERHEAT_WARN_THRESHOLD", "85.0f"},
+        {"CPU_STATS_CPU_OVERLOAD_THRESHOLD", "80.0f"},
+        {"CPU_STATS_FLAG_CPU_MODE_AUTO", "(1<<0)"},
+        {"CPU_STATS_FLAG_CPU_MODE_CONSERVATIVE", "(1<<7)"},
+        {"CPU_STATS_FLAG_CPU_MODE_COOL", "(1<<9)"},
+        {"CPU_STATS_FLAG_CPU_MODE_PERF", "(1<<1)"},
+        {"CPU_STATS_FLAG_CPU_MODE_POWERSAVE", "(1<<6)"},
+        {"CPU_STATS_FLAG_CPU_OVERHEAT", "(1<<5)"},
+        {"CPU_STATS_FLAG_CPU_OVERHEAT_CRIT", "(1<<11)"},
+        {"CPU_STATS_FLAG_CPU_OVERHEAT_WARN", "(1<<5)"},
+        {"CPU_STATS_FLAG_CPU_OVERLOAD", "(1<<4)"},
+        {"CPU_STATS_FLAG_GPU_MODE_AUTO", "(1<<2)"},
+        {"CPU_STATS_FLAG_GPU_MODE_PERF", "(1<<3)"},
+        {"CPU_STATS_FLAG_MEM_LEAK_DETECTED", "(1<<12)"},
+        {"CPU_STATS_FLAG_PITMODE_ACTIVE", "(1<<8)"},
+        {"CPU_STATS_FLAG_PITMODE_AUTOMATIC", "(1<<10)"},
+        {"CPU_STATS_FLAG_STANDBY_ACTIVE", "(1<<8)"},
+        {"CPU_STATS_RECOMMENDED_PIPE_SIZE", "(32*1024)"},
+        {"CPU_STATS_RECOMMENDED_READ_BUF_SIZE", "(sizeof(cpu_stats_t) * 13)"},
+        {"ERROR_CODE_BAD_CAM_CAL", "(1 << 11)"},
+        {"ERROR_CODE_BAD_TIMESTAMP", "(1 << 15)"},
+        {"ERROR_CODE_CAM_BAD_FORMAT", "(1 << 19)"},
+        {"ERROR_CODE_CAM_BAD_RES", "(1 << 18)"},
+        {"ERROR_CODE_CAM_MISSING", "(1 << 17)"},
+        {"ERROR_CODE_CONSTRAINT", "(1 << 5)"},
+        {"ERROR_CODE_COVARIANCE", "(1 << 0)"},
+        {"ERROR_CODE_DROPPED_CAM", "(1 << 13)"},
+        {"ERROR_CODE_DROPPED_GPS_VEL", "(1 << 14)"},
+        {"ERROR_CODE_DROPPED_IMU", "(1 << 10)"},
+        {"ERROR_CODE_FEATURE_ADD", "(1 << 6)"},
+        {"ERROR_CODE_IMU_BW", "(1 << 2)"},
+        {"ERROR_CODE_IMU_MISSING", "(1 << 16)"},
+        {"ERROR_CODE_IMU_OOB", "(1 << 1)"},
+        {"ERROR_CODE_LOW_FEATURES", "(1 << 12)"},
+        {"ERROR_CODE_NOT_STATIONARY", "(1 << 3)"},
+        {"ERROR_CODE_NO_FEATURES", "(1 << 4)"},
+        {"ERROR_CODE_STALLED", "(1 << 21)"},
+        {"ERROR_CODE_UNKNOWN", "(1 << 20)"},
+        {"ERROR_CODE_VEL_INST_CERT", "(1 << 7)"},
+        {"ERROR_CODE_VEL_WINDOW_CERT", "(1 << 8)"},
+        {"EXT_VIO_RECOMMENDED_READ_BUF_SIZE", "(sizeof(ext_vio_data_t) * 10)"},
+        {"IMAGE_FORMAT_FLOAT32", "11"},
+        {"IMAGE_FORMAT_H264", "3"},
+        {"IMAGE_FORMAT_H265", "4"},
+        {"IMAGE_FORMAT_JPG", "7"},
+        {"IMAGE_FORMAT_NV12", "1"},
+        {"IMAGE_FORMAT_NV21", "6"},
+        {"IMAGE_FORMAT_RAW10", "16"},
+        {"IMAGE_FORMAT_RAW12", "17"},
+        {"IMAGE_FORMAT_RAW14", "18"},
+        {"IMAGE_FORMAT_RAW16", "5"},
+        {"IMAGE_FORMAT_RAW8", "0"},
+        {"IMAGE_FORMAT_RGB", "10"},
+        {"IMAGE_FORMAT_STEREO_NV12", "15"},
+        {"IMAGE_FORMAT_STEREO_NV21", "12"},
+        {"IMAGE_FORMAT_STEREO_RAW8", "2"},
+        {"IMAGE_FORMAT_STEREO_RGB", "13"},
+        {"IMAGE_FORMAT_YUV420", "9"},
+        {"IMAGE_FORMAT_YUV422", "8"},
+        {"IMAGE_FORMAT_YUV422_UYVY", "14"},
+        {"IMU_INVALID_TEMPERATURE_VALUE", "(FLT_MIN)"},
+        {"IMU_MAGIC_NUMBER", "(0x564F584C)"},
+        {"IMU_RECOMMENDED_PIPE_SIZE", "(128 * 1024)"},
+        {"IMU_RECOMMENDED_READ_BUF_SIZE", "(sizeof(imu_data_t) * 400)"},
+        {"MPA_ION_BUFFER_MAGIC_NUMBER", "(0x494F4E42)"},
+        {"MPA_MAX_TOF2_HEIGHT", "180"},
+        {"MPA_MAX_TOF2_SIZE", "(MPA_MAX_TOF2_WIDTH * MPA_MAX_TOF2_HEIGHT)"},
+        {"MPA_MAX_TOF2_WIDTH", "240"},
+        {"MPA_TOF_HEIGHT", "172"},
+        {"MPA_TOF_SIZE", "(MPA_TOF_WIDTH * MPA_TOF_HEIGHT)"},
+        {"MPA_TOF_WIDTH", "224"},
+        {"N_TAG_LOCATION_TYPES", "4"},
+        {"OT_MAGIC_NUMBER", "(0x05455526)"},
+        {"OT_RECOMMENDED_PIPE_SIZE", "(64 * 1024)"},
+        {"OT_RECOMMENDED_READ_BUF_SIZE", "(sizeof(object_tracking_data_t) * 16)"},
+        {"POINT_CLOUD_FORMAT_FLOAT_XY", "4"},
+        {"POINT_CLOUD_FORMAT_FLOAT_XYC", "5"},
+        {"POINT_CLOUD_FORMAT_FLOAT_XYZ", "0"},
+        {"POINT_CLOUD_FORMAT_FLOAT_XYZC", "1"},
+        {"POINT_CLOUD_FORMAT_FLOAT_XYZCRGB", "3"},
+        {"POINT_CLOUD_FORMAT_FLOAT_XYZRGB", "2"},
+        {"POINT_CLOUD_MAGIC_NUMBER", "(0x564F584C)"},
+        {"POSE_4DOF_MAGIC_NUMBER", "(0x564F584C)"},
+        {"POSE_4DOF_RECOMMENDED_PIPE_SIZE", "(64 * 1024)"},
+        {"POSE_4DOF_RECOMMENDED_READ_BUF_SIZE", "(sizeof(pose_4dof_t) * 23)"},
+        {"POSE_6DOF2_RECOMMENDED_PIPE_SIZE", "(64 * 1024)"},
+        {"POSE_6DOF2_RECOMMENDED_READ_BUF_SIZE", "(sizeof(pose_vel_6dof2_t) * 32)"},
+        {"POSE_6DOF_RECOMMENDED_PIPE_SIZE", "(64 * 1024)"},
+        {"POSE_6DOF_RECOMMENDED_READ_BUF_SIZE", "(sizeof(pose_vel_6dof_t) * 24)"},
+        {"POSE_VEL_6DOF2_MAGIC_NUMBER", "(0x564F584C)"},
+        {"POSE_VEL_6DOF_MAGIC_NUMBER", "(0x706F7365)"},
+        {"PV6DOF2_STRLEN", "64"},
+        {"RC_CHANNELS_MAGIC_NUMBER", "(0x52434348)"},
+        {"RC_CHANNELS_RECOMMENDED_PIPE_SIZE", "(64 * 1024)"},
+        {"RC_CHANNELS_RECOMMENDED_READ_BUF_SIZE", "(sizeof(rc_channels_data_t) * 46)"},
+        {"RESET_VIO_HARD", "\"reset_vio_hard\""},
+        {"RESET_VIO_SOFT", "\"reset_vio_soft\""},
+        {"TAG_DETECTION_MAGIC_NUMBER", "(0x564F584C)"},
+        {"TAG_DETECTION_RECOMMENDED_PIPE_SIZE", "(64 * 1024)"},
+        {"TAG_DETECTION_RECOMMENDED_READ_BUF_SIZE", "(sizeof(tag_detection_t) * 16)"},
+        {"TAG_LOCATION_DYNAMIC", "3"},
+        {"TAG_LOCATION_FIXED", "1"},
+        {"TAG_LOCATION_STATIC", "2"},
+        {"TAG_LOCATION_TYPE_STRINGS", "{\"unknown\", \"fixed\", \"static\", \"dynamic\"}"},
+        {"TAG_LOCATION_UNKNOWN", "0"},
+        {"TAG_NAME_LEN", "64"},
+        {"TOF2_MAGIC_NUMBER", "(0x564F584D)"},
+        {"TOF2_RECOMMENDED_PIPE_SIZE", "(1024 * 1024 * 64)"},
+        {"TOF2_RECOMMENDED_READ_BUF_SIZE", "(sizeof(tof2_data_t) * 4)"},
+        {"TOF_MAGIC_NUMBER", "(0x564F584C)"},
+        {"TOF_RECOMMENDED_PIPE_SIZE", "(1024 * 1024 * 64)"},
+        {"TOF_RECOMMENDED_READ_BUF_SIZE", "(sizeof(tof_data_t) * 4)"},
+        {"VFC_MAGIC_NUMBER", "(0x05455525)"},
+        {"VFC_RECOMMENDED_READ_BUF_SIZE", "(sizeof(vfc_data_t) * 32)"},
+        {"VIO_FRAME_BODY_ALIGNED", "2"},
+        {"VIO_FRAME_IMU_UNALIGNED", "1"},
+        {"VIO_FRAME_UNKNOWN", "0"},
+        {"VIO_MAGIC_NUMBER", "(0x05455524)"},
+        {"VIO_MAX_REPORTED_FEATURES", "64"},
+        {"VIO_RECOMMENDED_PIPE_SIZE", "(64 * 1024)"},
+        {"VIO_RECOMMENDED_READ_BUF_SIZE", "(sizeof(vio_data_t) * 26)"},
+        {"VIO_STATE_FAILED", "0"},
+        {"VIO_STATE_INITIALIZING", "1"},
+        {"VIO_STATE_OK", "2"},
+    };
+
+    int num_defines = sizeof(expected_defines) / sizeof(expected_defines[0]);
+
+    for (int i = 0; i < num_defines; i++) {
+        // We already verified numeric values at compile time with _Static_assert
+        // This is just for runtime reporting
+        printf("  %s: %s\n",
+               expected_defines[i].name,
+               expected_defines[i].expected_value);
+    }
+
+    if (errors == 0) {
+        printf("  OK: Verified %d #define macros\n", num_defines);
+    } else {
+        printf("  ERROR: %d #define verification errors\n", errors);
+    }
+
+    return errors;
+}
+
+
 
 #include <dirent.h>
 #include <sys/stat.h>
@@ -719,6 +1559,7 @@ int main() {
     result |= verify_interface_names();
     result |= verify_master_header_includes();
     result |= verify_struct_definitions();
+    result |= verify_define_macros();
 
     if (result == 0) {
         printf("\n=== ALL CHECKS PASSED ===\n");

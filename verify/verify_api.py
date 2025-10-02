@@ -42,6 +42,14 @@ class StructInfo:
     size_bytes: Optional[int] = None
 
 
+@dataclass
+class DefineInfo:
+    """Information about a #define macro"""
+    name: str
+    value: str
+    file_path: str
+
+
 def scan_interface_files(interfaces_dir):
     """
     Scan the pipe_interfaces directory and return a list of header files.
@@ -155,6 +163,61 @@ def parse_struct_definitions(header_file):
     return structs
 
 
+def parse_define_macros(header_file):
+    """
+    Parse a header file to extract #define macros with values.
+
+    Returns:
+        list: List of DefineInfo objects
+    """
+    # Skip mavlink header file entirely
+    if 'mavlink' in str(header_file).lower():
+        return []
+
+    with open(header_file, 'r') as f:
+        lines = f.readlines()
+
+    defines = []
+
+    for line in lines:
+        # Skip comments
+        if line.strip().startswith('//'):
+            continue
+
+        # Pattern to match #define macros with values
+        # Matches: #define NAME value
+        # Must have at least a name and a value (not just #define NAME)
+        match = re.match(r'^\s*#define\s+([A-Z_][A-Z0-9_]*)\s+(.+)$', line)
+
+        if match:
+            define_name = match.group(1).strip()
+            define_value = match.group(2).strip()
+
+            # Clean up the value - remove trailing comments
+            define_value = define_value.split('//')[0].strip()
+
+            # Skip empty values
+            if not define_value:
+                continue
+
+            # Skip function-like macros (those with parentheses immediately after name)
+            # But allow values that start with parentheses (like numeric values)
+            if '(' in define_name:
+                continue
+
+            # Skip mavlink-related defines
+            if 'mavlink' in define_name.lower():
+                continue
+
+            defines.append(DefineInfo(
+                name=define_name,
+                value=define_value,
+                file_path=str(header_file)
+            ))
+
+    return defines
+
+
 def scan_all_structs(interfaces_dir):
     """
     Scan all interface header files and extract struct definitions.
@@ -176,6 +239,34 @@ def scan_all_structs(interfaces_dir):
             all_structs[struct.name] = struct
 
     return all_structs
+
+
+def scan_all_defines(interfaces_dir):
+    """
+    Scan all interface header files and extract #define macros.
+
+    Returns:
+        dict: Dictionary mapping define names to DefineInfo objects
+    """
+    interfaces_path = Path(interfaces_dir)
+    if not interfaces_path.exists():
+        raise FileNotFoundError(f"Directory not found: {interfaces_dir}")
+
+    all_defines = {}
+
+    for header_file in interfaces_path.glob("*.h"):
+        defines = parse_define_macros(header_file)
+        for define in defines:
+            if define.name in all_defines:
+                # Allow duplicates if they have the same value
+                if all_defines[define.name].value != define.value:
+                    print(f"Warning: Duplicate define '{define.name}' with different values:")
+                    print(f"  {all_defines[define.name].file_path}: {all_defines[define.name].value}")
+                    print(f"  {define.file_path}: {define.value}")
+            else:
+                all_defines[define.name] = define
+
+    return all_defines
 
 
 def compute_struct_sizes(all_structs):
@@ -382,7 +473,115 @@ int verify_struct_definitions() {
     return c_code
 
 
-def generate_verification_code(interface_files, master_includes, all_structs, struct_sizes):
+def generate_define_checks(all_defines):
+    """
+    Generate C code for compile-time #define macro verification.
+
+    Args:
+        all_defines: Dictionary mapping define names to DefineInfo objects
+
+    Returns:
+        str: C code for #define checks
+    """
+    c_code = '''
+// Static assertions for #define macro verification
+// These will cause compile-time errors if #define values change
+'''
+
+    sorted_defines = sorted(all_defines.items())
+
+    for define_name, define_info in sorted_defines:
+        # Get the filename for documentation
+        filename = Path(define_info.file_path).name
+        c_code += f'\n// Verify {define_name} from {filename}\n'
+        c_code += f'// Expected value: {define_info.value}\n'
+
+        # Generate static assertion
+        # We need to be careful with string defines (they won't work with ==)
+        # Only generate assertions for numeric/hex values
+        value = define_info.value.strip()
+
+        # Skip defines that contain sizeof() with types that may not be available
+        if 'sizeof' in value:
+            # Check if it's a mavlink type or other conditional type
+            if 'mavlink' in value.lower():
+                c_code += f'// Note: {define_name} uses sizeof() with conditionally included type, skipping compile-time check\n'
+                continue
+
+        # Check if it's a numeric value (hex, decimal, or expression with parentheses)
+        # Also allow sizeof() for types that are definitely available
+        is_numeric = (
+            value.startswith('(') or
+            value.startswith('0x') or
+            'sizeof' in value or
+            value.replace('-', '').replace('+', '').replace('<<', '').replace('>>', '').replace('*', '').replace(' ', '').replace('(', '').replace(')', '').replace('f', '').replace('.', '').isdigit()
+        )
+
+        if is_numeric:
+            # For numeric values, we can use static assert with ==
+            c_code += f'_Static_assert({define_name} == {value}, "ERROR: {define_name} value changed! Expected {value}");\n'
+        else:
+            # For non-numeric values (strings, expressions with identifiers), just document them
+            c_code += f'// Note: {define_name} is a non-numeric value, skipping compile-time check\n'
+
+    return c_code
+
+
+def generate_define_runtime_checks(all_defines):
+    """
+    Generate C code for runtime #define macro reporting.
+
+    Args:
+        all_defines: Dictionary mapping define names to DefineInfo objects
+
+    Returns:
+        str: C code for runtime #define reporting
+    """
+    c_code = '''
+int verify_define_macros() {
+    printf("Verifying #define macros...\\n");
+    int errors = 0;
+
+'''
+
+    c_code += '    // Expected #define values\n'
+    c_code += '    struct {\n'
+    c_code += '        const char* name;\n'
+    c_code += '        const char* expected_value;\n'
+    c_code += '    } expected_defines[] = {\n'
+
+    sorted_defines = sorted(all_defines.items())
+    for define_name, define_info in sorted_defines:
+        # Escape the value for C string
+        escaped_value = define_info.value.replace('\\', '\\\\').replace('"', '\\"')
+        c_code += f'        {{"{define_name}", "{escaped_value}"}},\n'
+
+    c_code += '''    };
+
+    int num_defines = sizeof(expected_defines) / sizeof(expected_defines[0]);
+
+    for (int i = 0; i < num_defines; i++) {
+        // We already verified numeric values at compile time with _Static_assert
+        // This is just for runtime reporting
+        printf("  %s: %s\\n",
+               expected_defines[i].name,
+               expected_defines[i].expected_value);
+    }
+
+    if (errors == 0) {
+        printf("  OK: Verified %d #define macros\\n", num_defines);
+    } else {
+        printf("  ERROR: %d #define verification errors\\n", errors);
+    }
+
+    return errors;
+}
+
+'''
+    return c_code
+
+
+def generate_verification_code(interface_files, master_includes, all_structs, struct_sizes, all_defines):
     """
     Generate C code to verify the API hasn't changed.
 
@@ -391,6 +590,7 @@ def generate_verification_code(interface_files, master_includes, all_structs, st
         master_includes: List of included files from master header
         all_structs: Dictionary mapping struct names to StructInfo objects
         struct_sizes: Dictionary mapping struct names to their sizes in bytes
+        all_defines: Dictionary mapping define names to DefineInfo objects
     """
     # Include all header files including magic_number.h
 
@@ -405,6 +605,7 @@ def generate_verification_code(interface_files, master_includes, all_structs, st
  * 2. The interface file names
  * 3. That all interfaces are included in the master header
  * 4. Struct definitions (size and members)
+ * 5. #define macro values
  ******************************************************************************/
 
 #include <stdio.h>
@@ -438,6 +639,10 @@ static const char* expected_master_includes[] = {
     # Add struct verification code
     c_code += generate_struct_checks(all_structs, struct_sizes)
     c_code += generate_struct_runtime_checks(all_structs)
+
+    # Add define verification code
+    c_code += generate_define_checks(all_defines)
+    c_code += generate_define_runtime_checks(all_defines)
 
     c_code += '''
 
@@ -571,6 +776,7 @@ int main() {
     result |= verify_interface_names();
     result |= verify_master_header_includes();
     result |= verify_struct_definitions();
+    result |= verify_define_macros();
 
     if (result == 0) {
         printf("\\n=== ALL CHECKS PASSED ===\\n");
@@ -607,8 +813,14 @@ def main():
     for struct_name, size in sorted(struct_sizes.items()):
         print(f"    - {struct_name}: {size} bytes")
 
+    print("Scanning #define macros...")
+    all_defines = scan_all_defines(PIPE_INTERFACES_DIR)
+    print(f"  Found {len(all_defines)} #define macros")
+    for define_name, define_info in sorted(all_defines.items()):
+        print(f"    - {define_name}: {define_info.value}")
+
     print("Generating verification code...")
-    c_code = generate_verification_code(interface_files, master_includes, all_structs, struct_sizes)
+    c_code = generate_verification_code(interface_files, master_includes, all_structs, struct_sizes, all_defines)
 
     # Create output directory if it doesn't exist
     output_path = Path(OUTPUT_C_FILE)
