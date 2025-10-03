@@ -24,7 +24,7 @@ security_cc_warnings_to_dojo:
     DOJO_PRODUCT_TYPE: "Core_Libs"
     DOJO_TEST_TITLE: "Compiler Warnings (Critical)"
     DOJO_PATCH_PERIOD: "true"
-    INCLUDE_SEMGREP: "0"
+    INCLUDE_SEMGREP: "1"              # <- enable Semgrep so report isn't empty
     SEMGREP_TIMEOUT: "600"
     SEMGREP_CONFIGS: "r/all p/secrets p/docker"
     WARN_LOG_GLOBS: |
@@ -35,7 +35,10 @@ security_cc_warnings_to_dojo:
       artifacts/**/*.gcc-warnings.log
       artifacts/**/*.clang-warnings.log
       artifacts/**/*.log.gz
-    WARN_FALLBACK_GLOBS: ""
+    # broaden the net so we don't miss logs in other dirs
+    WARN_FALLBACK_GLOBS: |
+      **/*.log
+      **/*.log.gz
     WARN_SAMPLE_LINES: "25"
   needs:
     - job: build_cross_v4_qrb5165-2_dev
@@ -73,17 +76,22 @@ security_cc_warnings_to_dojo:
           '**/build/**' '**/dist/**' '**/third_party/**' > .semgrepignore
       fi
   script:
+    # pre-create artifacts so uploads never fail
     - 'echo "{\"version\":\"2.1.0\",\"runs\":[]}" > semgrep.sarif.json'
     - 'echo "{\"version\":\"2.1.0\",\"runs\":[]}" > compiler-warnings.sarif.json'
     - 'echo "{\"version\":\"2.1.0\",\"runs\":[]}" > report.sarif.json'
     - ': > dojo_resp.json'
+
+    # Semgrep (now enabled)
     - |
       if [ "${INCLUDE_SEMGREP:-0}" = "1" ]; then
-        echo ">>> Running Semgrep (non-blocking)…"
+        echo ">>> Running Semgrep…"
         semgrep scan $(printf -- '--config %s ' $SEMGREP_CONFIGS) \
           --timeout "$SEMGREP_TIMEOUT" --metrics=off \
           --sarif --output semgrep.sarif.json || true
       fi
+
+    # collect logs
     - mkdir -p cc_warn_logs
     - |
       echo ">>> Globs (primary):"; printf '%s\n' "$WARN_LOG_GLOBS"
@@ -119,7 +127,9 @@ security_cc_warnings_to_dojo:
         COPIED_CT="$(find cc_warn_logs -type f 2>/dev/null | wc -l | tr -d " ")"
         echo ">>> Copied log files: ${COPIED_CT:-0}"
       ' || true
-    - ': > cc_warn_diag.txt'   # always create the diag file even if the block above failed
+
+    # always create diag; then sample a few "warning" lines
+    - ': > cc_warn_diag.txt'
     - |
       for f in cc_warn_logs/*; do
         [ -f "$f" ] || continue
@@ -128,11 +138,13 @@ security_cc_warnings_to_dojo:
         echo "$(basename "$f"): ${bytes} bytes, ${lines} lines" | tee -a cc_warn_diag.txt
         if [[ "${WARN_SAMPLE_LINES:-25}" -gt 0 ]]; then
           sed -r "s/\x1B\[[0-?]*[ -/]*[@-~]//g" "$f" \
-            | grep -inE "(^|[:[:space:]])warning([[:space:]]|:)" \
+            | grep -inE "(^|[:[:space:]])warning([[:space:]]|:)|^\[warning\]" \
             | head -n "${WARN_SAMPLE_LINES}" \
             | sed "s|^|  |" | tee -a cc_warn_diag.txt || true
         fi
       done
+
+    # parse warnings → SARIF (expanded patterns to catch 'WARNING:' and '[WARNING]' too)
     - |
       python3 - <<'PY'
       import json, os, re, glob, hashlib, gzip
@@ -143,7 +155,7 @@ security_cc_warnings_to_dojo:
         "informationUri":"https://gcc.gnu.org/onlinedocs/",
         "rules":[{
           "id":"compiler-warning","name":"Compiler warning",
-          "shortDescription":{"text":"Compiler emitted a warning"},
+          "shortDescription":{"text":"Compiler (or build) emitted a warning"},
           "defaultConfiguration":{"level":"error"},
           "properties":{"problem.severity":"critical","security-severity":"9.0"}
         }]
@@ -153,17 +165,24 @@ security_cc_warnings_to_dojo:
       gcc_nocol = re.compile(r'^(?P<file>[^:\s][^:]*):(?P<line>\d+):\s*warning:\s*(?P<msg>.*?)(?:\s+\[(?P<flag>-W[^\]]+)\])?\s*$', re.IGNORECASE)
       msvc      = re.compile(r'^(?P<file>.+?)\((?P<line>\d+)(?:,(?P<col>\d+))?\):\s*warning\s+(?P<code>[A-Z]\d+):\s*(?P<msg>.+)$', re.IGNORECASE)
       generic   = re.compile(r'^(?P<tool>[A-Za-z0-9._/+:-]+):\s*warning:\s*(?P<msg>.+)$', re.IGNORECASE)
-      pats = [gcc_col, gcc_nocol, msvc]
+      bare_warn = re.compile(r'^\s*warning:\s*(?P<msg>.+)$', re.IGNORECASE)          # e.g., "WARNING: apt …"
+      bracketed = re.compile(r'^\s*\[\s*warning\s*\]\s*(?P<msg>.+)$', re.IGNORECASE) # e.g., "[WARNING] license …"
+
+      pats = [gcc_col, gcc_nocol, msvc, generic, bare_warn, bracketed]
+
       def fid(*parts):
           h = hashlib.sha256()
           for p in parts: h.update(str(p).encode("utf-8","ignore"))
           return h.hexdigest()
+
       def open_text(path):
           return gzip.open(path, "rt", encoding="utf-8", errors="replace") if path.endswith(".gz") else open(path, "r", encoding="utf-8", errors="replace")
+
       results, per_log_counts = [], {}
       for log in logs:
           if not os.path.isfile(log): continue
           matched = 0
+          origin = os.path.basename(log)
           try:
               with open_text(log) as fh:
                   for raw in fh:
@@ -172,27 +191,24 @@ security_cc_warnings_to_dojo:
                       for rx in pats:
                           m = rx.match(line)
                           if m: break
-                      if m:
-                          g = m.groupdict()
-                          file=g.get("file") or "unknown"
-                          ln  = int(g.get("line") or 1)
-                          col = int(g.get("col")  or 1)
-                          msg = g.get("msg") or g.get("code") or "warning"
-                          flag= g.get("flag") or g.get("code") or "warning"
-                      else:
-                          mg = generic.match(line)
-                          if not mg: continue
-                          file = (mg.group("tool") or "tool")
-                          ln, col = 1, 1
-                          msg  = mg.group("msg"); flag = "warning"
+                      if not m:
+                          continue
+
+                      g = m.groupdict()
+                      file = g.get("file") or origin
+                      ln   = int(g.get("line") or 1)
+                      col  = int(g.get("col")  or 1)
+                      msg  = g.get("msg") or g.get("code") or "warning"
+                      flag = g.get("flag") or g.get("code") or "warning"
+
                       matched += 1
                       results.append({
                         "ruleId":"compiler-warning","level":"error",
                         "message":{"text":f"{msg} ({flag})"},
                         "properties":{
-                          "fingerprint":fid(file,ln,col,msg,flag,os.path.basename(log)),
+                          "fingerprint":fid(file,ln,col,msg,flag,origin),
                           "problem.severity":"critical","security-severity":"9.0",
-                          "originLog":os.path.basename(log)
+                          "originLog": origin
                         },
                         "locations":[{"physicalLocation":{
                           "artifactLocation":{"uri":file},
@@ -201,7 +217,8 @@ security_cc_warnings_to_dojo:
                       })
           except Exception:
               pass
-          per_log_counts[os.path.basename(log)] = matched
+          per_log_counts[origin] = matched
+
       out["runs"].append({"tool":{"driver":driver},"results":results})
       with open("compiler-warnings.sarif.json","w",encoding="utf-8") as f:
           json.dump(out, f)
@@ -212,6 +229,8 @@ security_cc_warnings_to_dojo:
       with open("cc_warn_summary.json","w",encoding="utf-8") as jf:
           json.dump({"total": total, "per_log": per_log_counts}, jf, indent=2)
       PY
+
+    # merge SARIF
     - |
       python3 - <<'PY'
       import json
@@ -223,6 +242,8 @@ security_cc_warnings_to_dojo:
       merged["runs"].extend(loadp("compiler-warnings.sarif.json").get("runs",[]))
       json.dump(merged, open("report.sarif.json","w",encoding="utf-8"))
       PY
+
+    # upload to DefectDojo (unchanged)
     - |
       DOJO_TOKEN="${DEFECT_DOJO_API_TOKEN:-}"
       if [ -n "$DOJO_TOKEN" ] && [ -f "$DOJO_TOKEN" ]; then
@@ -252,6 +273,8 @@ security_cc_warnings_to_dojo:
           fi
         fi
       fi
+
+    # human-readable summary (unchanged)
     - |
       python3 - <<'PY'
       import json, collections
