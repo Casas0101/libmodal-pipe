@@ -21,18 +21,11 @@ security_semgrep_and_cc_warnings_to_dojo:
   allow_failure: true
 
   variables:
-    # DefectDojo
     DOJO_PRODUCT: "libmodal-pipe"
     DOJO_PRODUCT_TYPE: "Core_Libs"
     DOJO_TEST_TITLE: "Semgrep + Compiler Warnings"
-    DOJO_PATCH_PERIOD: "true"            # keep Test/Engagement target_end fresh if possible
-    # Optional: set to a specific engagement ID to patch it too
-    # DOJO_ENGAGEMENT_ID: "4"
-
-    # Semgrep
+    DOJO_PATCH_PERIOD: "true"
     SEMGREP_TIMEOUT: "600"
-
-    # Where compiler logs live (must be published as artifacts by build jobs)
     WARN_LOG_GLOBS: |
       artifacts/build-logs/*.log
       artifacts/**/build.log
@@ -139,7 +132,7 @@ security_semgrep_and_cc_warnings_to_dojo:
     - |
       python3 - <<'PY'
       import json
-      def load(p): 
+      def load(p):
           try: return json.load(open(p,encoding="utf-8"))
           except Exception: return {"version":"2.1.0","runs":[]}
       m={"version":"2.1.0","runs":[]}
@@ -195,6 +188,35 @@ security_semgrep_and_cc_warnings_to_dojo:
         fi
       fi
 
+    # FINAL SUMMARY: how many compiler warnings and from which logs
+    - |
+      python3 - <<'PY'
+      import json, collections, sys
+      try:
+          sarif = json.load(open("compiler-warnings.sarif.json", encoding="utf-8"))
+      except Exception:
+          print(">>> Compiler warnings summary: 0 (no SARIF)"); sys.exit(0)
+      counts = collections.Counter()
+      total = 0
+      for run in sarif.get("runs", []):
+          for res in run.get("results", []):
+              props = res.get("properties") or {}
+              log = props.get("originLog") or "<unknown>"
+              counts[log] += 1
+              total += 1
+      print(">>> Compiler warnings summary")
+      print(f"Total: {total}")
+      if counts:
+          print("By source log:")
+          for log, n in counts.most_common():
+              print(f"  - {log}: {n}")
+      # also save to artifact
+      with open("cc_warn_summary.txt","w",encoding="utf-8") as f:
+          f.write(f"Total: {total}\n")
+          for log, n in counts.most_common():
+              f.write(f"{log}: {n}\n")
+      PY
+
   artifacts:
     when: always
     expire_in: 2 days
@@ -203,3 +225,4 @@ security_semgrep_and_cc_warnings_to_dojo:
       - compiler-warnings.sarif.json
       - dojo_resp.json
       - cc_warn_logs/
+      - cc_warn_summary.txt
