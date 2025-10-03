@@ -41,7 +41,7 @@ security_cc_warnings_to_dojo:
       artifacts/**/*.gcc-warnings.log
       artifacts/**/*.clang-warnings.log
       artifacts/**/*.log.gz
-    WARN_FALLBACK_GLOBS: |
+    WARN_FALLBACK_GLOBS: ""   # <— avoid empty block scalar
     WARN_SAMPLE_LINES: "25"
 
   needs:
@@ -64,15 +64,16 @@ security_cc_warnings_to_dojo:
 
   before_script:
     - export PATH="$HOME/.local/bin:$PATH"
-    - >-
+    - |
       if command -v apk >/dev/null 2>&1; then
-        apk add --no-cache bash curl jq python3 gzip;
+        apk add --no-cache bash curl jq python3 gzip
       elif command -v apt-get >/dev/null 2>&1; then
-        apt-get update -y && apt-get install -y --no-install-recommends bash curl jq python3 gzip;
+        apt-get update -y
+        apt-get install -y --no-install-recommends bash curl jq python3 gzip
       elif command -v yum >/dev/null 2>&1; then
-        yum install -y bash curl jq python3 gzip;
+        yum install -y bash curl jq python3 gzip
       elif command -v microdnf >/dev/null 2>&1; then
-        microdnf install -y bash curl jq python3 gzip;
+        microdnf install -y bash curl jq python3 gzip
       fi
     - |
       # Provide a default .semgrepignore (harmless even when Semgrep disabled)
@@ -104,7 +105,6 @@ security_cc_warnings_to_dojo:
     - |
       echo ">>> Globs (primary):"; printf '%s\n' "$WARN_LOG_GLOBS"
       echo ">>> Globs (fallback):"; printf '%s\n' "$WARN_FALLBACK_GLOBS"
-
       bash -lc '
         set +e
         shopt -s globstar nullglob dotglob
@@ -341,7 +341,7 @@ security_cc_warnings_to_dojo:
 
   artifacts:
     when: always
-    expire_in: 7 days
+    expire_in: 2 days
     paths:
       - compiler-warnings.sarif.json
       - semgrep.sarif.json
