@@ -18,22 +18,21 @@ include:
 security_cc_warnings_to_dojo:
   image: semgrep/semgrep:1.135.0
   stage: .post
-  allow_failure: false   # stays green: we never exit non-zero in script
+  allow_failure: false
 
   variables:
-    # --- DefectDojo (set these per project/repo) ---
+    # --- DefectDojo (set per project) ---
     DOJO_PRODUCT: "libmodal-pipe"
     DOJO_PRODUCT_TYPE: "Core_Libs"
     DOJO_TEST_TITLE: "Compiler Warnings (Critical)"
-    DOJO_PATCH_PERIOD: "true"   # PATCH test/engagement target_end to SCAN_DATE if possible
+    DOJO_PATCH_PERIOD: "true"
 
-    # --- Optional Semgrep (disabled by default; set to "1" to include) ---
+    # --- Optional Semgrep (set INCLUDE_SEMGREP=1 to run) ---
     INCLUDE_SEMGREP: "0"
     SEMGREP_TIMEOUT: "600"
     SEMGREP_CONFIGS: "r/all p/secrets p/docker"
 
-    # --- Where to look for compiler logs (one glob per line) ---
-    # Supports ** because we run this block under bash with 'globstar'
+    # --- Where to look for compiler logs (bash globstar enabled below) ---
     WARN_LOG_GLOBS: |
       artifacts/build-logs/*.log
       artifacts/**/build.log
@@ -42,9 +41,7 @@ security_cc_warnings_to_dojo:
       artifacts/**/*.gcc-warnings.log
       artifacts/**/*.clang-warnings.log
       artifacts/**/*.log.gz
-    # Optional extra globs (leave empty or override in CI variables)
     WARN_FALLBACK_GLOBS: |
-    # How many 'warning:' sample lines to show per log (for debugging)
     WARN_SAMPLE_LINES: "25"
 
   needs:
@@ -78,41 +75,42 @@ security_cc_warnings_to_dojo:
         fi
       }
       ensure_pkg curl curl
-    - ensure_pkg jq jq || true
-    - ensure_pkg python3 python3
-    - ensure_pkg gzip gzip || true
-    - ensure_pkg bash bash
+      ensure_pkg jq jq || true
+      ensure_pkg python3 python3
+      ensure_pkg gzip gzip || true
+      ensure_pkg bash bash
     - |
-      # Default .semgrepignore if absent (harmless even when Semgrep disabled)
+      # Provide a default .semgrepignore (harmless even when Semgrep disabled)
       if [ ! -f .semgrepignore ]; then
-        printf '%s\n' \
-          '**/.git/**' '**/.venv/**' '**/venv/**' '**/node_modules/**' '**/vendor/**' \
-          '**/build/**' '**/dist/**' '**/third_party/**' > .semgrepignore
+        printf '%s\n' '**/.git/**' '**/.venv/**' '**/venv/**' '**/node_modules/**' '**/vendor/**' '**/build/**' '**/dist/**' '**/third_party/**' > .semgrepignore
       fi
 
   script:
+    # Make sure these artifacts always exist even on early exit paths
+    - echo '{"version":"2.1.0","runs":[]}' > semgrep.sarif.json
+    - echo '{"version":"2.1.0","runs":[]}' > compiler-warnings.sarif.json
+    - echo '{"version":"2.1.0","runs":[]}' > report.sarif.json
+    - : > dojo_resp.json
+
     # --- Optional Semgrep (non-blocking) ---
     - |
       if [ "${INCLUDE_SEMGREP:-0}" = "1" ]; then
         echo ">>> Running Semgrep (non-blocking)…"
-        # Use 'semgrep scan' (not 'ci') to avoid non-zero exit on findings
         semgrep scan \
           $(printf -- '--config %s ' $SEMGREP_CONFIGS) \
           --timeout "$SEMGREP_TIMEOUT" --metrics=off \
           --sarif --output semgrep.sarif.json || true
-      else
-        echo '{"version":"2.1.0","runs":[]}' > semgrep.sarif.json
       fi
 
-    # --- Collect compiler logs (explicit Bash with globstar; handles **/*.log, *.gz, etc.) ---
+    # --- Collect compiler logs (bash globstar; fixed: no 'local' outside functions) ---
     - mkdir -p cc_warn_logs
     - |
       echo ">>> Globs (primary):"; printf '%s\n' "$WARN_LOG_GLOBS"
       echo ">>> Globs (fallback):"; printf '%s\n' "$WARN_FALLBACK_GLOBS"
 
       bash -lc '
+        set +e
         shopt -s globstar nullglob dotglob
-        found=0
 
         copy_one() {
           local f="$1"
@@ -120,9 +118,9 @@ security_cc_warnings_to_dojo:
           case "$f" in */cc_warn_logs/*) return 0 ;;  # skip our own dir
           local base hash
           base="$(basename "$f")"
+          # Hash path so duplicates don’t collide (cksum is widely available)
           hash="$(printf "%s" "$f" | cksum | awk "{print \$1}")"
           cp -f "$f" "cc_warn_logs/${hash}__${base}" || true
-          found=1
         }
 
         # Primary patterns
@@ -131,11 +129,10 @@ security_cc_warnings_to_dojo:
           for f in $G; do copy_one "$f"; done
         done <<< "$WARN_LOG_GLOBS"
 
-        # Fallback patterns
+        # Fallback patterns (no 'local' here — that caused your error)
         while IFS= read -r G; do
           [[ -z "$G" ]] && continue
           for f in $G; do
-            local base hash dest
             base="$(basename "$f")"
             hash="$(printf "%s" "$f" | cksum | awk "{print \$1}")"
             dest="cc_warn_logs/${hash}__${base}"
@@ -157,7 +154,6 @@ security_cc_warnings_to_dojo:
           bytes=$(wc -c < "$f" 2>/dev/null || echo 0)
           lines=$(wc -l < "$f" 2>/dev/null || echo 0)
           echo "$(basename "$f"): ${bytes} bytes, ${lines} lines" | tee -a cc_warn_diag.txt
-          # ANSI-stripped sample lines that contain "warning:"
           if [[ "${WARN_SAMPLE_LINES:-25}" -gt 0 ]]; then
             sed -r "s/\x1B\[[0-?]*[ -/]*[@-~]//g" "$f" \
               | grep -inE "(^|[:[:space:]])warning([[:space:]]|:)" \
@@ -165,9 +161,9 @@ security_cc_warnings_to_dojo:
               | sed "s|^|  |" | tee -a cc_warn_diag.txt || true
           fi
         done
-      '
+      ' || true
 
-    # --- Parse warnings → SARIF (Critical). Supports gcc/clang/MSVC + tool-prefixed generic; .gz OK ---
+    # --- Parse warnings → SARIF (gcc/clang/MSVC + tool-prefixed generic; supports .gz) ---
     - |
       python3 - <<'PY'
       import json, os, re, glob, hashlib, gzip
@@ -187,15 +183,14 @@ security_cc_warnings_to_dojo:
       gcc_col   = re.compile(r'^(?P<file>[^:\s][^:]*):(?P<line>\d+):(?P<col>\d+):\s*warning:\s*(?P<msg>.*?)(?:\s+\[(?P<flag>-W[^\]]+)\])?\s*$', re.IGNORECASE)
       gcc_nocol = re.compile(r'^(?P<file>[^:\s][^:]*):(?P<line>\d+):\s*warning:\s*(?P<msg>.*?)(?:\s+\[(?P<flag>-W[^\]]+)\])?\s*$', re.IGNORECASE)
       msvc      = re.compile(r'^(?P<file>.+?)\((?P<line>\d+)(?:,(?P<col>\d+))?\):\s*warning\s+(?P<code>[A-Z]\d+):\s*(?P<msg>.+)$', re.IGNORECASE)
-      # require a tool prefix for generic warnings to avoid counting bare "WARNING:" noise
       generic   = re.compile(r'^(?P<tool>[A-Za-z0-9._/+:-]+):\s*warning:\s*(?P<msg>.+)$', re.IGNORECASE)
       pats = [gcc_col, gcc_nocol, msvc]
       def fid(*parts):
           h = hashlib.sha256()
-          for p in parts: h.update(str(p).encode('utf-8','ignore'))
+          for p in parts: h.update(str(p).encode("utf-8","ignore"))
           return h.hexdigest()
       def open_text(path):
-          return gzip.open(path, 'rt', encoding='utf-8', errors='replace') if path.endswith(".gz") else open(path, 'r', encoding='utf-8', errors='replace')
+          return gzip.open(path, "rt", encoding="utf-8", errors="replace") if path.endswith(".gz") else open(path, "r", encoding="utf-8", errors="replace")
       results, per_log_counts = [], {}
       for log in logs:
           if not os.path.isfile(log): continue
@@ -203,24 +198,24 @@ security_cc_warnings_to_dojo:
           try:
               with open_text(log) as fh:
                   for raw in fh:
-                      line = ansi.sub('', raw.rstrip('\r\n'))
+                      line = ansi.sub("", raw.rstrip("\r\n"))
                       m = None
                       for rx in pats:
                           m = rx.match(line)
                           if m: break
                       if m:
                           g = m.groupdict()
-                          file=g.get('file') or 'unknown'
-                          ln  = int(g.get('line') or 1)
-                          col = int(g.get('col')  or 1)
-                          msg = g.get('msg') or g.get('code') or 'warning'
-                          flag= g.get('flag') or g.get('code') or 'warning'
+                          file=g.get("file") or "unknown"
+                          ln  = int(g.get("line") or 1)
+                          col = int(g.get("col")  or 1)
+                          msg = g.get("msg") or g.get("code") or "warning"
+                          flag= g.get("flag") or g.get("code") or "warning"
                       else:
                           mg = generic.match(line)
                           if not mg: continue
-                          file = (mg.group('tool') or 'tool')
+                          file = (mg.group("tool") or "tool")
                           ln, col = 1, 1
-                          msg  = mg.group('msg'); flag = 'warning'
+                          msg  = mg.group("msg"); flag = "warning"
                       matched += 1
                       results.append({
                         "ruleId":"compiler-warning","level":"error",
@@ -245,9 +240,8 @@ security_cc_warnings_to_dojo:
       print(">>> Compiler warnings parsed:", total, f"(from {len(per_log_counts)} log files)")
       for k,v in sorted(per_log_counts.items()):
           print(f"    {k}: {v}")
-      import json as _json
       with open("cc_warn_summary.json","w",encoding="utf-8") as jf:
-          _json.dump({"total": total, "per_log": per_log_counts}, jf, indent=2)
+          json.dump({"total": total, "per_log": per_log_counts}, jf, indent=2)
       PY
 
     # --- Merge (Semgrep optional) + write final SARIF ---
@@ -269,18 +263,17 @@ security_cc_warnings_to_dojo:
       python3 - <<'PY'
       import json
       def cnt(p):
-          try:
-              d=json.load(open(p,'r',encoding='utf-8'))
-              return sum(len(run.get('results',[])) for run in d.get('runs',[]))
-          except Exception: return -1
+        try:
+          d=json.load(open(p,'r',encoding='utf-8'))
+          return sum(len(run.get('results',[])) for run in d.get('runs',[]))
+        except Exception: return -1
       print("  compiler-warnings.sarif.json:", cnt("compiler-warnings.sarif.json"))
       print("  semgrep.sarif.json:",           cnt("semgrep.sarif.json"))
       print("  report.sarif.json (merged):",   cnt("report.sarif.json"))
       PY
 
-    # --- Upload to DefectDojo (reimport → import); never fail the job ---
+    # --- Upload to DefectDojo (reimport → import) ---
     - |
-      : > dojo_resp.json
       DOJO_TOKEN="${DEFECT_DOJO_API_TOKEN:-}"
       [ -n "$DOJO_TOKEN" ] && [ -f "$DOJO_TOKEN" ] && DOJO_TOKEN="$(cat "$DOJO_TOKEN")"
       if [ -z "${DEFECT_DOJO_URL:-}" ] || [ -z "$DOJO_TOKEN" ]; then
@@ -323,7 +316,6 @@ security_cc_warnings_to_dojo:
               "$DEFECT_DOJO_URL/api/v2/engagements/${DOJO_ENGAGEMENT_ID}/" || true
           fi
         fi
-        if command -v jq >/dev/null 2>&1; then jq . dojo_resp.json || true; else cat dojo_resp.json || true; fi
       fi
 
     # --- Human-readable summary (by source log) ---
@@ -353,7 +345,7 @@ security_cc_warnings_to_dojo:
 
   artifacts:
     when: always
-    expire_in: 2 days
+    expire_in: 7 days
     paths:
       - compiler-warnings.sarif.json
       - semgrep.sarif.json
