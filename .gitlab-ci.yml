@@ -17,7 +17,7 @@ include:
 
 security_cc_warnings_to_dojo:
   image: "semgrep/semgrep:1.135.0"
-  stage: ".post"                # GitLab's reserved .post stage is allowed
+  stage: ".post"
   allow_failure: false
   variables:
     DOJO_PRODUCT: "libmodal-pipe"
@@ -35,14 +35,13 @@ security_cc_warnings_to_dojo:
       artifacts/**/*.gcc-warnings.log
       artifacts/**/*.clang-warnings.log
       artifacts/**/*.log.gz
-    # leave empty unless you add more patterns in CI/CD variables
     WARN_FALLBACK_GLOBS: ""
     WARN_SAMPLE_LINES: "25"
   needs:
     - job: build_cross_v4_qrb5165-2_dev
       artifacts: true
       optional: true
-    - job: build_cross_v4_qrb5165-1_dev   # <-- was build_cross_v4_qrb5165_dev
+    - job: build_cross_v4_qrb5165-1_dev
       artifacts: true
       optional: true
     - job: build_cross_v4_qcs6490_dev
@@ -95,7 +94,9 @@ security_cc_warnings_to_dojo:
         copy_one() {
           local f="$1"
           [[ -f "$f" ]] || return 0
-          case "$f" in */cc_warn_logs/*) return 0 ;;
+          case "$f" in
+            */cc_warn_logs/*) return 0 ;;  # skip our own dir
+          esac
           local base hash
           base="$(basename "$f")"
           hash="$(printf "%s" "$f" | cksum | cut -d" " -f1)"
@@ -117,20 +118,21 @@ security_cc_warnings_to_dojo:
         echo ">>> cc_warn_logs contents:"; ls -l cc_warn_logs || true
         COPIED_CT="$(find cc_warn_logs -type f 2>/dev/null | wc -l | tr -d " ")"
         echo ">>> Copied log files: ${COPIED_CT:-0}"
-        : > cc_warn_diag.txt
-        for f in cc_warn_logs/*; do
-          [[ -f "$f" ]] || continue
-          bytes=$(wc -c < "$f" 2>/dev/null || echo 0)
-          lines=$(wc -l < "$f" 2>/dev/null || echo 0)
-          echo "$(basename "$f"): ${bytes} bytes, ${lines} lines" | tee -a cc_warn_diag.txt
-          if [[ "${WARN_SAMPLE_LINES:-25}" -gt 0 ]]; then
-            sed -r "s/\x1B\[[0-?]*[ -/]*[@-~]//g" "$f" \
-              | grep -inE "(^|[:[:space:]])warning([[:space:]]|:)" \
-              | head -n "${WARN_SAMPLE_LINES}" \
-              | sed "s|^|  |" | tee -a cc_warn_diag.txt || true
-          fi
-        done
       ' || true
+    - ': > cc_warn_diag.txt'   # always create the diag file even if the block above failed
+    - |
+      for f in cc_warn_logs/*; do
+        [ -f "$f" ] || continue
+        bytes=$(wc -c < "$f" 2>/dev/null || echo 0)
+        lines=$(wc -l < "$f" 2>/dev/null || echo 0)
+        echo "$(basename "$f"): ${bytes} bytes, ${lines} lines" | tee -a cc_warn_diag.txt
+        if [[ "${WARN_SAMPLE_LINES:-25}" -gt 0 ]]; then
+          sed -r "s/\x1B\[[0-?]*[ -/]*[@-~]//g" "$f" \
+            | grep -inE "(^|[:[:space:]])warning([[:space:]]|:)" \
+            | head -n "${WARN_SAMPLE_LINES}" \
+            | sed "s|^|  |" | tee -a cc_warn_diag.txt || true
+        fi
+      done
     - |
       python3 - <<'PY'
       import json, os, re, glob, hashlib, gzip
