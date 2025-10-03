@@ -21,18 +21,13 @@ security_cc_warnings_to_dojo:
   allow_failure: false
 
   variables:
-    # --- DefectDojo (set per project) ---
     DOJO_PRODUCT: "libmodal-pipe"
     DOJO_PRODUCT_TYPE: "Core_Libs"
     DOJO_TEST_TITLE: "Compiler Warnings (Critical)"
     DOJO_PATCH_PERIOD: "true"
-
-    # --- Optional Semgrep (set INCLUDE_SEMGREP=1 to run) ---
     INCLUDE_SEMGREP: "0"
     SEMGREP_TIMEOUT: "600"
     SEMGREP_CONFIGS: "r/all p/secrets p/docker"
-
-    # --- Where to look for compiler logs (bash globstar enabled below) ---
     WARN_LOG_GLOBS: |
       artifacts/build-logs/*.log
       artifacts/**/build.log
@@ -41,7 +36,8 @@ security_cc_warnings_to_dojo:
       artifacts/**/*.gcc-warnings.log
       artifacts/**/*.clang-warnings.log
       artifacts/**/*.log.gz
-    WARN_FALLBACK_GLOBS: ""   # <— avoid empty block scalar
+    # leave empty unless you add more patterns in CI/CD variables
+    WARN_FALLBACK_GLOBS: ""
     WARN_SAMPLE_LINES: "25"
 
   needs:
@@ -76,7 +72,6 @@ security_cc_warnings_to_dojo:
         microdnf install -y bash curl jq python3 gzip
       fi
     - |
-      # Provide a default .semgrepignore (harmless even when Semgrep disabled)
       if [ ! -f .semgrepignore ]; then
         printf '%s\n' \
           '**/.git/**' '**/.venv/**' '**/venv/**' '**/node_modules/**' '**/vendor/**' \
@@ -84,23 +79,22 @@ security_cc_warnings_to_dojo:
       fi
 
   script:
-    # Always create artifacts early so uploads never fail
+    # pre-create artifacts so uploads never fail
     - echo '{"version":"2.1.0","runs":[]}' > semgrep.sarif.json
     - echo '{"version":"2.1.0","runs":[]}' > compiler-warnings.sarif.json
     - echo '{"version":"2.1.0","runs":[]}' > report.sarif.json
     - : > dojo_resp.json
 
-    # --- Optional Semgrep (non-blocking) ---
+    # optional Semgrep (kept non-blocking)
     - |
       if [ "${INCLUDE_SEMGREP:-0}" = "1" ]; then
         echo ">>> Running Semgrep (non-blocking)…"
-        semgrep scan \
-          $(printf -- '--config %s ' $SEMGREP_CONFIGS) \
+        semgrep scan $(printf -- '--config %s ' $SEMGREP_CONFIGS) \
           --timeout "$SEMGREP_TIMEOUT" --metrics=off \
           --sarif --output semgrep.sarif.json || true
       fi
 
-    # --- Collect compiler logs (bash globstar; fixed) ---
+    # collect compiler logs
     - mkdir -p cc_warn_logs
     - |
       echo ">>> Globs (primary):"; printf '%s\n' "$WARN_LOG_GLOBS"
@@ -108,42 +102,31 @@ security_cc_warnings_to_dojo:
       bash -lc '
         set +e
         shopt -s globstar nullglob dotglob
-
         copy_one() {
           local f="$1"
           [[ -f "$f" ]] || return 0
           case "$f" in */cc_warn_logs/*) return 0 ;;  # skip our own dir
           local base hash
           base="$(basename "$f")"
-          hash="$(printf "%s" "$f" | cksum | awk "{print \$1}")"
-          cp -f "$f" "cc_warn_logs/${hash}__${base}" || true
+          hash="$(printf "%s" "$f" | cksum | cut -d" " -f1)"
+          cp -f "$f" "cc_warn_logs/${hash}__${base}" 2>/dev/null || true
         }
-
-        # Primary patterns
         while IFS= read -r G; do
           [[ -z "$G" ]] && continue
           for f in $G; do copy_one "$f"; done
         done <<< "$WARN_LOG_GLOBS"
-
-        # Fallback patterns
         while IFS= read -r G; do
           [[ -z "$G" ]] && continue
           for f in $G; do
             base="$(basename "$f")"
-            hash="$(printf "%s" "$f" | cksum | awk "{print \$1}")"
+            hash="$(printf "%s" "$f" | cksum | cut -d" " -f1)"
             dest="cc_warn_logs/${hash}__${base}"
             [[ -e "$dest" ]] || copy_one "$f"
           done
         done <<< "$WARN_FALLBACK_GLOBS"
-
         echo ">>> cc_warn_logs contents:"; ls -l cc_warn_logs || true
         COPIED_CT="$(find cc_warn_logs -type f 2>/dev/null | wc -l | tr -d " ")"
         echo ">>> Copied log files: ${COPIED_CT:-0}"
-        if [[ "${COPIED_CT:-0}" -eq 0 ]]; then
-          echo "[INFO] No compiler logs found via current globs."
-          echo "[INFO] Consider widening WARN_LOG_GLOBS (e.g., **/*.log or **/*build*.log)."
-        fi
-
         : > cc_warn_diag.txt
         for f in cc_warn_logs/*; do
           [[ -f "$f" ]] || continue
@@ -159,7 +142,7 @@ security_cc_warnings_to_dojo:
         done
       ' || true
 
-    # --- Parse warnings → SARIF ---
+    # parse warnings → SARIF
     - |
       python3 - <<'PY'
       import json, os, re, glob, hashlib, gzip
@@ -240,7 +223,7 @@ security_cc_warnings_to_dojo:
           json.dump({"total": total, "per_log": per_log_counts}, jf, indent=2)
       PY
 
-    # --- Merge (Semgrep optional) + write final SARIF ---
+    # merge SARIF
     - |
       python3 - <<'PY'
       import json
@@ -253,68 +236,32 @@ security_cc_warnings_to_dojo:
       json.dump(merged, open("report.sarif.json","w",encoding="utf-8"))
       PY
 
-    # --- Quick SARIF counts (sanity) ---
+    # upload to DefectDojo (reimport → import), fully on one line to avoid YAML parse issues
     - |
-      echo ">>> Quick SARIF result counts:"
-      python3 - <<'PY'
-      import json
-      def cnt(p):
-        try:
-          d=json.load(open(p,'r',encoding='utf-8'))
-          return sum(len(run.get('results',[])) for run in d.get('runs',[]))
-        except Exception: return -1
-      print("  compiler-warnings.sarif.json:", cnt("compiler-warnings.sarif.json"))
-      print("  semgrep.sarif.json:",           cnt("semgrep.sarif.json"))
-      print("  report.sarif.json (merged):",   cnt("report.sarif.json"))
-      PY
-
-    # --- Upload to DefectDojo (reimport → import) ---
-    - |
-      DOJO_TOKEN="${DEFECT_DOJO_API_TOKEN:-}"
-      [ -n "$DOJO_TOKEN" ] && [ -f "$DOJO_TOKEN" ] && DOJO_TOKEN="$(cat "$DOJO_TOKEN")"
+      DOJO_TOKEN="${DEFECT_DOJO_API_TOKEN:-}"; [ -n "$DOJO_TOKEN" ] && [ -f "$DOJO_TOKEN" ] && DOJO_TOKEN="$(cat "$DOJO_TOKEN")"
       if [ -z "${DEFECT_DOJO_URL:-}" ] || [ -z "$DOJO_TOKEN" ]; then
         echo "[INFO] DEFECT_DOJO_URL or DEFECT_DOJO_API_TOKEN not set; skipping upload."
       else
         SCAN_DATE="$(date -u +%F)"
         ENG_FIELD="${DOJO_ENGAGEMENT_ID:+-F engagement=${DOJO_ENGAGEMENT_ID}}"
-        HTTP_CODE=$(curl -sS -o dojo_resp.json -w "%{http_code}" -X POST "$DEFECT_DOJO_URL/api/v2/reimport-scan/" \
-          -H "Authorization: Token $DOJO_TOKEN" \
-          -F "scan_type=SARIF" -F "file=@report.sarif.json" \
-          -F "product_name=$DOJO_PRODUCT" -F "product_type_name=$DOJO_PRODUCT_TYPE" \
-          $ENG_FIELD -F "engagement_name=Branch: ${CI_COMMIT_REF_NAME}" -F "test_title=$DOJO_TEST_TITLE" \
-          -F "scan_date=$SCAN_DATE" -F "engagement_type=CI/CD" \
-          -F "commit_hash=$CI_COMMIT_SHA" -F "branch_tag=$CI_COMMIT_REF_NAME" -F "build_id=$CI_PIPELINE_ID" \
-          -F "auto_create_context=true" -F "deduplication_on_engagement=true" -F "close_old_findings=false") || true
+        HTTP_CODE=$(curl -sS -o dojo_resp.json -w "%{http_code}" -X POST "$DEFECT_DOJO_URL/api/v2/reimport-scan/" -H "Authorization: Token $DOJO_TOKEN" -F "scan_type=SARIF" -F "file=@report.sarif.json" -F "product_name=$DOJO_PRODUCT" -F "product_type_name=$DOJO_PRODUCT_TYPE" $ENG_FIELD -F "engagement_name=Branch: ${CI_COMMIT_REF_NAME}" -F "test_title=$DOJO_TEST_TITLE" -F "scan_date=$SCAN_DATE" -F "engagement_type=CI/CD" -F "commit_hash=$CI_COMMIT_SHA" -F "branch_tag=$CI_COMMIT_REF_NAME" -F "build_id=$CI_PIPELINE_ID" -F "auto_create_context=true" -F "deduplication_on_engagement=true" -F "close_old_findings=false") || true
         echo "Reimport HTTP: ${HTTP_CODE:-<no-code>}"
         if [ -z "$HTTP_CODE" ] || [ "$HTTP_CODE" -ge 400 ]; then
-          HTTP_CODE=$(curl -sS -o dojo_resp.json -w "%{http_code}" -X POST "$DEFECT_DOJO_URL/api/v2/import-scan/" \
-            -H "Authorization: Token $DOJO_TOKEN" \
-            -F "scan_type=SARIF" -F "file=@report.sarif.json" \
-            -F "product_name=$DOJO_PRODUCT" -F "product_type_name=$DOJO_PRODUCT_TYPE" \
-            $ENG_FIELD -F "engagement_name=Branch: ${CI_COMMIT_REF_NAME}" -F "test_title=$DOJO_TEST_TITLE" \
-            -F "scan_date=$SCAN_DATE" -F "engagement_type=CI/CD" \
-            -F "commit_hash=$CI_COMMIT_SHA" -F "branch_tag=$CI_COMMIT_REF_NAME" -F "build_id=$CI_PIPELINE_ID" \
-            -F "auto_create_context=true" -F "deduplication_on_engagement=true" -F "close_old_findings=false") || true
+          HTTP_CODE=$(curl -sS -o dojo_resp.json -w "%{http_code}" -X POST "$DEFECT_DOJO_URL/api/v2/import-scan/" -H "Authorization: Token $DOJO_TOKEN" -F "scan_type=SARIF" -F "file=@report.sarif.json" -F "product_name=$DOJO_PRODUCT" -F "product_type_name=$DOJO_PRODUCT_TYPE" $ENG_FIELD -F "engagement_name=Branch: ${CI_COMMIT_REF_NAME}" -F "test_title=$DOJO_TEST_TITLE" -F "scan_date=$SCAN_DATE" -F "engagement_type=CI/CD" -F "commit_hash=$CI_COMMIT_SHA" -F "branch_tag=$CI_COMMIT_REF_NAME" -F "build_id=$CI_PIPELINE_ID" -F "auto_create_context=true" -F "deduplication_on_engagement=true" -F "close_old_findings=false") || true
           echo "Import HTTP: ${HTTP_CODE:-<no-code>}"
         fi
         if [ "${DOJO_PATCH_PERIOD:-true}" = "true" ] && command -v jq >/dev/null 2>&1; then
           TEST_ID="$(jq -r '.test // .test_id // empty' dojo_resp.json)"
           if [ -n "$TEST_ID" ]; then
-            curl -sS -o /dev/null -w "PATCH test=%{http_code}\n" -X PATCH \
-              -H "Authorization: Token $DOJO_TOKEN" -H "Content-Type: application/json" \
-              --data "{\"target_end\":\"$SCAN_DATE\"}" \
-              "$DEFECT_DOJO_URL/api/v2/tests/$TEST_ID/" || true
+            curl -sS -o /dev/null -w "PATCH test=%{http_code}\n" -X PATCH -H "Authorization: Token $DOJO_TOKEN" -H "Content-Type: application/json" --data "{\"target_end\":\"$SCAN_DATE\"}" "$DEFECT_DOJO_URL/api/v2/tests/$TEST_ID/" || true
           fi
           if [ -n "${DOJO_ENGAGEMENT_ID:-}" ]; then
-            curl -sS -o /dev/null -w "PATCH engagement=%{http_code}\n" -X PATCH \
-              -H "Authorization: Token $DOJO_TOKEN" -H "Content-Type: application/json" \
-              --data "{\"target_end\":\"$SCAN_DATE\"}" \
-              "$DEFECT_DOJO_URL/api/v2/engagements/${DOJO_ENGAGEMENT_ID}/" || true
+            curl -sS -o /dev/null -w "PATCH engagement=%{http_code}\n" -X PATCH -H "Authorization: Token $DOJO_TOKEN" -H "Content-Type: application/json" --data "{\"target_end\":\"$SCAN_DATE\"}" "$DEFECT_DOJO_URL/api/v2/engagements/${DOJO_ENGAGEMENT_ID}/" || true
           fi
         fi
       fi
 
-    # --- Human-readable summary (by source log) ---
+    # human-readable summary
     - |
       python3 - <<'PY'
       import json, collections
