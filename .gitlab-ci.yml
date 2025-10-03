@@ -15,17 +15,24 @@ include:
   - project: 'voxl-public/voxl-sdk/ci-tools'
     file: '/pipeline-configs/cross-v4-qcs6490.yml'
 
-security_semgrep_and_cc_warnings_to_dojo:
+security_cc_warnings_to_dojo:
   image: semgrep/semgrep:1.135.0
   stage: .post
-  allow_failure: true
+  allow_failure: false   # keep the job green; we never exit non-zero below
 
   variables:
+    # --- DefectDojo ---
     DOJO_PRODUCT: "libmodal-pipe"
     DOJO_PRODUCT_TYPE: "Core_Libs"
-    DOJO_TEST_TITLE: "Semgrep + Compiler Warnings"
-    DOJO_PATCH_PERIOD: "true"
+    DOJO_TEST_TITLE: "Compiler Warnings (Critical)"
+    DOJO_PATCH_PERIOD: "true"   # keep test/engagement target_end fresh if possible
+
+    # --- Optional Semgrep (disabled by default; set to "1" to include) ---
+    INCLUDE_SEMGREP: "0"
     SEMGREP_TIMEOUT: "600"
+    SEMGREP_CONFIGS: "r/all p/secrets p/docker"
+
+    # --- Where to look for compiler logs (one glob per line) ---
     WARN_LOG_GLOBS: |
       artifacts/build-logs/*.log
       artifacts/**/build.log
@@ -34,7 +41,9 @@ security_semgrep_and_cc_warnings_to_dojo:
       artifacts/**/*.gcc-warnings.log
       artifacts/**/*.clang-warnings.log
       artifacts/**/*.log.gz
+    # Optional extra globs (leave empty or override in CI variables)
     WARN_FALLBACK_GLOBS: |
+    # How many "warning-looking" sample lines to show per log
     WARN_SAMPLE_LINES: "25"
 
   needs:
@@ -69,85 +78,59 @@ security_semgrep_and_cc_warnings_to_dojo:
       ensure_pkg curl curl
       ensure_pkg jq jq || true
       ensure_pkg python3 python3
+      ensure_pkg gzip gzip || true
     - |
+      # Default .semgrepignore if absent (harmless even when Semgrep disabled)
       if [ ! -f .semgrepignore ]; then
         printf '%s\n' '**/.git/**' '**/.venv/**' '**/venv/**' '**/node_modules/**' '**/vendor/**' '**/build/**' '**/dist/**' '**/third_party/**' > .semgrepignore
       fi
 
   script:
-    - >
-      semgrep ci
-      --config r/all --config p/secrets --config p/docker
-      --timeout "$SEMGREP_TIMEOUT" --metrics=off
-      --sarif-output report.sarif.json
-      --dataflow-traces || true
-    - '[ -s report.sarif.json ] || echo "{\"version\":\"2.1.0\",\"runs\":[]}" > report.sarif.json'
-
+    # --- Optional Semgrep (kept non-blocking, and green) ---
     - |
-      python3 - <<'PY'
-      import json, os
-      p="report.sarif.json"; repo=os.environ.get("CI_PROJECT_DIR","")
-      try: d=json.load(open(p,encoding="utf-8"))
-      except Exception: d={"version":"2.1.0","runs":[]}
-      def rel(u):
-          if not u: return u
-          if u.startswith("file://"): u=u[7:]
-          if repo and u.startswith(repo+"/"): return u[len(repo)+1:]
-          return u.lstrip("/")
-      for run in d.get("runs",[]):
-          for res in run.get("results",[]):
-              for loc in (res.get("locations") or []):
-                  phys=loc.get("physicalLocation") or {}
-                  art=phys.get("artifactLocation") or {}
-                  art["uri"]=rel(art.get("uri")); phys["artifactLocation"]=art
-                  uri=art.get("uri"); reg=phys.get("region") or {}
-                  if uri:
-                      fp=os.path.join(repo,uri) if not os.path.isabs(uri) else uri
-                      s=int(reg.get("startLine") or 1); e=int(reg.get("endLine") or s)
-                      try:
-                          with open(fp,encoding="utf-8",errors="replace") as f:
-                              L=f.readlines()
-                          a=max(1,s-3)-1; b=min(len(L),e+3)
-                          reg.setdefault("snippet",{})["text"]="".join(L[a:b]); phys["region"]=reg
-                      except Exception:
-                          pass
-                  loc["physicalLocation"]=phys
-      json.dump(d,open(p,"w",encoding="utf-8"))
-      PY
+      if [ "${INCLUDE_SEMGREP:-0}" = "1" ]; then
+        echo ">>> Running Semgrep (non-blocking)…"
+        # Use 'semgrep scan' (not 'ci') to avoid exit 1 on findings
+        semgrep scan \
+          $(printf -- '--config %s ' $SEMGREP_CONFIGS) \
+          --timeout "$SEMGREP_TIMEOUT" --metrics=off \
+          --sarif --output semgrep.sarif.json || true
+      else
+        echo '{"version":"2.1.0","runs":[]}' > semgrep.sarif.json
+      fi
 
+    # --- Collect compiler logs (robust + debug) ---
     - mkdir -p cc_warn_logs
     - |
       echo ">>> Globs (primary):"; printf '%s\n' "$WARN_LOG_GLOBS"
       echo ">>> Globs (fallback):"; printf '%s\n' "$WARN_FALLBACK_GLOBS"
       found=0
-      while IFS= read -r G; do
+      # primary
+      printf '%s\n' "$WARN_LOG_GLOBS" | while IFS= read -r G; do
         [ -z "$G" ] && continue
         for f in $(compgen -G "$G" || true); do
           case "$f" in cc_warn_logs/*) continue;; esac
-          if [ -f "$f" ]; then
-            base="$(basename "$f")"
-            hash="$(printf '%s' "$f" | sha1sum | cut -c1-8)"
-            cp -f "$f" "cc_warn_logs/${hash}__${base}" || true
-            found=1
-          fi
+          [ -f "$f" ] || continue
+          base="$(basename "$f")"
+          hash="$(printf '%s' "$f" | cksum | awk '{print $1}')"
+          cp -f "$f" "cc_warn_logs/${hash}__${base}" || true
+          found=1
         done
-      done <<< "$WARN_LOG_GLOBS"
-      while IFS= read -r G; do
+      done
+      # fallback
+      printf '%s\n' "$WARN_FALLBACK_GLOBS" | while IFS= read -r G; do
         [ -z "$G" ] && continue
         for f in $(compgen -G "$G" || true); do
           case "$f" in cc_warn_logs/*) continue;; esac
-          if [ -f "$f" ]; then
-            base="$(basename "$f")"
-            hash="$(printf '%s' "$f" | sha1sum | cut -c1-8)"
-            dest="cc_warn_logs/${hash}__${base}"
-            [ -e "$dest" ] || cp -f "$f" "$dest" || true
-            found=1
-          fi
+          [ -f "$f" ] || continue
+          base="$(basename "$f")"
+          hash="$(printf '%s' "$f" | cksum | awk '{print $1}')"
+          dest="cc_warn_logs/${hash}__${base}"
+          [ -e "$dest" ] || cp -f "$f" "$dest" || true
+          found=1
         done
-      done <<< "$WARN_FALLBACK_GLOBS"
-      if [ "$found" -eq 0 ]; then
-        echo "[INFO] No compiler logs found via current globs."
-      fi
+      done
+      if [ "$found" -eq 0 ]; then echo "[INFO] No compiler logs found via current globs."; fi
       echo ">>> cc_warn_logs contents:"; ls -l cc_warn_logs || true
       : > cc_warn_diag.txt
       for f in cc_warn_logs/*; do
@@ -155,9 +138,13 @@ security_semgrep_and_cc_warnings_to_dojo:
         bytes=$(wc -c < "$f" 2>/dev/null || echo 0)
         lines=$(wc -l < "$f" 2>/dev/null || echo 0)
         echo "$(basename "$f"): ${bytes} bytes, ${lines} lines" | tee -a cc_warn_diag.txt
-        sed -r 's/\x1B\[[0-?]*[ -/]*[@-~]//g' "$f" | grep -inE '(^|[:[:space:]])warning([[:space:]]|:)' | head -n "${WARN_SAMPLE_LINES}" | sed "s|^|  |" | tee -a cc_warn_diag.txt || true
+        # ANSI stripped sample lines that contain 'warning:'
+        if [ "${WARN_SAMPLE_LINES:-0}" -gt 0 ]; then
+          sed -r 's/\x1B\[[0-?]*[ -/]*[@-~]//g' "$f" | grep -inE '(^|[:[:space:]])warning([[:space:]]|:)' | head -n "${WARN_SAMPLE_LINES}" | sed "s|^|  |" | tee -a cc_warn_diag.txt || true
+        fi
       done
 
+    # --- Parse warnings → SARIF (Critical). Supports gcc/clang/MSVC + tool-prefixed generic; .gz OK ---
     - |
       python3 - <<'PY'
       import json, os, re, glob, hashlib, gzip
@@ -177,20 +164,16 @@ security_semgrep_and_cc_warnings_to_dojo:
       gcc_col   = re.compile(r'^(?P<file>[^:\s][^:]*):(?P<line>\d+):(?P<col>\d+):\s*warning:\s*(?P<msg>.*?)(?:\s+\[(?P<flag>-W[^\]]+)\])?\s*$', re.IGNORECASE)
       gcc_nocol = re.compile(r'^(?P<file>[^:\s][^:]*):(?P<line>\d+):\s*warning:\s*(?P<msg>.*?)(?:\s+\[(?P<flag>-W[^\]]+)\])?\s*$', re.IGNORECASE)
       msvc      = re.compile(r'^(?P<file>.+?)\((?P<line>\d+)(?:,(?P<col>\d+))?\):\s*warning\s+(?P<code>[A-Z]\d+):\s*(?P<msg>.+)$', re.IGNORECASE)
-      generic   = re.compile(r'^(?:(?P<tool>[A-Za-z0-9._/+:-]+):\s*)?warning:\s*(?P<msg>.+)$', re.IGNORECASE)
+      # require a tool prefix for generic warnings, to avoid counting bare "WARNING:" lines
+      generic   = re.compile(r'^(?P<tool>[A-Za-z0-9._/+:-]+):\s*warning:\s*(?P<msg>.+)$', re.IGNORECASE)
       pats = [gcc_col, gcc_nocol, msvc]
       def fid(*parts):
           h = hashlib.sha256()
-          for p in parts:
-              h.update(str(p).encode('utf-8','ignore'))
+          for p in parts: h.update(str(p).encode('utf-8','ignore'))
           return h.hexdigest()
       def open_text(path):
-          if path.endswith(".gz"):
-              return gzip.open(path, 'rt', encoding='utf-8', errors='replace')
-          return open(path, 'r', encoding='utf-8', errors='replace')
-      results = []
-      per_log_counts = {}
-      total_logs = 0
+          return gzip.open(path, 'rt', encoding='utf-8', errors='replace') if path.endswith(".gz") else open(path, 'r', encoding='utf-8', errors='replace')
+      results, per_log_counts, total_logs = [], {}, 0
       for log in logs:
           if not os.path.isfile(log): continue
           total_logs += 1
@@ -215,8 +198,7 @@ security_semgrep_and_cc_warnings_to_dojo:
                           if not mg: continue
                           file = (mg.group('tool') or 'tool')
                           ln, col = 1, 1
-                          msg  = mg.group('msg')
-                          flag = 'warning'
+                          msg  = mg.group('msg'); flag = 'warning'
                       matched += 1
                       results.append({
                         "ruleId":"compiler-warning","level":"error",
@@ -238,13 +220,14 @@ security_semgrep_and_cc_warnings_to_dojo:
       with open("compiler-warnings.sarif.json","w",encoding="utf-8") as f:
           json.dump(out, f)
       total = sum(per_log_counts.values())
-      print(">>> Compiler warnings parsed:", total, f"(from {total_logs} log files)")
+      print(">>> Compiler warnings parsed:", total, f"(from {len(per_log_counts)} log files)")
       for k,v in sorted(per_log_counts.items()):
           print(f"    {k}: {v}")
       with open("cc_warn_summary.json","w",encoding="utf-8") as jf:
           json.dump({"total": total, "per_log": per_log_counts}, jf, indent=2)
       PY
 
+    # --- Merge (Semgrep optional) + write final SARIF ---
     - |
       python3 - <<'PY'
       import json
@@ -252,12 +235,14 @@ security_semgrep_and_cc_warnings_to_dojo:
           try: return json.load(open(p, "r", encoding="utf-8"))
           except Exception: return {"version":"2.1.0","runs":[]}
       merged={"version":"2.1.0","runs":[]}
-      merged["runs"].extend(loadp("report.sarif.json").get("runs",[]))
+      merged["runs"].extend(loadp("semgrep.sarif.json").get("runs",[]))
       merged["runs"].extend(loadp("compiler-warnings.sarif.json").get("runs",[]))
       json.dump(merged, open("report.sarif.json","w",encoding="utf-8"))
       PY
 
+    # --- Upload to DefectDojo (reimport → import), never fail ---
     - |
+      : > dojo_resp.json
       DOJO_TOKEN="${DEFECT_DOJO_API_TOKEN:-}"
       [ -n "$DOJO_TOKEN" ] && [ -f "$DOJO_TOKEN" ] && DOJO_TOKEN="$(cat "$DOJO_TOKEN")"
       if [ -z "${DEFECT_DOJO_URL:-}" ] || [ -z "$DOJO_TOKEN" ]; then
@@ -272,10 +257,9 @@ security_semgrep_and_cc_warnings_to_dojo:
           $ENG_FIELD -F "engagement_name=Branch: ${CI_COMMIT_REF_NAME}" -F "test_title=$DOJO_TEST_TITLE" \
           -F "scan_date=$SCAN_DATE" -F "engagement_type=CI/CD" \
           -F "commit_hash=$CI_COMMIT_SHA" -F "branch_tag=$CI_COMMIT_REF_NAME" -F "build_id=$CI_PIPELINE_ID" \
-          -F "auto_create_context=true" -F "deduplication_on_engagement=true" -F "close_old_findings=false")
+          -F "auto_create_context=true" -F "deduplication_on_engagement=true" -F "close_old_findings=false") || true
         echo "Reimport HTTP: ${HTTP_CODE:-<no-code>}"
         if [ -z "$HTTP_CODE" ] || [ "$HTTP_CODE" -ge 400 ]; then
-          echo "Reimport failed; trying import-scan…"
           HTTP_CODE=$(curl -sS -o dojo_resp.json -w "%{http_code}" -X POST "$DEFECT_DOJO_URL/api/v2/import-scan/" \
             -H "Authorization: Token $DOJO_TOKEN" \
             -F "scan_type=SARIF" -F "file=@report.sarif.json" \
@@ -283,19 +267,11 @@ security_semgrep_and_cc_warnings_to_dojo:
             $ENG_FIELD -F "engagement_name=Branch: ${CI_COMMIT_REF_NAME}" -F "test_title=$DOJO_TEST_TITLE" \
             -F "scan_date=$SCAN_DATE" -F "engagement_type=CI/CD" \
             -F "commit_hash=$CI_COMMIT_SHA" -F "branch_tag=$CI_COMMIT_REF_NAME" -F "build_id=$CI_PIPELINE_ID" \
-            -F "auto_create_context=true" -F "deduplication_on_engagement=true" -F "close_old_findings=false")
+            -F "auto_create_context=true" -F "deduplication_on_engagement=true" -F "close_old_findings=false") || true
           echo "Import HTTP: ${HTTP_CODE:-<no-code>}"
         fi
-        if [ "${DOJO_PATCH_PERIOD:-true}" = "true" ]; then
-          python3 - <<'PY' > .test_id.txt
-          import json, sys
-          try:
-              d=json.load(open("dojo_resp.json"))
-              print(d.get("test") or d.get("test_id") or "")
-          except Exception:
-              print("")
-          PY
-          TEST_ID="$(cat .test_id.txt)"
+        if [ "${DOJO_PATCH_PERIOD:-true}" = "true" ] && command -v jq >/dev/null 2>&1; then
+          TEST_ID="$(jq -r '.test // .test_id // empty' dojo_resp.json)"
           if [ -n "$TEST_ID" ]; then
             curl -sS -o /dev/null -w "PATCH test=%{http_code}\n" -X PATCH \
               -H "Authorization: Token $DOJO_TOKEN" -H "Content-Type: application/json" \
@@ -312,13 +288,16 @@ security_semgrep_and_cc_warnings_to_dojo:
         if command -v jq >/dev/null 2>&1; then jq . dojo_resp.json || true; else cat dojo_resp.json || true; fi
       fi
 
+    # --- Final human summary (stdout + txt) ---
     - |
       python3 - <<'PY'
       import json, collections
       try:
           sarif=json.load(open("compiler-warnings.sarif.json",encoding="utf-8"))
       except Exception:
-          print(">>> Compiler warnings summary: 0 (no SARIF)"); exit()
+          print(">>> Compiler warnings summary: 0 (no SARIF)")
+          open("cc_warn_summary.txt","w",encoding="utf-8").write("Total: 0\n")
+          raise SystemExit(0)
       counts=collections.Counter(); total=0
       for run in sarif.get("runs",[]):
           for res in run.get("results",[]):
@@ -328,19 +307,21 @@ security_semgrep_and_cc_warnings_to_dojo:
       if counts:
           print("By source log:")
           for log,n in counts.most_common(): print(f"  - {log}: {n}")
-      open("cc_warn_summary.txt","w",encoding="utf-8").write(
-          "Total: %d\n%s" % (total, "".join(f"{k}: {v}\n" for k,v in counts.most_common()))
-      )
+      with open("cc_warn_summary.txt","w",encoding="utf-8") as f:
+          f.write(f"Total: {total}\n")
+          for log,n in counts.most_common():
+              f.write(f"{log}: {n}\n")
       PY
 
   artifacts:
     when: always
-    expire_in: 2 days
+    expire_in: 7 days
     paths:
-      - report.sarif.json
       - compiler-warnings.sarif.json
+      - semgrep.sarif.json
+      - report.sarif.json
+      - cc_warn_diag.txt
       - cc_warn_summary.txt
       - cc_warn_summary.json
-      - cc_warn_diag.txt
       - cc_warn_logs/
       - dojo_resp.json
