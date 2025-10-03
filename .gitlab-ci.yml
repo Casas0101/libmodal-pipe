@@ -60,7 +60,7 @@ security_semgrep_and_cc_warnings_to_dojo:
 
   variables:
     # ---- CONTROL WHICH BRANCH RUNS ----
-    SCAN_BRANCH: ""   # Set this to the branch to scan (e.g., "dev")
+    SCAN_BRANCH: "dev"   # Set this to the branch to scan (e.g., "dev")
 
     # ---- DEFECTDOJO ----
     DOJO_PRODUCT: "libmodal-pipe"            # override per project as needed
