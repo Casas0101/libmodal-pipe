@@ -111,15 +111,26 @@ security_semgrep_and_runtime_findings_to_dojo:
         CFG_FLAGS=""
         for c in $SEMGREP_CONFIGS; do CFG_FLAGS="$CFG_FLAGS --config $c"; done
         SEMGREP_ENABLE_VERSION_CHECK=0 SEMGREP_SEND_METRICS=0 \
-        semgrep ci \
+        # Run once for JSON (DefectDojo native)
+        semgrep scan \
           $CFG_FLAGS \
           --timeout "$SEMGREP_TIMEOUT" \
           --metrics=off \
           $( [ "$SEMGREP_NO_GIT_IGNORE" = "1" ] && printf -- '--no-git-ignore' ) \
           --json --output semgrep.json \
-          --sarif --sarif-output semgrep.sarif.json \
           --dataflow-traces \
           || true
+
+        # Run again for SARIF (debug/artifact viewing)
+        semgrep scan \
+          $CFG_FLAGS \
+          --timeout "$SEMGREP_TIMEOUT" \
+          --metrics=off \
+          $( [ "$SEMGREP_NO_GIT_IGNORE" = "1" ] && printf -- '--no-git-ignore' ) \
+          --sarif --output semgrep.sarif.json \
+          --dataflow-traces \
+          || true
+
       fi
 
     # --- 2) Collect logs + aux metadata (compile_commands.json) ---
