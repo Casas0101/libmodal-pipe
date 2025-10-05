@@ -34,7 +34,6 @@ security_semgrep_and_runtime_findings_to_dojo:
   rules:
     - if: '$CI_COMMIT_TAG'
       when: never
-    # Run on dev and on MRs targeting dev (adjust if you prefer SCAN_BRANCH)
     - if: '$CI_COMMIT_BRANCH == "dev"'
       when: always
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "dev"'
@@ -42,7 +41,7 @@ security_semgrep_and_runtime_findings_to_dojo:
     - when: never
 
   variables:
-    # ---- Dojo ----
+    # ---- DefectDojo ----
     DOJO_PRODUCT: "libmodal-pipe"
     DOJO_PRODUCT_TYPE: "Core_Libs"
     DOJO_TEST_TITLE: "Semgrep + Compiler & Sanitizer Findings"
@@ -52,10 +51,9 @@ security_semgrep_and_runtime_findings_to_dojo:
     INCLUDE_SEMGREP: "1"
     SEMGREP_TIMEOUT: "900"
     SEMGREP_CONFIGS: "r/all p/secrets p/docker"
-    # set to 1 to ignore .gitignore (can reveal more paths)
     SEMGREP_NO_GIT_IGNORE: "0"
 
-    # ---- Log globs (broadened) ----
+    # ---- Build / log capture ----
     WARN_LOG_GLOBS: |
       artifacts/build-logs/*.log
       artifacts/**/build.log
@@ -69,13 +67,10 @@ security_semgrep_and_runtime_findings_to_dojo:
       **/*.log
       **/*.log.gz
       **/*.err
-    # Extra artifacts that help us enrich results
     AUX_GLOBS: |
       **/compile_commands.json
       **/.ninja_log
       **/CMakeFiles/**/*.log
-
-    # How many lines to show when sampling “warning” lines into the diag file
     WARN_SAMPLE_LINES: "25"
 
   before_script:
@@ -92,7 +87,7 @@ security_semgrep_and_runtime_findings_to_dojo:
         microdnf install -y bash curl jq python3 gzip
       fi
     - |
-      # Default .semgrepignore to avoid vendored/ build dirs; tweak if needed
+      # Default .semgrepignore to avoid vendored / build dirs
       if [ ! -f .semgrepignore ]; then
         printf '%s\n' \
           '**/.git/**' '**/.venv/**' '**/venv/**' '**/node_modules/**' '**/vendor/**' \
@@ -100,30 +95,32 @@ security_semgrep_and_runtime_findings_to_dojo:
       fi
 
   script:
-    # Pre-create outputs so uploads never fail
+    # --- Ensure outputs exist so later steps never fail ---
     - 'echo "{\"version\":\"2.1.0\",\"runs\":[]}" > semgrep.sarif.json'
     - 'echo "{\"version\":\"2.1.0\",\"runs\":[]}" > compiler-warnings.sarif.json'
     - 'echo "{\"version\":\"2.1.0\",\"runs\":[]}" > sanitizers.sarif.json'
     - 'echo "{\"version\":\"2.1.0\",\"runs\":[]}" > report.sarif.json'
     - ': > dojo_resp.json'
-    - '[ -e /src ] || ln -s "$CI_PROJECT_DIR" /src'
-    
-    # 1) Semgrep (captures non-compiler bugs again)
+
+    # --- 1) Semgrep (non-compiler bugs; SARIF) ---
     - |
       if [ "${INCLUDE_SEMGREP:-0}" = "1" ]; then
-        echo ">>> Running Semgrep…"
+        echo ">>> Running Semgrep (ci mode)…"
         CFG_FLAGS=""
         for c in $SEMGREP_CONFIGS; do CFG_FLAGS="$CFG_FLAGS --config $c"; done
-        # Use 'scan' to avoid CI token requirements, still outputs SARIF
-        semgrep scan $CFG_FLAGS \
+        # CI mode works without a /src bind mount. Keep it offline-ish.
+        SEMGREP_ENABLE_VERSION_CHECK=0 SEMGREP_SEND_METRICS=0 \
+        semgrep ci \
+          $CFG_FLAGS \
           --timeout "$SEMGREP_TIMEOUT" \
-          $( [ "$SEMGREP_NO_GIT_IGNORE" = "1" ] && printf -- '--no-git-ignore' ) \
           --metrics=off \
-          --sarif --output semgrep.sarif.json \
+          $( [ "$SEMGREP_NO_GIT_IGNORE" = "1" ] && printf -- '--no-git-ignore' ) \
+          --sarif --sarif-output semgrep.sarif.json \
+          --dataflow-traces \
           || true
       fi
 
-    # 2) Collect logs + helpful aux files (compile_commands.json)
+    # --- 2) Collect logs + aux metadata (compile_commands.json) ---
     - mkdir -p cc_warn_logs aux_meta
     - |
       bash -lc '
@@ -137,24 +134,21 @@ security_semgrep_and_runtime_findings_to_dojo:
           hash="$(printf "%s" "$f" | cksum | cut -d" " -f1)"
           cp -f "$f" "$d/${hash}__${base}" 2>/dev/null || true
         }
-        # primary + fallback logs
         while IFS= read -r G; do
           [[ -z "$G" ]] && continue
           for f in $G; do copy_to_dir "$f" cc_warn_logs; done
         done <<< "$WARN_LOG_GLOBS"
-        # aux files
         while IFS= read -r G; do
           [[ -z "$G" ]] && continue
           for f in $G; do copy_to_dir "$f" aux_meta; done
         done <<< "$AUX_GLOBS"
-
         echo ">>> cc_warn_logs contents:"; ls -l cc_warn_logs || true
         echo ">>> aux_meta contents:"; ls -l aux_meta || true
         COPIED_CT="$(find cc_warn_logs -type f 2>/dev/null | wc -l | tr -d " ")"
         echo ">>> Copied log files: ${COPIED_CT:-0}"
       ' || true
 
-    # 3) Diagnostics preview (sample a few "warning" lines)
+    # --- 3) Quick diag: sample a few “warning” lines from logs ---
     - ': > cc_warn_diag.txt'
     - |
       for f in cc_warn_logs/*; do
@@ -163,7 +157,6 @@ security_semgrep_and_runtime_findings_to_dojo:
         lines=$(wc -l < "$f" 2>/dev/null || echo 0)
         echo "$(basename "$f"): ${bytes} bytes, ${lines} lines" | tee -a cc_warn_diag.txt
         if [[ "${WARN_SAMPLE_LINES:-25}" -gt 0 ]]; then
-          # strip ANSI, show warning samples
           sed -r "s/\x1B\[[0-?]*[ -/]*[@-~]//g" "$f" \
             | grep -inE "(^|[:[:space:]])warning([[:space:]]|:)|^\[warning\]" \
             | head -n "${WARN_SAMPLE_LINES}" \
@@ -171,32 +164,28 @@ security_semgrep_and_runtime_findings_to_dojo:
         fi
       done
 
-    # 4) Parse compiler warnings -> SARIF with "exact message" AND "build command"
+    # --- 4) Parse compiler warnings -> SARIF with exact message, build cmd, AND snippet ---
     - |
       python3 - <<'PY'
       import json, os, re, glob, hashlib, gzip, shlex
       RE_ANSI = re.compile(r'\x1B\[[0-?]*[ -/]*[@-~]')
-      # Warning patterns
       GCC_COL   = re.compile(r'^(?P<file>[^:\s][^:]*):(?P<line>\d+):(?P<col>\d+):\s*warning:\s*(?P<msg>.*?)(?:\s+\[(?P<flag>-W[^\]]+)\])?\s*$', re.IGNORECASE)
       GCC_NOCOL = re.compile(r'^(?P<file>[^:\s][^:]*):(?P<line>\d+):\s*warning:\s*(?P<msg>.*?)(?:\s+\[(?P<flag>-W[^\]]+)\])?\s*$', re.IGNORECASE)
       MSVC      = re.compile(r'^(?P<file>.+?)\((?P<line>\d+)(?:,(?P<col>\d+))?\):\s*warning\s+(?P<code>[A-Z]\d+):\s*(?P<msg>.+)$', re.IGNORECASE)
       GENERIC   = re.compile(r'^(?P<tool>[A-Za-z0-9._/+:-]+):\s*warning:\s*(?P<msg>.+)$', re.IGNORECASE)
       BARE      = re.compile(r'^\s*warning:\s*(?P<msg>.+)$', re.IGNORECASE)
       BRACK     = re.compile(r'^\s*\[\s*warning\s*\]\s*(?P<msg>.+)$', re.IGNORECASE)
-
       COMPILER_INVOC = re.compile(r'^\s*(?:/?\S+/)?(?P<bin>(?:cc|gcc|g\+\+|clang|clang\+\+|cl)(?:\.exe)?)\b.*', re.IGNORECASE)
 
       def deansi(s): return RE_ANSI.sub('', s)
-
       def fid(*parts):
           h = hashlib.sha256()
           for p in parts: h.update(str(p).encode('utf-8','ignore'))
           return h.hexdigest()
-
       def open_text(path):
           return gzip.open(path, "rt", encoding="utf-8", errors="replace") if path.endswith(".gz") else open(path, "r", encoding="utf-8", errors="replace")
 
-      # Load compile_commands.json (best source for “what command ran”)
+      # compile_commands.json -> map file -> full command line
       compile_cmd_by_file = {}
       for cc in glob.glob("aux_meta/*__compile_commands.json"):
           try:
@@ -212,21 +201,37 @@ security_semgrep_and_runtime_findings_to_dojo:
           except Exception:
               pass
 
+      repo_root = os.environ.get("CI_PROJECT_DIR","") or os.getcwd()
+
+      def add_snippet(obj_file, region):
+          """Attach a small code snippet around the warning site."""
+          uri = obj_file
+          # Resolve against repo root if relative
+          abspath = uri if os.path.isabs(uri) else os.path.join(repo_root, uri)
+          try:
+              with open(abspath, "r", encoding="utf-8", errors="replace") as fh:
+                  lines = fh.readlines()
+              s = int(region.get("startLine", 1))
+              e = int(region.get("endLine", s))
+              a = max(1, s-3) - 1
+              b = min(len(lines), e+3)
+              region.setdefault("snippet", {})["text"] = "".join(lines[a:b])
+          except Exception:
+              pass
+
       logs = sorted(glob.glob("cc_warn_logs/*"))
       results=[]; per_log_counts={}
       for log in logs:
           count=0
-          last_comp_cmd=None     # last seen compiler invocation in this log
-          last_comp_files=set()  # files mentioned on that command line
+          last_comp_cmd=None
+          last_comp_files=set()
           try:
               with open_text(log) as fh:
                   for raw in fh:
                       line = deansi(raw.rstrip("\r\n"))
-                      # Track compiler invocations for context
                       m_inv = COMPILER_INVOC.match(line)
                       if m_inv:
                           last_comp_cmd = line.strip()
-                          # naive parse of files mentioned; capture *.c/*.cc/*.cpp/*.cxx
                           last_comp_files = set(re.findall(r'(\S+\.(?:c|cc|cpp|cxx|c\+\+|mm))\b', line, flags=re.IGNORECASE))
                       m=None
                       for rx in (GCC_COL, GCC_NOCOL, MSVC, GENERIC, BARE, BRACK):
@@ -242,12 +247,15 @@ security_semgrep_and_runtime_findings_to_dojo:
                       msg  = (g.get("msg") or g.get("code") or "warning").strip()
                       flag = (g.get("flag") or g.get("code") or "warning").strip()
 
-                      # Prefer compile_commands.json; else fallback to last seen compiler line
+                      # Prefer compile_commands.json; else fallback to last compiler line in the log
                       build_cmd = None
                       if file in compile_cmd_by_file:
                           build_cmd = compile_cmd_by_file[file]
                       elif last_comp_cmd and (not last_comp_files or os.path.basename(file) in {os.path.basename(x) for x in last_comp_files}):
                           build_cmd = last_comp_cmd
+
+                      region = {"startLine": ln, "startColumn": col}
+                      add_snippet(file, region)
 
                       results.append({
                         "ruleId":"compiler-warning",
@@ -262,7 +270,7 @@ security_semgrep_and_runtime_findings_to_dojo:
                         },
                         "locations":[{"physicalLocation":{
                           "artifactLocation":{"uri":file},
-                          "region":{"startLine":ln,"startColumn":col}
+                          "region": region
                         }}]
                       })
                       count+=1
@@ -283,18 +291,14 @@ security_semgrep_and_runtime_findings_to_dojo:
       print(">>> Compiler warnings parsed:", sum(per_log_counts.values()), f"(from {len(per_log_counts)} log files)")
       PY
 
-    # 5) Parse Sanitizer/Runtime errors -> SARIF (ASan/UBSan/TSan/LSan)
+    # --- 5) Parse Sanitizers (ASan/UBSan/TSan/LSan) -> SARIF ---
     - |
       python3 - <<'PY'
-      import json, os, re, glob, gzip, hashlib
+      import json, os, re, glob, gzip
       RE_ANSI = re.compile(r'\x1B\[[0-?]*[ -/]*[@-~]')
       def deansi(s): return RE_ANSI.sub('', s)
       def open_text(p):
           return gzip.open(p,"rt",encoding="utf-8",errors="replace") if p.endswith(".gz") else open(p,"r",encoding="utf-8",errors="replace")
-      def fid(*parts):
-          import hashlib; h=hashlib.sha256()
-          for p in parts: h.update(str(p).encode("utf-8","ignore"))
-          return h.hexdigest()
 
       P_ASAN  = re.compile(r'^==\d+==ERROR: AddressSanitizer: (?P<err>.+)$')
       P_UBSAN = re.compile(r'^runtime error:\s*(?P<err>.+)$')
@@ -305,31 +309,28 @@ security_semgrep_and_runtime_findings_to_dojo:
       for log in sorted(glob.glob("cc_warn_logs/*")):
           try:
               with open_text(log) as fh:
-                  buf = fh.read()
+                  text = deansi(fh.read())
           except Exception:
               continue
-          text = deansi(buf)
+          lines = text.splitlines()
           origin = os.path.basename(log)
 
-          # Capture blocks around sanitizer headers (simple heuristic windows)
           def scan_lines(rx, lines):
               out=[]
               for i,l in enumerate(lines):
                   m=rx.match(l)
                   if m:
-                      window = "\n".join(lines[i:min(i+80,len(lines))])  # stack/context
-                      out.append((m.groupdict().get("err","error"), window))
+                      block = "\n".join(lines[i:min(i+80,len(lines))])
+                      out.append((m.groupdict().get("err","error"), block))
               return out
 
-          lines = text.splitlines()
+          import re as _r
           for (kind, rx) in (("address-sanitizer", P_ASAN),
                              ("undefined-behavior", P_UBSAN),
                              ("thread-sanitizer",   P_TSAN),
                              ("leak-sanitizer",     P_LSAN)):
-              hits = scan_lines(rx, lines)
-              for err, block in hits:
-                  # try to pull first "file:line:col" from the block
-                  m = re.search(r'(^|\n)(?P<f>[^:\s][^:\n]*):(?P<ln>\d+):(?P<col>\d+)?', block)
+              for err, block in scan_lines(rx, lines):
+                  m = _r.search(r'(^|\n)(?P<f>[^:\s][^:\n]*):(?P<ln>\d+):(?P<col>\d+)?', block)
                   f  = (m.group("f") if m else origin)
                   ln = int(m.group("ln") if m and m.group("ln") else 1)
                   col= int(m.group("col") if m and m.group("col") else 1)
@@ -362,7 +363,7 @@ security_semgrep_and_runtime_findings_to_dojo:
       print(f">>> Sanitizer findings: {len(findings)}")
       PY
 
-    # 6) Merge all SARIF (Semgrep + compiler warnings + sanitizers)
+    # --- 6) Merge all SARIF (Semgrep + compiler + sanitizers) ---
     - |
       python3 - <<'PY'
       import json
@@ -375,7 +376,7 @@ security_semgrep_and_runtime_findings_to_dojo:
       json.dump(merged, open("report.sarif.json","w",encoding="utf-8"))
       PY
 
-    # 7) Upload to DefectDojo (reimport, fallback to import) + patch period
+    # --- 7) Upload to DefectDojo (reimport → import fallback), patch period ---
     - |
       DOJO_TOKEN="${DEFECT_DOJO_API_TOKEN:-}"
       if [ -n "$DOJO_TOKEN" ] && [ -f "$DOJO_TOKEN" ]; then DOJO_TOKEN="$(cat "$DOJO_TOKEN")"; fi
@@ -440,7 +441,7 @@ security_semgrep_and_runtime_findings_to_dojo:
         fi
       fi
 
-    # 8) Tiny human-readable summaries (optional)
+    # --- 8) Tiny summary ---
     - |
       python3 - <<'PY'
       import json, collections
