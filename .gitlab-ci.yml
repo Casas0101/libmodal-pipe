@@ -106,7 +106,8 @@ security_semgrep_and_runtime_findings_to_dojo:
     - 'echo "{\"version\":\"2.1.0\",\"runs\":[]}" > sanitizers.sarif.json'
     - 'echo "{\"version\":\"2.1.0\",\"runs\":[]}" > report.sarif.json'
     - ': > dojo_resp.json'
-
+    - '[ -e /src ] || ln -s "$CI_PROJECT_DIR" /src'
+    
     # 1) Semgrep (captures non-compiler bugs again)
     - |
       if [ "${INCLUDE_SEMGREP:-0}" = "1" ]; then
