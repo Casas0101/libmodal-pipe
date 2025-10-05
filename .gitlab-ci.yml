@@ -15,31 +15,11 @@ include:
   - project: 'voxl-public/voxl-sdk/ci-tools'
     file: '/pipeline-configs/cross-v4-qcs6490.yml'
 
-security_cc_warnings_to_dojo:
+security_semgrep_and_runtime_findings_to_dojo:
   image: "semgrep/semgrep:1.135.0"
   stage: ".post"
   allow_failure: false
-  variables:
-    DOJO_PRODUCT: "libmodal-pipe"
-    DOJO_PRODUCT_TYPE: "Core_Libs"
-    DOJO_TEST_TITLE: "Compiler Warnings (Critical)"
-    DOJO_PATCH_PERIOD: "true"
-    INCLUDE_SEMGREP: "1"              # <- enable Semgrep so report isn't empty
-    SEMGREP_TIMEOUT: "600"
-    SEMGREP_CONFIGS: "r/all p/secrets p/docker"
-    WARN_LOG_GLOBS: |
-      artifacts/build-logs/*.log
-      artifacts/**/build.log
-      artifacts/**/make-*.log
-      artifacts/**/compile-*.log
-      artifacts/**/*.gcc-warnings.log
-      artifacts/**/*.clang-warnings.log
-      artifacts/**/*.log.gz
-    # broaden the net so we don't miss logs in other dirs
-    WARN_FALLBACK_GLOBS: |
-      **/*.log
-      **/*.log.gz
-    WARN_SAMPLE_LINES: "25"
+
   needs:
     - job: build_cross_v4_qrb5165-2_dev
       artifacts: true
@@ -50,12 +30,54 @@ security_cc_warnings_to_dojo:
     - job: build_cross_v4_qcs6490_dev
       artifacts: true
       optional: true
+
   rules:
     - if: '$CI_COMMIT_TAG'
       when: never
+    # Run on dev and on MRs targeting dev (adjust if you prefer SCAN_BRANCH)
     - if: '$CI_COMMIT_BRANCH == "dev"'
       when: always
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "dev"'
+      when: always
     - when: never
+
+  variables:
+    # ---- Dojo ----
+    DOJO_PRODUCT: "libmodal-pipe"
+    DOJO_PRODUCT_TYPE: "Core_Libs"
+    DOJO_TEST_TITLE: "Semgrep + Compiler & Sanitizer Findings"
+    DOJO_PATCH_PERIOD: "true"
+
+    # ---- Semgrep ----
+    INCLUDE_SEMGREP: "1"
+    SEMGREP_TIMEOUT: "900"
+    SEMGREP_CONFIGS: "r/all p/secrets p/docker"
+    # set to 1 to ignore .gitignore (can reveal more paths)
+    SEMGREP_NO_GIT_IGNORE: "0"
+
+    # ---- Log globs (broadened) ----
+    WARN_LOG_GLOBS: |
+      artifacts/build-logs/*.log
+      artifacts/**/build.log
+      artifacts/**/make-*.log
+      artifacts/**/compile-*.log
+      artifacts/**/*.gcc-warnings.log
+      artifacts/**/*.clang-warnings.log
+      artifacts/**/*.log.gz
+      artifacts/**/*.err
+      **/build.log
+      **/*.log
+      **/*.log.gz
+      **/*.err
+    # Extra artifacts that help us enrich results
+    AUX_GLOBS: |
+      **/compile_commands.json
+      **/.ninja_log
+      **/CMakeFiles/**/*.log
+
+    # How many lines to show when sampling “warning” lines into the diag file
+    WARN_SAMPLE_LINES: "25"
+
   before_script:
     - export PATH="$HOME/.local/bin:$PATH"
     - |
@@ -70,65 +92,68 @@ security_cc_warnings_to_dojo:
         microdnf install -y bash curl jq python3 gzip
       fi
     - |
+      # Default .semgrepignore to avoid vendored/ build dirs; tweak if needed
       if [ ! -f .semgrepignore ]; then
         printf '%s\n' \
           '**/.git/**' '**/.venv/**' '**/venv/**' '**/node_modules/**' '**/vendor/**' \
           '**/build/**' '**/dist/**' '**/third_party/**' > .semgrepignore
       fi
+
   script:
-    # pre-create artifacts so uploads never fail
+    # Pre-create outputs so uploads never fail
     - 'echo "{\"version\":\"2.1.0\",\"runs\":[]}" > semgrep.sarif.json'
     - 'echo "{\"version\":\"2.1.0\",\"runs\":[]}" > compiler-warnings.sarif.json'
+    - 'echo "{\"version\":\"2.1.0\",\"runs\":[]}" > sanitizers.sarif.json'
     - 'echo "{\"version\":\"2.1.0\",\"runs\":[]}" > report.sarif.json'
     - ': > dojo_resp.json'
 
-    # Semgrep (now enabled)
+    # 1) Semgrep (captures non-compiler bugs again)
     - |
       if [ "${INCLUDE_SEMGREP:-0}" = "1" ]; then
         echo ">>> Running Semgrep…"
-        semgrep scan $(printf -- '--config %s ' $SEMGREP_CONFIGS) \
-          --timeout "$SEMGREP_TIMEOUT" --metrics=off \
-          --sarif --output semgrep.sarif.json || true
+        CFG_FLAGS=""
+        for c in $SEMGREP_CONFIGS; do CFG_FLAGS="$CFG_FLAGS --config $c"; done
+        # Use 'scan' to avoid CI token requirements, still outputs SARIF
+        semgrep scan $CFG_FLAGS \
+          --timeout "$SEMGREP_TIMEOUT" \
+          $( [ "$SEMGREP_NO_GIT_IGNORE" = "1" ] && printf -- '--no-git-ignore' ) \
+          --metrics=off \
+          --sarif --output semgrep.sarif.json \
+          || true
       fi
 
-    # collect logs
-    - mkdir -p cc_warn_logs
+    # 2) Collect logs + helpful aux files (compile_commands.json)
+    - mkdir -p cc_warn_logs aux_meta
     - |
-      echo ">>> Globs (primary):"; printf '%s\n' "$WARN_LOG_GLOBS"
-      echo ">>> Globs (fallback):"; printf '%s\n' "$WARN_FALLBACK_GLOBS"
       bash -lc '
         set +e
         shopt -s globstar nullglob dotglob
-        copy_one() {
-          local f="$1"
+        copy_to_dir() {
+          local f="$1" d="$2"
           [[ -f "$f" ]] || return 0
-          case "$f" in
-            */cc_warn_logs/*) return 0 ;;  # skip our own dir
-          esac
           local base hash
           base="$(basename "$f")"
           hash="$(printf "%s" "$f" | cksum | cut -d" " -f1)"
-          cp -f "$f" "cc_warn_logs/${hash}__${base}" 2>/dev/null || true
+          cp -f "$f" "$d/${hash}__${base}" 2>/dev/null || true
         }
+        # primary + fallback logs
         while IFS= read -r G; do
           [[ -z "$G" ]] && continue
-          for f in $G; do copy_one "$f"; done
+          for f in $G; do copy_to_dir "$f" cc_warn_logs; done
         done <<< "$WARN_LOG_GLOBS"
+        # aux files
         while IFS= read -r G; do
           [[ -z "$G" ]] && continue
-          for f in $G; do
-            base="$(basename "$f")"
-            hash="$(printf "%s" "$f" | cksum | cut -d" " -f1)"
-            dest="cc_warn_logs/${hash}__${base}"
-            [[ -e "$dest" ]] || copy_one "$f"
-          done
-        done <<< "$WARN_FALLBACK_GLOBS"
+          for f in $G; do copy_to_dir "$f" aux_meta; done
+        done <<< "$AUX_GLOBS"
+
         echo ">>> cc_warn_logs contents:"; ls -l cc_warn_logs || true
+        echo ">>> aux_meta contents:"; ls -l aux_meta || true
         COPIED_CT="$(find cc_warn_logs -type f 2>/dev/null | wc -l | tr -d " ")"
         echo ">>> Copied log files: ${COPIED_CT:-0}"
       ' || true
 
-    # always create diag; then sample a few "warning" lines
+    # 3) Diagnostics preview (sample a few "warning" lines)
     - ': > cc_warn_diag.txt'
     - |
       for f in cc_warn_logs/*; do
@@ -137,6 +162,7 @@ security_cc_warnings_to_dojo:
         lines=$(wc -l < "$f" 2>/dev/null || echo 0)
         echo "$(basename "$f"): ${bytes} bytes, ${lines} lines" | tee -a cc_warn_diag.txt
         if [[ "${WARN_SAMPLE_LINES:-25}" -gt 0 ]]; then
+          # strip ANSI, show warning samples
           sed -r "s/\x1B\[[0-?]*[ -/]*[@-~]//g" "$f" \
             | grep -inE "(^|[:[:space:]])warning([[:space:]]|:)|^\[warning\]" \
             | head -n "${WARN_SAMPLE_LINES}" \
@@ -144,170 +170,305 @@ security_cc_warnings_to_dojo:
         fi
       done
 
-    # parse warnings → SARIF (expanded patterns to catch 'WARNING:' and '[WARNING]' too)
+    # 4) Parse compiler warnings -> SARIF with "exact message" AND "build command"
     - |
       python3 - <<'PY'
-      import json, os, re, glob, hashlib, gzip
-      logs = sorted(glob.glob("cc_warn_logs/*"))
-      out  = {"version":"2.1.0","runs":[]}
-      driver = {
-        "name":"Compiler Diagnostics",
-        "informationUri":"https://gcc.gnu.org/onlinedocs/",
-        "rules":[{
-          "id":"compiler-warning","name":"Compiler warning",
-          "shortDescription":{"text":"Compiler (or build) emitted a warning"},
-          "defaultConfiguration":{"level":"error"},
-          "properties":{"problem.severity":"critical","security-severity":"9.0"}
-        }]
-      }
-      ansi = re.compile(r'\x1B\[[0-?]*[ -/]*[@-~]')
-      gcc_col   = re.compile(r'^(?P<file>[^:\s][^:]*):(?P<line>\d+):(?P<col>\d+):\s*warning:\s*(?P<msg>.*?)(?:\s+\[(?P<flag>-W[^\]]+)\])?\s*$', re.IGNORECASE)
-      gcc_nocol = re.compile(r'^(?P<file>[^:\s][^:]*):(?P<line>\d+):\s*warning:\s*(?P<msg>.*?)(?:\s+\[(?P<flag>-W[^\]]+)\])?\s*$', re.IGNORECASE)
-      msvc      = re.compile(r'^(?P<file>.+?)\((?P<line>\d+)(?:,(?P<col>\d+))?\):\s*warning\s+(?P<code>[A-Z]\d+):\s*(?P<msg>.+)$', re.IGNORECASE)
-      generic   = re.compile(r'^(?P<tool>[A-Za-z0-9._/+:-]+):\s*warning:\s*(?P<msg>.+)$', re.IGNORECASE)
-      bare_warn = re.compile(r'^\s*warning:\s*(?P<msg>.+)$', re.IGNORECASE)          # e.g., "WARNING: apt …"
-      bracketed = re.compile(r'^\s*\[\s*warning\s*\]\s*(?P<msg>.+)$', re.IGNORECASE) # e.g., "[WARNING] license …"
+      import json, os, re, glob, hashlib, gzip, shlex
+      RE_ANSI = re.compile(r'\x1B\[[0-?]*[ -/]*[@-~]')
+      # Warning patterns
+      GCC_COL   = re.compile(r'^(?P<file>[^:\s][^:]*):(?P<line>\d+):(?P<col>\d+):\s*warning:\s*(?P<msg>.*?)(?:\s+\[(?P<flag>-W[^\]]+)\])?\s*$', re.IGNORECASE)
+      GCC_NOCOL = re.compile(r'^(?P<file>[^:\s][^:]*):(?P<line>\d+):\s*warning:\s*(?P<msg>.*?)(?:\s+\[(?P<flag>-W[^\]]+)\])?\s*$', re.IGNORECASE)
+      MSVC      = re.compile(r'^(?P<file>.+?)\((?P<line>\d+)(?:,(?P<col>\d+))?\):\s*warning\s+(?P<code>[A-Z]\d+):\s*(?P<msg>.+)$', re.IGNORECASE)
+      GENERIC   = re.compile(r'^(?P<tool>[A-Za-z0-9._/+:-]+):\s*warning:\s*(?P<msg>.+)$', re.IGNORECASE)
+      BARE      = re.compile(r'^\s*warning:\s*(?P<msg>.+)$', re.IGNORECASE)
+      BRACK     = re.compile(r'^\s*\[\s*warning\s*\]\s*(?P<msg>.+)$', re.IGNORECASE)
 
-      pats = [gcc_col, gcc_nocol, msvc, generic, bare_warn, bracketed]
+      COMPILER_INVOC = re.compile(r'^\s*(?:/?\S+/)?(?P<bin>(?:cc|gcc|g\+\+|clang|clang\+\+|cl)(?:\.exe)?)\b.*', re.IGNORECASE)
+
+      def deansi(s): return RE_ANSI.sub('', s)
 
       def fid(*parts):
           h = hashlib.sha256()
-          for p in parts: h.update(str(p).encode("utf-8","ignore"))
+          for p in parts: h.update(str(p).encode('utf-8','ignore'))
           return h.hexdigest()
 
       def open_text(path):
           return gzip.open(path, "rt", encoding="utf-8", errors="replace") if path.endswith(".gz") else open(path, "r", encoding="utf-8", errors="replace")
 
-      results, per_log_counts = [], {}
+      # Load compile_commands.json (best source for “what command ran”)
+      compile_cmd_by_file = {}
+      for cc in glob.glob("aux_meta/*__compile_commands.json"):
+          try:
+              with open(cc, "r", encoding="utf-8") as f:
+                  arr = json.load(f)
+              for item in arr:
+                  file = item.get("file") or ""
+                  cmd  = item.get("command") or item.get("arguments")
+                  if isinstance(cmd, list):
+                      cmd = " ".join(shlex.quote(x) for x in cmd)
+                  if file and cmd:
+                      compile_cmd_by_file[os.path.normpath(file)] = cmd
+          except Exception:
+              pass
+
+      logs = sorted(glob.glob("cc_warn_logs/*"))
+      results=[]; per_log_counts={}
       for log in logs:
-          if not os.path.isfile(log): continue
-          matched = 0
-          origin = os.path.basename(log)
+          count=0
+          last_comp_cmd=None     # last seen compiler invocation in this log
+          last_comp_files=set()  # files mentioned on that command line
           try:
               with open_text(log) as fh:
                   for raw in fh:
-                      line = ansi.sub("", raw.rstrip("\r\n"))
-                      m = None
-                      for rx in pats:
+                      line = deansi(raw.rstrip("\r\n"))
+                      # Track compiler invocations for context
+                      m_inv = COMPILER_INVOC.match(line)
+                      if m_inv:
+                          last_comp_cmd = line.strip()
+                          # naive parse of files mentioned; capture *.c/*.cc/*.cpp/*.cxx
+                          last_comp_files = set(re.findall(r'(\S+\.(?:c|cc|cpp|cxx|c\+\+|mm))\b', line, flags=re.IGNORECASE))
+                      m=None
+                      for rx in (GCC_COL, GCC_NOCOL, MSVC, GENERIC, BARE, BRACK):
                           m = rx.match(line)
                           if m: break
-                      if not m:
-                          continue
+                      if not m: continue
 
                       g = m.groupdict()
-                      file = g.get("file") or origin
+                      origin = os.path.basename(log)
+                      file = os.path.normpath(g.get("file") or origin)
                       ln   = int(g.get("line") or 1)
                       col  = int(g.get("col")  or 1)
-                      msg  = g.get("msg") or g.get("code") or "warning"
-                      flag = g.get("flag") or g.get("code") or "warning"
+                      msg  = (g.get("msg") or g.get("code") or "warning").strip()
+                      flag = (g.get("flag") or g.get("code") or "warning").strip()
 
-                      matched += 1
+                      # Prefer compile_commands.json; else fallback to last seen compiler line
+                      build_cmd = None
+                      if file in compile_cmd_by_file:
+                          build_cmd = compile_cmd_by_file[file]
+                      elif last_comp_cmd and (not last_comp_files or os.path.basename(file) in {os.path.basename(x) for x in last_comp_files}):
+                          build_cmd = last_comp_cmd
+
                       results.append({
-                        "ruleId":"compiler-warning","level":"error",
+                        "ruleId":"compiler-warning",
+                        "level":"error",
                         "message":{"text":f"{msg} ({flag})"},
                         "properties":{
                           "fingerprint":fid(file,ln,col,msg,flag,origin),
-                          "problem.severity":"critical","security-severity":"9.0",
-                          "originLog": origin
+                          "originLog": origin,
+                          "buildCommand": build_cmd or "",
+                          "problem.severity":"critical",
+                          "security-severity":"9.0"
                         },
                         "locations":[{"physicalLocation":{
                           "artifactLocation":{"uri":file},
                           "region":{"startLine":ln,"startColumn":col}
                         }}]
                       })
+                      count+=1
           except Exception:
               pass
-          per_log_counts[origin] = matched
+          per_log_counts[os.path.basename(log)] = count
 
-      out["runs"].append({"tool":{"driver":driver},"results":results})
-      with open("compiler-warnings.sarif.json","w",encoding="utf-8") as f:
-          json.dump(out, f)
-      total = sum(per_log_counts.values())
-      print(">>> Compiler warnings parsed:", total, f"(from {len(per_log_counts)} log files)")
-      for k,v in sorted(per_log_counts.items()):
-          print(f"    {k}: {v}")
-      with open("cc_warn_summary.json","w",encoding="utf-8") as jf:
-          json.dump({"total": total, "per_log": per_log_counts}, jf, indent=2)
+      out={"version":"2.1.0","runs":[{"tool":{"driver":{
+        "name":"Compiler Diagnostics",
+        "informationUri":"https://gcc.gnu.org/onlinedocs/",
+        "rules":[{"id":"compiler-warning","name":"Compiler warning",
+          "shortDescription":{"text":"Compiler (or build) emitted a warning"},
+          "defaultConfiguration":{"level":"error"},
+          "properties":{"problem.severity":"critical","security-severity":"9.0"}
+        }]
+      }},"results":results}]}
+      json.dump(out, open("compiler-warnings.sarif.json","w",encoding="utf-8"))
+      print(">>> Compiler warnings parsed:", sum(per_log_counts.values()), f"(from {len(per_log_counts)} log files)")
       PY
 
-    # merge SARIF
+    # 5) Parse Sanitizer/Runtime errors -> SARIF (ASan/UBSan/TSan/LSan)
+    - |
+      python3 - <<'PY'
+      import json, os, re, glob, gzip, hashlib
+      RE_ANSI = re.compile(r'\x1B\[[0-?]*[ -/]*[@-~]')
+      def deansi(s): return RE_ANSI.sub('', s)
+      def open_text(p):
+          return gzip.open(p,"rt",encoding="utf-8",errors="replace") if p.endswith(".gz") else open(p,"r",encoding="utf-8",errors="replace")
+      def fid(*parts):
+          import hashlib; h=hashlib.sha256()
+          for p in parts: h.update(str(p).encode("utf-8","ignore"))
+          return h.hexdigest()
+
+      P_ASAN  = re.compile(r'^==\d+==ERROR: AddressSanitizer: (?P<err>.+)$')
+      P_UBSAN = re.compile(r'^runtime error:\s*(?P<err>.+)$')
+      P_TSAN  = re.compile(r'^==================\nWARNING: ThreadSanitizer: (?P<err>.+)$', re.MULTILINE)
+      P_LSAN  = re.compile(r'^==\d+==ERROR: LeakSanitizer: (?P<err>.+)$')
+
+      findings=[]
+      for log in sorted(glob.glob("cc_warn_logs/*")):
+          try:
+              with open_text(log) as fh:
+                  buf = fh.read()
+          except Exception:
+              continue
+          text = deansi(buf)
+          origin = os.path.basename(log)
+
+          # Capture blocks around sanitizer headers (simple heuristic windows)
+          def scan_lines(rx, lines):
+              out=[]
+              for i,l in enumerate(lines):
+                  m=rx.match(l)
+                  if m:
+                      window = "\n".join(lines[i:min(i+80,len(lines))])  # stack/context
+                      out.append((m.groupdict().get("err","error"), window))
+              return out
+
+          lines = text.splitlines()
+          for (kind, rx) in (("address-sanitizer", P_ASAN),
+                             ("undefined-behavior", P_UBSAN),
+                             ("thread-sanitizer",   P_TSAN),
+                             ("leak-sanitizer",     P_LSAN)):
+              hits = scan_lines(rx, lines)
+              for err, block in hits:
+                  # try to pull first "file:line:col" from the block
+                  m = re.search(r'(^|\n)(?P<f>[^:\s][^:\n]*):(?P<ln>\d+):(?P<col>\d+)?', block)
+                  f  = (m.group("f") if m else origin)
+                  ln = int(m.group("ln") if m and m.group("ln") else 1)
+                  col= int(m.group("col") if m and m.group("col") else 1)
+                  findings.append({
+                    "ruleId": f"sanitizer-{kind}",
+                    "level": "error",
+                    "message": {"text": err.strip()},
+                    "properties":{
+                      "originLog": origin,
+                      "evidence": block[:4000],
+                      "problem.severity":"critical",
+                      "security-severity":"9.5"
+                    },
+                    "locations":[{"physicalLocation":{
+                      "artifactLocation":{"uri": f},
+                      "region":{"startLine": ln, "startColumn": col}
+                    }}]
+                  })
+
+      sarif = {"version":"2.1.0","runs":[{"tool":{"driver":{
+        "name":"C/C++ Sanitizers",
+        "informationUri":"https://clang.llvm.org/docs/AddressSanitizer.html",
+        "rules":[
+          {"id":"sanitizer-address-sanitizer","name":"AddressSanitizer"},
+          {"id":"sanitizer-undefined-behavior","name":"UndefinedBehaviorSanitizer"},
+          {"id":"sanitizer-thread-sanitizer","name":"ThreadSanitizer"},
+          {"id":"sanitizer-leak-sanitizer","name":"LeakSanitizer"}
+        ]}},"results":findings}]}
+      json.dump(sarif, open("sanitizers.sarif.json","w",encoding="utf-8"))
+      print(f">>> Sanitizer findings: {len(findings)}")
+      PY
+
+    # 6) Merge all SARIF (Semgrep + compiler warnings + sanitizers)
     - |
       python3 - <<'PY'
       import json
       def loadp(p):
-        try: return json.load(open(p, "r", encoding="utf-8"))
+        try: return json.load(open(p,"r",encoding="utf-8"))
         except Exception: return {"version":"2.1.0","runs":[]}
       merged={"version":"2.1.0","runs":[]}
-      merged["runs"].extend(loadp("semgrep.sarif.json").get("runs",[]))
-      merged["runs"].extend(loadp("compiler-warnings.sarif.json").get("runs",[]))
+      for part in ("semgrep.sarif.json","compiler-warnings.sarif.json","sanitizers.sarif.json"):
+        merged["runs"].extend(loadp(part).get("runs",[]))
       json.dump(merged, open("report.sarif.json","w",encoding="utf-8"))
       PY
 
-    # upload to DefectDojo (unchanged)
+    # 7) Upload to DefectDojo (reimport, fallback to import) + patch period
     - |
       DOJO_TOKEN="${DEFECT_DOJO_API_TOKEN:-}"
-      if [ -n "$DOJO_TOKEN" ] && [ -f "$DOJO_TOKEN" ]; then
-        DOJO_TOKEN="$(cat "$DOJO_TOKEN")"
-      fi
+      if [ -n "$DOJO_TOKEN" ] && [ -f "$DOJO_TOKEN" ]; then DOJO_TOKEN="$(cat "$DOJO_TOKEN")"; fi
       if [ -z "${DEFECT_DOJO_URL:-}" ] || [ -z "$DOJO_TOKEN" ]; then
         echo "[INFO] DEFECT_DOJO_URL or DEFECT_DOJO_API_TOKEN not set; skipping upload."
       else
         SCAN_DATE="$(date -u +%F)"
         ENG_FIELD=""
-        if [ -n "${DOJO_ENGAGEMENT_ID:-}" ]; then
-          ENG_FIELD="-F engagement=${DOJO_ENGAGEMENT_ID}"
-        fi
-        HTTP_CODE=$(curl -sS -o dojo_resp.json -w "%{http_code}" -X POST "$DEFECT_DOJO_URL/api/v2/reimport-scan/" -H "Authorization: Token $DOJO_TOKEN" -F "scan_type=SARIF" -F "file=@report.sarif.json" -F "product_name=$DOJO_PRODUCT" -F "product_type_name=$DOJO_PRODUCT_TYPE" $ENG_FIELD -F "engagement_name=Branch: ${CI_COMMIT_REF_NAME}" -F "test_title=$DOJO_TEST_TITLE" -F "scan_date=$SCAN_DATE" -F "engagement_type=CI/CD" -F "commit_hash=$CI_COMMIT_SHA" -F "branch_tag=$CI_COMMIT_REF_NAME" -F "build_id=$CI_PIPELINE_ID" -F "auto_create_context=true" -F "deduplication_on_engagement=true" -F "close_old_findings=false") || true
+        if [ -n "${DOJO_ENGAGEMENT_ID:-}" ]; then ENG_FIELD="-F engagement=${DOJO_ENGAGEMENT_ID}"; fi
+        HTTP_CODE=$(curl -sS -o dojo_resp.json -w "%{http_code}" -X POST "$DEFECT_DOJO_URL/api/v2/reimport-scan/" \
+          -H "Authorization: Token $DOJO_TOKEN" \
+          -F "scan_type=SARIF" \
+          -F "file=@report.sarif.json" \
+          -F "product_name=$DOJO_PRODUCT" \
+          -F "product_type_name=$DOJO_PRODUCT_TYPE" \
+          $ENG_FIELD \
+          -F "engagement_name=Branch: ${CI_COMMIT_REF_NAME}" \
+          -F "test_title=$DOJO_TEST_TITLE" \
+          -F "scan_date=$SCAN_DATE" \
+          -F "engagement_type=CI/CD" \
+          -F "commit_hash=$CI_COMMIT_SHA" \
+          -F "branch_tag=$CI_COMMIT_REF_NAME" \
+          -F "build_id=$CI_PIPELINE_ID" \
+          -F "auto_create_context=true" \
+          -F "deduplication_on_engagement=true" \
+          -F "close_old_findings=false") || true
         echo "Reimport HTTP: ${HTTP_CODE:-<no-code>}"
         if [ -z "$HTTP_CODE" ] || [ "$HTTP_CODE" -ge 400 ]; then
-          HTTP_CODE=$(curl -sS -o dojo_resp.json -w "%{http_code}" -X POST "$DEFECT_DOJO_URL/api/v2/import-scan/" -H "Authorization: Token $DOJO_TOKEN" -F "scan_type=SARIF" -F "file=@report.sarif.json" -F "product_name=$DOJO_PRODUCT" -F "product_type_name=$DOJO_PRODUCT_TYPE" $ENG_FIELD -F "engagement_name=Branch: ${CI_COMMIT_REF_NAME}" -F "test_title=$DOJO_TEST_TITLE" -F "scan_date=$SCAN_DATE" -F "engagement_type=CI/CD" -F "commit_hash=$CI_COMMIT_SHA" -F "branch_tag=$CI_COMMIT_REF_NAME" -F "build_id=$CI_PIPELINE_ID" -F "auto_create_context=true" -F "deduplication_on_engagement=true" -F "close_old_findings=false") || true
+          HTTP_CODE=$(curl -sS -o dojo_resp.json -w "%{http_code}" -X POST "$DEFECT_DOJO_URL/api/v2/import-scan/" \
+            -H "Authorization: Token $DOJO_TOKEN" \
+            -F "scan_type=SARIF" \
+            -F "file=@report.sarif.json" \
+            -F "product_name=$DOJO_PRODUCT" \
+            -F "product_type_name=$DOJO_PRODUCT_TYPE" \
+            $ENG_FIELD \
+            -F "engagement_name=Branch: ${CI_COMMIT_REF_NAME}" \
+            -F "test_title=$DOJO_TEST_TITLE" \
+            -F "scan_date=$SCAN_DATE" \
+            -F "engagement_type=CI/CD" \
+            -F "commit_hash=$CI_COMMIT_SHA" \
+            -F "branch_tag=$CI_COMMIT_REF_NAME" \
+            -F "build_id=$CI_PIPELINE_ID" \
+            -F "auto_create_context=true" \
+            -F "deduplication_on_engagement=true" \
+            -F "close_old_findings=false") || true
           echo "Import HTTP: ${HTTP_CODE:-<no-code>}"
         fi
         if [ "${DOJO_PATCH_PERIOD:-true}" = "true" ] && command -v jq >/dev/null 2>&1; then
           TEST_ID="$(jq -r '.test // .test_id // empty' dojo_resp.json)"
           if [ -n "$TEST_ID" ]; then
-            curl -sS -o /dev/null -w "PATCH test=%{http_code}\n" -X PATCH -H "Authorization: Token $DOJO_TOKEN" -H "Content-Type: application/json" --data "{\"target_end\":\"$SCAN_DATE\"}" "$DEFECT_DOJO_URL/api/v2/tests/$TEST_ID/" || true
+            curl -sS -o /dev/null -w "PATCH test=%{http_code}\n" -X PATCH \
+              -H "Authorization: Token $DOJO_TOKEN" -H "Content-Type: application/json" \
+              --data "{\"target_end\":\"$SCAN_DATE\"}" \
+              "$DEFECT_DOJO_URL/api/v2/tests/$TEST_ID/" || true
           fi
           if [ -n "${DOJO_ENGAGEMENT_ID:-}" ]; then
-            curl -sS -o /dev/null -w "PATCH engagement=%{http_code}\n" -X PATCH -H "Authorization: Token $DOJO_TOKEN" -H "Content-Type: application/json" --data "{\"target_end\":\"$SCAN_DATE\"}" "$DEFECT_DOJO_URL/api/v2/engagements/${DOJO_ENGAGEMENT_ID}/" || true
+            curl -sS -o /dev/null -w "PATCH engagement=%{http_code}\n" -X PATCH \
+              -H "Authorization: Token $DOJO_TOKEN" -H "Content-Type: application/json" \
+              --data "{\"target_end\":\"$SCAN_DATE\"}" \
+              "$DEFECT_DOJO_URL/api/v2/engagements/${DOJO_ENGAGEMENT_ID}/" || true
           fi
         fi
       fi
 
-    # human-readable summary (unchanged)
+    # 8) Tiny human-readable summaries (optional)
     - |
       python3 - <<'PY'
       import json, collections
-      try:
-        sarif=json.load(open("compiler-warnings.sarif.json",encoding="utf-8"))
-      except Exception:
-        print(">>> Compiler warnings summary: 0 (no SARIF)")
-        open("cc_warn_summary.txt","w",encoding="utf-8").write("Total: 0\n")
-        raise SystemExit(0)
-      from collections import Counter
-      counts=Counter(); total=0
-      for run in sarif.get("runs",[]):
-        for res in run.get("results",[]):
-          props=res.get("properties") or {}
-          counts[props.get("originLog") or "<unknown>"]+=1; total+=1
-      print(">>> Compiler warnings summary"); print(f"Total: {total}")
-      if counts:
-        print("By source log:")
-        for log,n in counts.most_common(): print(f"  - {log}: {n}")
-      with open("cc_warn_summary.txt","w",encoding="utf-8") as f:
-        f.write(f"Total: {total}\n")
-        for log,n in counts.most_common():
-          f.write(f"{log}: {n}\n")
+      def count_sarif(path):
+        try:
+          d=json.load(open(path,encoding="utf-8"))
+        except Exception:
+          return 0,{}
+        by_rule=collections.Counter()
+        n=0
+        for run in d.get("runs",[]):
+          for r in run.get("results",[]):
+            by_rule[r.get("ruleId","")] += 1
+            n+=1
+        return n, dict(by_rule)
+      total, by_rule = count_sarif("report.sarif.json")
+      print(">>> SARIF totals:", total)
+      print("By ruleId:", by_rule)
       PY
+
   artifacts:
     when: always
     expire_in: "2 days"
     paths:
-      - compiler-warnings.sarif.json
       - semgrep.sarif.json
+      - compiler-warnings.sarif.json
+      - sanitizers.sarif.json
       - report.sarif.json
       - cc_warn_diag.txt
-      - cc_warn_summary.txt
-      - cc_warn_summary.json
       - cc_warn_logs/
+      - aux_meta/
       - dojo_resp.json
