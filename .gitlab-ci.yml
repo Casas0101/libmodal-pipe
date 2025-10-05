@@ -111,29 +111,29 @@ security_semgrep_and_runtime_findings_to_dojo:
         CFG_FLAGS=""
         for c in $SEMGREP_CONFIGS; do CFG_FLAGS="$CFG_FLAGS --config $c"; done
         export SEMGREP_ENABLE_VERSION_CHECK=0 SEMGREP_SEND_METRICS=0
-        # Prevent the '/src' volume enforcement in docker image
+        # Avoid '/src' requirement inside docker image
         export SEMGREP_IN_DOCKER=0
 
-        # Run once for JSON (DefectDojo native)
+        # JSON (for DefectDojo)
         semgrep scan \
           $CFG_FLAGS \
           --timeout "$SEMGREP_TIMEOUT" \
           --metrics=off \
           $( [ "$SEMGREP_NO_GIT_IGNORE" = "1" ] && printf -- '--no-git-ignore' ) \
-          --target "$CI_PROJECT_DIR" \
           --json --output semgrep.json \
           --dataflow-traces \
+          . \
           || true
 
-        # Run again for SARIF (debug/artifact viewing)
+        # SARIF (for artifacts/debug)
         semgrep scan \
           $CFG_FLAGS \
           --timeout "$SEMGREP_TIMEOUT" \
           --metrics=off \
           $( [ "$SEMGREP_NO_GIT_IGNORE" = "1" ] && printf -- '--no-git-ignore' ) \
-          --target "$CI_PROJECT_DIR" \
           --sarif --output semgrep.sarif.json \
           --dataflow-traces \
+          . \
           || true
       fi
 
