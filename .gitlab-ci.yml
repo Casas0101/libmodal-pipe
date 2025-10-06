@@ -189,7 +189,7 @@ security_semgrep_and_runtime_findings_to_dojo:
       RE_ANSI = re.compile(r'\x1B\[[0-?]*[ -/]*[@-~]')
       def deansi(s): return RE_ANSI.sub('', s)
 
-      # Common warning line patterns
+      # Warning patterns
       GCC_COL   = re.compile(r'^(?P<file>[^:\s][^:]*):(?P<line>\d+):(?P<col>\d+):\s*warning:\s*(?P<msg>.*?)(?:\s+\[(?P<flag>-W[^\]]+)\])?\s*$', re.IGNORECASE)
       GCC_NOCOL = re.compile(r'^(?P<file>[^:\s][^:]*):(?P<line>\d+):\s*warning:\s*(?P<msg>.*?)(?:\s+\[(?P<flag>-W[^\]]+)\])?\s*$', re.IGNORECASE)
       MSVC      = re.compile(r'^(?P<file>.+?)\((?P<line>\d+)(?:,(?P<col>\d+))?\):\s*warning\s+(?P<code>[A-Z]\d+):\s*(?P<msg>.+)$', re.IGNORECASE)
@@ -197,8 +197,9 @@ security_semgrep_and_runtime_findings_to_dojo:
       BARE      = re.compile(r'^\s*warning:\s*(?P<msg>.+)$', re.IGNORECASE)
       BRACK     = re.compile(r'^\s*\[\s*warning\s*\]\s*(?P<msg>.+)$', re.IGNORECASE)
 
-      # Try to spot compiler invocations; we’ll attach the most recent one we saw
+      # Heuristics to capture the most recent "command" line
       COMPILER_INVOC = re.compile(r'^\s*(?:/?\S+/)?(?P<bin>(?:cc|gcc|g\+\+|clang|clang\+\+|cl|c\+\+|ld)(?:\.exe)?)\b.*', re.IGNORECASE)
+      SHELL_CMD_HINT = re.compile(r'^\s*(?:[+>$]\s+)?(?P<cmd>(?:sudo\s+)?(?:apt-get|apt|apk|yum|dnf|microdnf|pip|pip3|make|cmake|ninja|bash|sh|python3?|git)\b.*)$', re.IGNORECASE)
 
       def sha(*parts):
           h = hashlib.sha256()
@@ -241,17 +242,6 @@ security_semgrep_and_runtime_findings_to_dojo:
           except Exception:
               return None, None, None
 
-      def make_markdown(msg, cmd, log_excerpt, src_path, src_region):
-          parts = [f"**Warning:** {msg}"]
-          if cmd:
-              parts.append("**Build command**:\n```\n" + cmd + "\n```")
-          if log_excerpt:
-              parts.append("**Log context (±5 lines)**:\n```\n" + log_excerpt + "\n```")
-          s,e,snip = src_region
-          if src_path and snip:
-              parts.append(f"**Source snippet** `{src_path}` lines {s}-{e}:\n```\n{snip}\n```")
-          return "\n\n".join(parts)
-
       logs = sorted(glob.glob("cc_warn_logs/*"))
       results=[]
 
@@ -262,17 +252,21 @@ security_semgrep_and_runtime_findings_to_dojo:
           except Exception:
               continue
 
-          # pre-strip ANSI once for indexing, but keep original text for context blocks
           lines = [deansi(l.rstrip("\r\n")) for l in raw_lines]
 
           last_comp_cmd=None
           last_comp_files=set()
+          last_shell_cmd=None
 
           for idx, line in enumerate(lines, start=1):
-              # Track last compiler invocation and files on that command
+              # Track probable command lines
               if COMPILER_INVOC.match(line):
                   last_comp_cmd = line.strip()
                   last_comp_files = set(re.findall(r'(\S+\.(?:c|cc|cpp|cxx|c\+\+|mm))\b', line, flags=re.IGNORECASE))
+              else:
+                  m_shell = SHELL_CMD_HINT.match(line)
+                  if m_shell:
+                      last_shell_cmd = m_shell.group("cmd").strip()
 
               m=None
               for rx in (GCC_COL, GCC_NOCOL, MSVC, GENERIC, BARE, BRACK):
@@ -284,55 +278,57 @@ security_semgrep_and_runtime_findings_to_dojo:
               g = m.groupdict()
               origin = os.path.basename(log)
               file = os.path.normpath(g.get("file") or origin)
+              # Default numbers from match
               ln   = int(g.get("line") or 1)
               col  = int(g.get("col")  or 1)
               msg  = (g.get("msg") or g.get("code") or "warning").strip()
               flag = (g.get("flag") or g.get("code") or "warning").strip()
 
-              # Prefer compile_commands.json; else fallback to last compiler line in the log
+              # If there's no source path (log-only warning), use the actual log line number
+              if file == origin:
+                  ln = idx
+
+              # Prefer compile_commands.json; else compiler line; else last shell command (apt/make/etc.)
               build_cmd = None
               if file in compile_cmd_by_file:
                   build_cmd = compile_cmd_by_file[file]
-              elif last_comp_cmd and (not last_comp_files or os.path.basename(file) in {os.path.basename(x) for x in last_comp_files}):
+              elif last_comp_cmd and (file == origin or not last_comp_files or os.path.basename(file) in {os.path.basename(x) for x in last_comp_files}):
                   build_cmd = last_comp_cmd
+              elif last_shell_cmd:
+                  build_cmd = last_shell_cmd
 
-              # Pull log context (±5 lines around the matched line)
+              # ±5 lines context from log
               a = max(1, idx-5); b = min(len(lines), idx+5)
               log_excerpt = "\n".join(lines[a-1:b])
 
-              # Pull source snippet if file seems like a path in repo
+              # Optional source snippet if we have a repo file
               s_start, s_end, src_snip = (None, None, None)
               if file != origin:
                   s_start, s_end, src_snip = read_source_snippet(file, ln, context=3)
 
-              # Compose markdown for visibility in Dojo
-              markdown = make_markdown(
-                  msg=f"{msg} ({flag})",
-                  cmd=build_cmd,
-                  log_excerpt=log_excerpt,
-                  src_path=None if src_snip is None else file,
-                  src_region=(s_start, s_end, src_snip),
-              )
+              # Put everything inside message.text so Dojo shows it
+              text_lines = [f"{msg} ({flag})"]
+              if build_cmd:
+                  text_lines += ["", "Build command:", build_cmd]
+              if log_excerpt:
+                  text_lines += ["", "Log context (±5 lines):", log_excerpt]
+              if src_snip:
+                  text_lines += ["", f"Source snippet [{file}:{s_start}-{s_end}]:", src_snip]
+              message_text = "\n".join(text_lines)
 
-              # Build SARIF result
               region = {"startLine": ln, "startColumn": col}
               if src_snip:
-                  region["snippet"] = {"text": src_snip}               # standard SARIF
-              contextRegion = None
-              if src_snip and s_start and s_end:
-                  contextRegion = {"startLine": int(s_start), "endLine": int(s_end), "snippet": {"text": src_snip}}
+                  region["snippet"] = {"text": src_snip}
 
               result = {
                 "ruleId":"compiler-warning",
                 "level":"error",
-                "message":{
-                  "text": f"{msg} ({flag})",
-                  "markdown": markdown
-                },
+                "message":{"text": message_text},
                 "properties":{
                   "originLog": origin,
                   "logLine": idx,
                   "buildCommand": build_cmd or "",
+                  "logContext": log_excerpt,
                   "problem.severity":"critical",
                   "security-severity":"9.0"
                 },
@@ -340,23 +336,11 @@ security_semgrep_and_runtime_findings_to_dojo:
                   "artifactLocation":{"uri": file},
                   "region": region
                 }}],
-                "relatedLocations":[
-                  {
-                    "id": 1,
-                    "physicalLocation":{
-                      "artifactLocation":{"uri": origin},
-                      "region":{"startLine": idx}
-                    },
-                    "message":{"text":"Log file and line where the warning was observed."}
-                  }
-                ],
                 "partialFingerprints":{
                   "primaryLocationLineHash": sha(file, ln, msg),
                   "originLogHash": sha(origin, idx, msg)
                 }
               }
-              if contextRegion:
-                  result["locations"][0]["physicalLocation"]["contextRegion"] = contextRegion
 
               results.append(result)
 
@@ -365,7 +349,7 @@ security_semgrep_and_runtime_findings_to_dojo:
         "informationUri":"https://gcc.gnu.org/onlinedocs/",
         "rules":[{"id":"compiler-warning","name":"Compiler warning",
           "shortDescription":{"text":"Compiler (or build) emitted a warning"},
-          "help":{"text":"A warning was emitted during build. See message markdown for build command, log context, and source snippet."},
+          "help":{"text":"Warning captured from build logs; message includes detected command, log context, and optional source snippet."},
           "defaultConfiguration":{"level":"error"},
           "properties":{"problem.severity":"critical","security-severity":"9.0"}
         }]
