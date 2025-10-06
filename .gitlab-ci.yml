@@ -181,7 +181,7 @@ security_semgrep_and_runtime_findings_to_dojo:
         fi
       done
 
-    # --- 4) Parse compiler warnings -> SARIF with rich detail (build cmd, log context, snippet) ---
+    # --- 4) Parse compiler warnings -> SARIF with rich detail (build cmd, log context ±15, snippet) ---
     - |
       python3 - <<'PY'
       import json, os, re, glob, hashlib, gzip, shlex
@@ -197,9 +197,11 @@ security_semgrep_and_runtime_findings_to_dojo:
       BARE      = re.compile(r'^\s*warning:\s*(?P<msg>.+)$', re.IGNORECASE)
       BRACK     = re.compile(r'^\s*\[\s*warning\s*\]\s*(?P<msg>.+)$', re.IGNORECASE)
 
-      # Heuristics to capture the most recent "command" line
+      # Detect command lines that likely triggered output
       COMPILER_INVOC = re.compile(r'^\s*(?:/?\S+/)?(?P<bin>(?:cc|gcc|g\+\+|clang|clang\+\+|cl|c\+\+|ld)(?:\.exe)?)\b.*', re.IGNORECASE)
       SHELL_CMD_HINT = re.compile(r'^\s*(?:[+>$]\s+)?(?P<cmd>(?:sudo\s+)?(?:apt-get|apt|apk|yum|dnf|microdnf|pip|pip3|make|cmake|ninja|bash|sh|python3?|git)\b.*)$', re.IGNORECASE)
+
+      LOG_CTX = 15  # <<< context lines on each side
 
       def sha(*parts):
           h = hashlib.sha256()
@@ -242,6 +244,18 @@ security_semgrep_and_runtime_findings_to_dojo:
           except Exception:
               return None, None, None
 
+      def find_near_command(lines, idx):
+          """Search up to 60 lines back for the closest triggering command."""
+          start = max(1, idx-60)
+          for i in range(idx-1, start-1, -1):
+              line = lines[i-1]
+              m = SHELL_CMD_HINT.match(line)
+              if m:
+                  return m.group("cmd").strip()
+              if COMPILER_INVOC.match(line):
+                  return line.strip()
+          return None
+
       logs = sorted(glob.glob("cc_warn_logs/*"))
       results=[]
 
@@ -259,7 +273,7 @@ security_semgrep_and_runtime_findings_to_dojo:
           last_shell_cmd=None
 
           for idx, line in enumerate(lines, start=1):
-              # Track probable command lines
+              # Track likely command lines
               if COMPILER_INVOC.match(line):
                   last_comp_cmd = line.strip()
                   last_comp_files = set(re.findall(r'(\S+\.(?:c|cc|cpp|cxx|c\+\+|mm))\b', line, flags=re.IGNORECASE))
@@ -278,40 +292,42 @@ security_semgrep_and_runtime_findings_to_dojo:
               g = m.groupdict()
               origin = os.path.basename(log)
               file = os.path.normpath(g.get("file") or origin)
-              # Default numbers from match
               ln   = int(g.get("line") or 1)
               col  = int(g.get("col")  or 1)
               msg  = (g.get("msg") or g.get("code") or "warning").strip()
               flag = (g.get("flag") or g.get("code") or "warning").strip()
 
-              # If there's no source path (log-only warning), use the actual log line number
+              # If it's from the log (no source file), use the actual log line
               if file == origin:
                   ln = idx
 
-              # Prefer compile_commands.json; else compiler line; else last shell command (apt/make/etc.)
+              # Choose best command: compile_commands > nearby command > last compiler > last shell
+              cmd_near = find_near_command(lines, idx)
               build_cmd = None
               if file in compile_cmd_by_file:
                   build_cmd = compile_cmd_by_file[file]
+              elif cmd_near:
+                  build_cmd = cmd_near
               elif last_comp_cmd and (file == origin or not last_comp_files or os.path.basename(file) in {os.path.basename(x) for x in last_comp_files}):
                   build_cmd = last_comp_cmd
               elif last_shell_cmd:
                   build_cmd = last_shell_cmd
 
-              # ±5 lines context from log
-              a = max(1, idx-5); b = min(len(lines), idx+5)
+              # ±15 lines log context
+              a = max(1, idx-LOG_CTX); b = min(len(lines), idx+LOG_CTX)
               log_excerpt = "\n".join(lines[a-1:b])
 
-              # Optional source snippet if we have a repo file
+              # Optional source snippet
               s_start, s_end, src_snip = (None, None, None)
               if file != origin:
                   s_start, s_end, src_snip = read_source_snippet(file, ln, context=3)
 
-              # Put everything inside message.text so Dojo shows it
+              # All details placed into message.text (Dojo shows this)
               text_lines = [f"{msg} ({flag})"]
               if build_cmd:
-                  text_lines += ["", "Build command:", build_cmd]
+                  text_lines += ["", "Command near warning:", build_cmd]
               if log_excerpt:
-                  text_lines += ["", "Log context (±5 lines):", log_excerpt]
+                  text_lines += ["", f"Log context (±{LOG_CTX} lines):", log_excerpt]
               if src_snip:
                   text_lines += ["", f"Source snippet [{file}:{s_start}-{s_end}]:", src_snip]
               message_text = "\n".join(text_lines)
@@ -349,7 +365,7 @@ security_semgrep_and_runtime_findings_to_dojo:
         "informationUri":"https://gcc.gnu.org/onlinedocs/",
         "rules":[{"id":"compiler-warning","name":"Compiler warning",
           "shortDescription":{"text":"Compiler (or build) emitted a warning"},
-          "help":{"text":"Warning captured from build logs; message includes detected command, log context, and optional source snippet."},
+          "help":{"text":"Warning captured from build logs; includes command nearest the warning, ±15 lines of log context, and optional source snippet."},
           "defaultConfiguration":{"level":"error"},
           "properties":{"problem.severity":"critical","security-severity":"9.0"}
         }]
