@@ -16,8 +16,3 @@ include:
     file: '/pipeline-configs/cross-v4-qcs6490.yml'
   - project: 'voxl-public/voxl-sdk/ci-tools'
     file: '/pipeline-configs/defect_dojo.yml'
-
-variables:
-  DOJO_PRODUCT: "libmodal-pipe"
-  DOJO_PRODUCT_TYPE: "Core_Libs"
-  DEFECT_DOJO_BRANCH: "dev"
