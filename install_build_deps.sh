@@ -69,7 +69,7 @@ sudo apt-get update -o Dir::Etc::sourcelist="sources.list.d/modalai.list" -o Dir
 
 ## install the user's list of dependencies
 echo -e "\nINSTALLING: $DEPS\n"
-sudo apt install -y $DEPS
+sudo apt-get install -y $DEPS
 
 
 
