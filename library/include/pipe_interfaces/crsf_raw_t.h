@@ -29,12 +29,11 @@ extern "C"
 typedef struct crsf_raw_data_t
 {
     uint32_t magic_number; ///< Unique 32-bit number used to signal the beginning of a CRSF raw packet.
+    uint32_t len;          ///< Length of data
     int64_t timestamp_ns;  ///< Timestamp in nanoseconds
-    uint8_t len;           ///< Length of data
     uint8_t data[64];      ///< Raw CRSF frame data
-    uint8_t reserved_1;    ///< Reserved for alignment
-    uint8_t reserved_2;    ///< Reserved for alignment
-    uint8_t reserved_3;    ///< Reserved for alignment
+    int32_t reserved_1;    ///< Reserved for future use
+    int32_t reserved_2;    ///< Reserved for future use
 } __attribute__((packed)) crsf_raw_data_t;
 
 
