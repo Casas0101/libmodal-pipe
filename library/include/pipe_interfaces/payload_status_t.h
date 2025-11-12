@@ -100,6 +100,8 @@ typedef struct payload_status_t
  */
 #define PAYLOAD_STATUS_RECOMMENDED_PIPE_SIZE (64 * 1024)
 
+payload_status_t *pipe_validate_payload_status_t(char *data, int bytes, int *n_packets);
+
 #ifdef __cplusplus
 }
 #endif

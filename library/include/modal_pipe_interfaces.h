@@ -39,6 +39,7 @@ extern "C" {
 #include <pipe_interfaces/crsf_raw_t.h>
 #include <pipe_interfaces/cpu_stats2_t.h>
 #include <pipe_interfaces/object_tracking_t.h>
+#include <pipe_interfaces/payload_status_t.h>
 
 #if defined MAVLINK_H || defined EN_MAVLINK_SUPPORT
 #include "pipe_interfaces/mavlink_message_t.h"
