@@ -72,15 +72,16 @@ extern "C"
  */
 typedef struct payload_status_t
 {
-    uint32_t magic_number;  ///< Unique 32-bit number used to signal the beginning of a payload_status packet.
-    uint32_t type;          ///< Payload type
-    uint64_t timestamp_ns;  ///< Timestamp in ns
-    uint64_t state;         ///< Bitmask of state flags
-    char status[64];        ///< Status string
-    int32_t pwm_state_1;    ///< Current output PWM signal in us. -1 = unknown. 0=GPIO_OFF, int32_max=GPIO_ON
-    int32_t pwm_state_2;    ///< Current output PWM signal in us. -1 = unknown. 0=GPIO_OFF, int32_max=GPIO_ON
-    int32_t reserved_1;     ///< Reserved for future use
-    int32_t reserved_2;     ///< Reserved for future use
+    uint32_t magic_number;    ///< Unique 32-bit number used to signal the beginning of a payload_status packet.
+    uint32_t type;            ///< Payload type
+    uint64_t timestamp_ns;    ///< Timestamp in ns
+    uint64_t state;           ///< Bitmask of state flags
+    char status[64];          ///< Status string
+    char actuator_status[64]; ///< Actuator Status string
+    int32_t pwm_state_1;      ///< Current output PWM signal in us. -1 = unknown. 0=GPIO_OFF, int32_max=GPIO_ON
+    int32_t pwm_state_2;      ///< Current output PWM signal in us. -1 = unknown. 0=GPIO_OFF, int32_max=GPIO_ON
+    int32_t reserved_1;       ///< Reserved for future use
+    int32_t reserved_2;       ///< Reserved for future use
 } __attribute__((packed)) payload_status_t;
 
 
