@@ -1,6 +1,8 @@
 #ifndef MPA_ION_BUF_T_H
 #define MPA_ION_BUF_T_H
 
+#ifndef CTYPESGEN
+
 #ifdef __cplusplus
 extern "C"
 {
@@ -102,5 +104,7 @@ typedef struct mpa_ion_buf_t
 #ifdef __cplusplus
 }
 #endif
+
+#endif // CTYPESGEN
 
 #endif // MPA_ION_BUF_T_H

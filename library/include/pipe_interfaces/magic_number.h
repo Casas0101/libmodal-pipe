@@ -10,9 +10,17 @@
 // Spells "BARO" in ASCII
 #define BARO_MAGIC_NUMBER           (0x4241524F)
 
+// Spells "CRSF" in ASCII
+#define CRSF_RAW_MAGIC_NUMBER       (0x43525346)
+
+// Spells "CPU2" in ASCII
 #define CPU_STATS2_MAGIC_NUMBER     (0x43505532)
 
+// Spells "IONB" in ASCII
 #define MPA_ION_BUFFER_MAGIC_NUMBER (0x494F4E42)
+
+// Spells "PAYL" in ASCII
+#define PAYLOAD_STATUS_MAGIC_NUMBER (0x5041594C)
 
 // Spells "RCCH" in ASCII
 #define RC_CHANNELS_MAGIC_NUMBER    (0x52434348)

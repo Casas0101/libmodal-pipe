@@ -68,6 +68,7 @@ DEFINE_PIPE_VALIDATOR(pipe_validate_tof_data_t, tof_data_t, TOF_MAGIC_NUMBER)
 
 DEFINE_PIPE_VALIDATOR(pipe_validate_rc_channels_data_t, rc_channels_data_t, RC_CHANNELS_MAGIC_NUMBER);
 DEFINE_PIPE_VALIDATOR(pipe_validate_baro_data_t, baro_data_t, BARO_MAGIC_NUMBER)
+DEFINE_PIPE_VALIDATOR(pipe_validate_crsf_raw_data_t, crsf_raw_data_t, CRSF_RAW_MAGIC_NUMBER)
 DEFINE_PIPE_VALIDATOR(pipe_validate_imu_data_t, imu_data_t, IMU_MAGIC_NUMBER)
 DEFINE_PIPE_VALIDATOR(pipe_validate_pose_4dof_t, pose_4dof_t, POSE_4DOF_MAGIC_NUMBER)
 DEFINE_PIPE_VALIDATOR(pipe_validate_pose_vel_6dof_t, pose_vel_6dof_t, POSE_VEL_6DOF_MAGIC_NUMBER)
@@ -76,6 +77,7 @@ DEFINE_PIPE_VALIDATOR(pipe_validate_vio_data_t, vio_data_t, VIO_MAGIC_NUMBER)
 DEFINE_PIPE_VALIDATOR(pipe_validate_vfc_data_t, vfc_data_t, VFC_MAGIC_NUMBER)
 DEFINE_PIPE_VALIDATOR(pipe_validate_cpu_stats2_t, cpu_stats2_t, CPU_STATS2_MAGIC_NUMBER)
 DEFINE_PIPE_VALIDATOR(pipe_validate_ot_data_t, object_tracking_data_t, OT_MAGIC_NUMBER)
+DEFINE_PIPE_VALIDATOR(pipe_validate_payload_status_t, payload_status_t, PAYLOAD_STATUS_MAGIC_NUMBER)
 
 
 
