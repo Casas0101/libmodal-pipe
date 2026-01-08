@@ -34,7 +34,6 @@ extern "C" {
 #include <pipe_interfaces/pose_vel_6dof2_t.h>
 #include <pipe_interfaces/vio_data_t.h>
 #include <pipe_interfaces/vfc_data_t.h>
-#include <pipe_interfaces/offboard_log_t.h>
 #include <pipe_interfaces/baro_data_t.h>
 #include <pipe_interfaces/rc_channels_t.h>
 #include <pipe_interfaces/crsf_raw_t.h>

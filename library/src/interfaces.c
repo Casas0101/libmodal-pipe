@@ -75,7 +75,7 @@ DEFINE_PIPE_VALIDATOR(pipe_validate_pose_vel_6dof_t, pose_vel_6dof_t, POSE_VEL_6
 DEFINE_PIPE_VALIDATOR(pipe_validate_pose_vel_6dof2_t, pose_vel_6dof2_t, POSE_VEL_6DOF2_MAGIC_NUMBER)
 DEFINE_PIPE_VALIDATOR(pipe_validate_vio_data_t, vio_data_t, VIO_MAGIC_NUMBER)
 DEFINE_PIPE_VALIDATOR(pipe_validate_vfc_data_t, vfc_data_t, VFC_MAGIC_NUMBER)
-DEFINE_PIPE_VALIDATOR(pipe_validate_offboard_log_t, offboard_log_t, OFFBOARD_LOG_MAGIC_NUMBER)
+DEFINE_PIPE_VALIDATOR(pipe_validate_ext_vfc_data_t, ext_vfc_data_t, EXT_VFC_MAGIC_NUMBER)
 DEFINE_PIPE_VALIDATOR(pipe_validate_cpu_stats2_t, cpu_stats2_t, CPU_STATS2_MAGIC_NUMBER)
 DEFINE_PIPE_VALIDATOR(pipe_validate_ot_data_t, object_tracking_data_t, OT_MAGIC_NUMBER)
 DEFINE_PIPE_VALIDATOR(pipe_validate_payload_status_t, payload_status_t, PAYLOAD_STATUS_MAGIC_NUMBER)
@@ -144,7 +144,49 @@ const char* pipe_image_format_to_string(int i)
     }
 }
 
+const char* pipe_vfc_submode_to_string(int i)
+{
+    switch(i){
+        case VFC_SM_NONE:
+            return "NONE";
+        case VFC_SM_THRUST_ATTITUDE:
+            return "THRUST_ATTITUDE";
+        case VFC_SM_ALTITUDE_ATTITUDE:
+            return "ALTITUDE_ATTITUDE";
+        case VFC_SM_ALTITUDE_FLOW:
+            return "ALTITUDE_FLOW";
+        case VFC_SM_POSITION:
+            return "POSITION";
+        case VFC_SM_TRAJ:
+            return "TRAJ";
+        case VFC_SM_BACKTRACK:
+            return "BACKTRACK";
+        default:
+            return "Unknown VFC Submode";
+    }
+}
 
+const char* pipe_vfc_submode_to_string_osd(int i)
+{
+    switch(i){
+        case VFC_SM_NONE:
+            return "NONE";
+        case VFC_SM_THRUST_ATTITUDE:
+            return "MANUAL";
+        case VFC_SM_ALTITUDE_ATTITUDE:
+            return "ALTITUDE";
+        case VFC_SM_ALTITUDE_FLOW:
+            return "OPTIC FLOW";
+        case VFC_SM_POSITION:
+            return "VISION POS";
+        case VFC_SM_TRAJ:
+            return "TRAJECTORY";
+        case VFC_SM_BACKTRACK:
+            return "BACKTRACK";
+        default:
+            return "Unknown";
+    }
+}
 
 const char* pipe_point_cloud_format_to_string(int i)
 {
