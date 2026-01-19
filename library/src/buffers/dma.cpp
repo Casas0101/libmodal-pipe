@@ -222,6 +222,9 @@ int allocate_one_buffer(mpa_ion_buf_t* buf, int width, int height, uint32_t hal3
 
 int delete_one_buffer(mpa_ion_buf_t* buf) {
     // printf("Unmapping buffer: vaddr=%p, size=%zu bytes\n", buf->vaddress, buf->size);
+    if(!buf->vaddress){
+        return -1;
+    }
     munmap(buf->vaddress, buf->size);
     close(buf->fd);
     delete buf->handle;
