@@ -5,6 +5,7 @@
 
 #define VIO_MAGIC_NUMBER            (0x05455524)
 #define VFC_MAGIC_NUMBER            (0x05455525)
+#define EXT_VFC_MAGIC_NUMBER        (0x45564643)  // Spells "EVFC" in ASCII
 #define OT_MAGIC_NUMBER             (0x05455526)
 
 // Spells "BARO" in ASCII
