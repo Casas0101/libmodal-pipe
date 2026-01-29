@@ -54,21 +54,31 @@ static void* _get_uv_start_from_fmt(uint8_t* block_start, uint32_t aligned_width
     }
 }
 
-static const std::unordered_map<uint32_t, CamxPixelFormat> hal_to_camx_pix_fmt = {
-    {HAL_PIXEL_FORMAT_BLOB,          CamxPixelFormat::CAMERA_PIXEL_FORMAT_BLOB},
-    {HAL_PIXEL_FORMAT_RAW10,         CamxPixelFormat::CAMERA_PIXEL_FORMAT_RAW10},
-    {HAL_PIXEL_FORMAT_RAW12,         CamxPixelFormat::CAMERA_PIXEL_FORMAT_RAW12},
-    {HAL_PIXEL_FORMAT_RAW16,         CamxPixelFormat::CAMERA_PIXEL_FORMAT_RAW16},
-    {HAL_PIXEL_FORMAT_YCBCR_420_888, CamxPixelFormat::CAMERA_PIXEL_FORMAT_MULTIPLANAR_FLEX}, // NV12
-};
-
-static bool _try_convert_hal_to_camx_pixel_format(uint32_t hal_format, CamxPixelFormat& camx_format) {
-    auto it = hal_to_camx_pix_fmt.find(hal_format);
-    if (it != hal_to_camx_pix_fmt.end()) {
-        camx_format = it->second;
-        return true;
+static bool _try_convert_hal_to_camx_pixel_format(uint32_t hal_format, uint32_t gralloc_flags,
+                                                   CamxPixelFormat& camx_format) {
+    switch (hal_format) {
+        case HAL_PIXEL_FORMAT_BLOB:
+            camx_format = CamxPixelFormat::CAMERA_PIXEL_FORMAT_BLOB;
+            return true;
+        case HAL_PIXEL_FORMAT_RAW10:
+            camx_format = CamxPixelFormat::CAMERA_PIXEL_FORMAT_RAW10;
+            return true;
+        case HAL_PIXEL_FORMAT_RAW12:
+            camx_format = CamxPixelFormat::CAMERA_PIXEL_FORMAT_RAW12;
+            return true;
+        case HAL_PIXEL_FORMAT_RAW16:
+            camx_format = CamxPixelFormat::CAMERA_PIXEL_FORMAT_RAW16;
+            return true;
+        case HAL_PIXEL_FORMAT_YCBCR_420_888:
+            if (gralloc_flags & GRALLOC_USAGE_HW_VIDEO_ENCODER) {
+                camx_format = CamxPixelFormat::CAMERA_PIXEL_FORMAT_NV12_VENUS;
+            } else {
+                camx_format = CamxPixelFormat::CAMERA_PIXEL_FORMAT_NV21_ZSL;
+            }
+            return true;
+        default:
+            return false;
     }
-    return false;
 }
 
 static int _calculate_color_format_params(uint32_t hal_format, int width, int height, 
@@ -94,13 +104,13 @@ static int _calculate_color_format_params(uint32_t hal_format, int width, int he
     return 0;
 }
 
-static int _calculate_camx_format_params(uint32_t hal_format, int width, int height,
+static int _calculate_camx_format_params(uint32_t hal_format, uint32_t gralloc_flags, int width, int height,
                                        int* stride, int* scanline, unsigned int* size) {
     CamxPixelFormat cam_format;
     int res;
-    
+
     // Try to convert HAL format to CamX format
-    if (!_try_convert_hal_to_camx_pixel_format(hal_format, cam_format)) {
+    if (!_try_convert_hal_to_camx_pixel_format(hal_format, gralloc_flags, cam_format)) {
         return -ENOTSUP;  // Format not supported by CamX
     }
     
@@ -166,7 +176,7 @@ int allocate_one_buffer(mpa_ion_buf_t* buf, int width, int height, uint32_t hal3
     * the buffer. The Camx API does not support color pixel formats, so we must calculate
     * that ourselves.
     */
-    res = _calculate_camx_format_params(hal3_format, width, height, &stride, &scanline, &size);
+    res = _calculate_camx_format_params(hal3_format, gralloc_flags, width, height, &stride, &scanline, &size);
     if (res != 0) {
         // Camx failed, this likely means we have a color fmt but it could also be a true failure
         res = _calculate_color_format_params(hal3_format, width, height, &stride, &scanline, &size);
