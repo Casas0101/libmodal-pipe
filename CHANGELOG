@@ -1,3 +1,5 @@
+2.14.11
+    * Updated VFC flight mode names on OSD to be more informative to reader
 2.14.10
     * Add offboard_log_t
 2.14.9

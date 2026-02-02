@@ -172,15 +172,15 @@ const char* pipe_vfc_submode_to_string_osd(int i)
         case VFC_SM_NONE:
             return "NONE";
         case VFC_SM_THRUST_ATTITUDE:
-            return "MANUAL";
+            return "MANUAL (VIO)";
         case VFC_SM_ALTITUDE_ATTITUDE:
-            return "ALTITUDE";
+            return "ALTITUDE HOLD (VIO)";
         case VFC_SM_ALTITUDE_FLOW:
-            return "OPTIC FLOW";
+            return "3D HOLD (OPTIC FLOW)";
         case VFC_SM_POSITION:
-            return "VISION POS";
+            return "3D HOLD (VIO)";
         case VFC_SM_TRAJ:
-            return "TRAJECTORY";
+            return "AUTONOMOUS";
         case VFC_SM_BACKTRACK:
             return "BACKTRACK";
         default:
