@@ -54,14 +54,29 @@ typedef struct {
 } ion_buf_release_msg_t;
 
 
+#ifdef EN_32BIT_ION_BUF
+    // Helper macros for token pasting
+    #define CONCAT_INNER(a, b) a##b
+    #define CONCAT(a, b) CONCAT_INNER(a, b)
+    //padding macro will create unique variables of format: uint8_t paddingXXX[n];
+    #define PADDING CONCAT(padding, __LINE__)
+    #define PAD_ARM32(n) uint8_t PADDING[n]
+#else
+    #define PAD_ARM32(n)
+#endif
+
+// For 32-bit support, we need to pad mpa_ion_buf_t struct because pointers are 32-bit instead of 64-bit
 typedef struct mpa_ion_buf_t
 {
     uint32_t magic_number; // Used only when transporting through MPA
     int32_t buffer_id;     // ID of this buffer in the group it was allocated in
     void *vaddress;
+    PAD_ARM32(4);
     void *uvHead;
+    PAD_ARM32(4);
     void *meta_address;
-    int fd;                 // ion memory file descriptor for fast lookup (reserved for future use)
+    PAD_ARM32(4);
+    int32_t fd;             // ion memory file descriptor for fast lookup (reserved for future use)
     uint64_t consumerFlags; // flags used by GBM to allocate this
     camera_image_metadata_t img_meta;
     uint64_t size;
@@ -71,7 +86,9 @@ typedef struct mpa_ion_buf_t
     uint32_t slice;
     uint32_t format;
     struct gbm_bo *bo;
+    PAD_ARM32(4);
     buffer_handle_t handle;
+    PAD_ARM32(4);
     uint32_t source;
     uint32_t generation;
     uint32_t reserved1;

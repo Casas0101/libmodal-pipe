@@ -32,6 +32,7 @@
 #include <modal_json.h>
 #include <poll.h>
 #include <sys/inotify.h>
+#include <inttypes.h>
 
 #include <modal_pipe_server.h>
 #include <modal_start_stop.h>
@@ -1754,7 +1755,7 @@ int pipe_server_write_ion_buffer(int ch, mpa_ion_buf_pool_t* ion_pool, mpa_ion_b
 
     int clients_sent_to = 0;
     if(en_debug){
-        printf("server preparing to send ion buffer id %d (fd %d) to clients, n_clients: %d, time: %ld\n",
+        printf("server preparing to send ion buffer id %d (fd %d) to clients, n_clients: %d, time: %" PRId64 "\n",
                ion_buf->buffer_id, fd, c[ch].n_clients, _time_monotonic_ns());
     }
 

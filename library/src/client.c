@@ -27,6 +27,7 @@
 #include <signal.h> // for pthread_kill
 #include <limits.h> // for PATH_MAX
 #include <poll.h>
+#include <inttypes.h>
 
 #include <modal_pipe_client.h>
 #include <modal_start_stop.h>
@@ -1350,7 +1351,7 @@ static int _stop_helper_and_remove_pipe(int ch, int in_own_thread)
     #ifdef EN_ION_BUF
     if((c[ch].flags & CLIENT_FLAG_EN_ION_BUF_HELPER) && c[ch].sock_fd != 0){
         shutdown(c[ch].sock_fd, SHUT_RD);
-        if(en_debug) printf("ch: %d, shutdown socket %ld ns\n", ch, _time_monotonic_ns());
+        if(en_debug) printf("ch: %d, shutdown socket %" PRId64 " ns\n", ch, _time_monotonic_ns());
     }
     #endif
 
@@ -1472,7 +1473,7 @@ void pipe_client_close(int ch)
     #ifdef EN_ION_BUF
     shutdown(c[ch].sock_fd, SHUT_WR);
     if(en_debug) {   
-        printf("ch: %d, shutdown socket %ld ms\n", ch, _time_monotonic_ns());
+        printf("ch: %d, shutdown socket %" PRId64 " ms\n", ch, _time_monotonic_ns());
     }
     #endif
 

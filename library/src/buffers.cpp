@@ -15,7 +15,6 @@
 
 #include "buffers.h"
 
-static bool g_allocator_initialized = false;
 
 static int64_t _time_monotonic_ns(void)
 {
@@ -27,6 +26,10 @@ static int64_t _time_monotonic_ns(void)
     }
     return (int64_t)ts.tv_sec * 1000000000 + (int64_t)ts.tv_nsec;
 }
+
+//there is no GBM support in 32-bit libs, so disable buffer allocation for arm32
+#ifndef EN_32BIT_ION_BUF
+static bool g_allocator_initialized = false;
 
 int mpa_ion_buf_pool_alloc_bufs(mpa_ion_buf_pool_t *pool_ptr, uint32_t n_bufs, uint32_t width,
                                 uint32_t height, uint32_t hal3_format, uint32_t gralloc_flags)
@@ -98,6 +101,7 @@ int mpa_ion_buf_pool_delete_bufs(mpa_ion_buf_pool_t *pool_ptr)
 
     return 0;
 }
+#endif
 
 mpa_ion_buf_t *mpa_ion_buf_pool_get_buf_info_by_id(mpa_ion_buf_pool_t *pool_ptr, int id)
 {
