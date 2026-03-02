@@ -27,6 +27,7 @@ extern "C" {
 #include <pipe_interfaces/tof_data_t.h>
 #include <pipe_interfaces/tof2_data_t.h>
 #include <pipe_interfaces/imu_data_t.h>
+#include <pipe_interfaces/vqf_data_t.h>
 #include <pipe_interfaces/point_cloud_metadata_t.h>
 #include <pipe_interfaces/tag_detection_t.h>
 #include <pipe_interfaces/pose_4dof_t.h>

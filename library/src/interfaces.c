@@ -70,6 +70,7 @@ DEFINE_PIPE_VALIDATOR(pipe_validate_rc_channels_data_t, rc_channels_data_t, RC_C
 DEFINE_PIPE_VALIDATOR(pipe_validate_baro_data_t, baro_data_t, BARO_MAGIC_NUMBER)
 DEFINE_PIPE_VALIDATOR(pipe_validate_crsf_raw_data_t, crsf_raw_data_t, CRSF_RAW_MAGIC_NUMBER)
 DEFINE_PIPE_VALIDATOR(pipe_validate_imu_data_t, imu_data_t, IMU_MAGIC_NUMBER)
+DEFINE_PIPE_VALIDATOR(pipe_validate_vqf_data_t, vqf_data_t, VQF_MAGIC_NUMBER)
 DEFINE_PIPE_VALIDATOR(pipe_validate_pose_4dof_t, pose_4dof_t, POSE_4DOF_MAGIC_NUMBER)
 DEFINE_PIPE_VALIDATOR(pipe_validate_pose_vel_6dof_t, pose_vel_6dof_t, POSE_VEL_6DOF_MAGIC_NUMBER)
 DEFINE_PIPE_VALIDATOR(pipe_validate_pose_vel_6dof2_t, pose_vel_6dof2_t, POSE_VEL_6DOF2_MAGIC_NUMBER)

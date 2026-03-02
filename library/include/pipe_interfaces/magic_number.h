@@ -26,6 +26,9 @@
 // Spells "RCCH" in ASCII
 #define RC_CHANNELS_MAGIC_NUMBER    (0x52434348)
 
+// Spells "VQFD" in ASCII
+#define VQF_MAGIC_NUMBER (0x56514644)
+
 // These all spell "VOXL" in ASCII. If these were to be cast as a float it would
 // have a value of 5.7x10^13 which is an impossible value for translations/rotation
 // readings making it unique as an identifier.
