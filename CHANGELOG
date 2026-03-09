@@ -1,3 +1,6 @@
+2.14.12
+    * add support for 32-bit ION clients on qrb5165
+    * add vqf_data_t interface
 2.14.11
     * Updated VFC flight mode names on OSD to be more informative to reader
 2.14.10
